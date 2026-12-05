@@ -16,13 +16,15 @@ Her anlamlı adımdan sonra bu dosya güncellenir, commit edilir ve push edilir.
 ## Şu an çalışan komutlar
 
 ```bash
-cd ~/claude/campus_delivery_ws            # (repo kökü)
+cd ~/campus-delivery-ros2                 # repo kökü (sevde'nin makinesinde ~/claude/campus_delivery_ws)
+# sıfırdan kurulum: docs/SETUP.md
 source /opt/ros/jazzy/setup.bash
 colcon build --symlink-install && source install/setup.bash
 colcon test && colcon test-result --verbose        # 29 test: 25 geçti, 4 atlandı (copyright), 0 hata
 
 ros2 launch campus_delivery_bringup bringup.launch.py                      # hepsi + RViz + Gazebo GUI
 ros2 launch campus_delivery_bringup bringup.launch.py gui:=false rviz:=false # headless
+ros2 launch campus_delivery_bringup bringup.launch.py use_nvidia:=true      # NVIDIA kartında
 ros2 run campus_delivery_tasks demo_requests                                # örnek kargo istekleri
 ```
 
@@ -64,6 +66,13 @@ RViz: üstteki iki "2D Goal Pose" aracından birincisi `/heavy/goal_pose`, ikinc
 ### 2026-12-05 — GitHub
 - Özel repo açıldı, `main` push edildi. Bundan sonra her görev kendi dalında çalışır, `main`'e PR ile girer.
 
+### 2026-12-05 — Kurulum rehberi ve NVIDIA
+- `docs/SETUP.md`: Ubuntu 24.04 (USB, dual boot, BitLocker, Secure Boot/MOK) → ROS 2 Jazzy (ros2-apt-source) →
+  proje bağımlılıkları + rosdep → GitHub (`gh auth login`, davet, clone) → derleme/çalıştırma → NVIDIA → sık sorunlar.
+- NVIDIA sürücüsü (620.73) kuruldu; `sim.launch.py` ve `bringup.launch.py`'ye `use_nvidia:=true` argümanı eklendi
+  (PRIME render offload; varsayılan `false`, NVIDIA'sız makinelerde değişiklik yok).
+- Doğrulandı: `use_nvidia:=true` ile `gz sim server` ve `gz sim gui` RTX 3050'de (nvidia-smi), gerçek zaman oranı 1.0, LiDAR 10 Hz.
+
 ### 2026-12-05 — Doğrulama (headless, uçtan uca)
 - `colcon build` 7 paket ✔, `colcon test` ✔ (planlama, harita birleştirme, tarama filtresi, Nav2 şablonu + lint).
 - Senaryo: agile → bahçe (14, 7) dar kapıdan; heavy → meydan (4, −3); heavy için bahçeye `ComputePathToPose`.
@@ -92,7 +101,7 @@ eklendi); iki robot aynı anda yollandığında agile, heavy'nin park ettiği ye
 | 3 | Bilinmeyen alanda plan (`allow_unknown`) → robot önce duvar arkasına plan yapıp sonra düzeltiyor; bahçe tam haritalanmadan heavy'ye "yol yok" cevabı garanti değil | orta | Görev 2/3 (önce haritala, sonra kayıtlı haritada çalış) |
 | 4 | heavy skid-steer kayması: kalibrasyon yaklaşık; EKF IMU ile düzeltiyor | düşük | Görev 1/2 |
 | 5 | Dünya şematik; gerçek kampüs ölçüleri yok | — | Görev 1 (H1–H2) |
-| 6 | CPU yükünde controller 20 Hz yerine ~12 Hz; NVIDIA sürücüsü kurulu değil (RTX 3050 var) | düşük | herkes |
+| 6 | CPU yükünde controller 20 Hz yerine ~12 Hz (NVIDIA ile tekrar ölçülmeli: `use_nvidia:=true`) | düşük | herkes |
 | 7 | `planner_server` heavy→bahçe bazen `TIMEOUT (207)` döndürüyor (büyük harita + bilinmeyen alan); "yol yok" ile aynı anlam ama süre 2 s | düşük | Görev 3 |
 
 ## Sıradaki adımlar

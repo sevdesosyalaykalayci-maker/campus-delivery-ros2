@@ -3,12 +3,15 @@ Start Gazebo with the South Campus world and spawn both robots.
 
 ros2 launch campus_delivery_gazebo sim.launch.py            # with GUI
 ros2 launch campus_delivery_gazebo sim.launch.py gui:=false # headless server only
+ros2 launch campus_delivery_gazebo sim.launch.py use_nvidia:=true  # hybrid laptop: NVIDIA GPU
 """
 import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction,
+                            SetEnvironmentVariable)
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -68,6 +71,13 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('world', default_value=default_world),
         DeclareLaunchArgument('gui', default_value='true'),
+        DeclareLaunchArgument('use_nvidia', default_value='false',
+                              description='render Gazebo on the NVIDIA GPU of a hybrid laptop '
+                                          '(PRIME render offload)'),
+        SetEnvironmentVariable('__NV_PRIME_RENDER_OFFLOAD', '1',
+                               condition=IfCondition(LaunchConfiguration('use_nvidia'))),
+        SetEnvironmentVariable('__GLX_VENDOR_LIBRARY_NAME', 'nvidia',
+                               condition=IfCondition(LaunchConfiguration('use_nvidia'))),
         DeclareLaunchArgument('odom_tf', default_value='true',
                               description='publish wheel-odometry TF from Gazebo '
                                           '(false when the EKF runs)'),

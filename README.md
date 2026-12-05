@@ -2,6 +2,7 @@
 
 ROS 2 Jazzy · Gazebo Harmonic · Nav2 · SLAM Toolbox
 
+- **Sıfırdan kurulum (Ubuntu → ROS 2 → GitHub → NVIDIA): [docs/SETUP.md](docs/SETUP.md)**
 - Yol haritası: [ROADMAP.md](ROADMAP.md)
 - Ekip planı (4 kişi, 8 hafta): [docs/TEAM_PLAN.md](docs/TEAM_PLAN.md)
 - Arayüz sözleşmesi (topic, TF, servis): [docs/INTERFACES.md](docs/INTERFACES.md)
@@ -10,8 +11,9 @@ ROS 2 Jazzy · Gazebo Harmonic · Nav2 · SLAM Toolbox
 ## Kurulum
 
 ```bash
+# ayrıntılı adımlar: docs/SETUP.md
 ./setup/install_deps.sh          # bir kez (sudo ister)
-cd ~/claude/campus_delivery_ws
+cd ~/campus-delivery-ros2        # repoyu klonladığın klasör
 source /opt/ros/jazzy/setup.bash
 colcon build --symlink-install
 source install/setup.bash
@@ -22,6 +24,7 @@ source install/setup.bash
 ```bash
 # her şey: Gazebo + 2 robot + SLAM + harita birleştirme + Nav2 x2 + fleet_manager + RViz
 ros2 launch campus_delivery_bringup bringup.launch.py
+ros2 launch campus_delivery_bringup bringup.launch.py use_nvidia:=true   # hibrit laptopta NVIDIA kartı
 
 # RViz'de "2D Goal Pose" araçlarından birincisi heavy'ye, ikincisi agile'a hedef gönderir.
 
