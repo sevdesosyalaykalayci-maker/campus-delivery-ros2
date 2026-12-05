@@ -93,6 +93,15 @@ RViz: üstteki iki "2D Goal Pose" aracından birincisi `/heavy/goal_pose`, ikinc
 (heavy skid-steer kayması); robotlar birbirini SLAM haritasına engel olarak yazıyordu (tarama filtresi
 eklendi); iki robot aynı anda yollandığında agile, heavy'nin park ettiği yerde takılabiliyor (bilinen sorun 2).
 
+### 2026-12-05 — Temiz klonda derleme hatası
+- `campus_delivery_description/CMakeLists.txt` repoda olmayan bir `rviz/` klasörünü kurmaya çalışıyordu.
+  Temiz klonda `colcon build --symlink-install` bu yüzden duruyor
+  (`ament_cmake_symlink_install_directory() can't find '.../rviz'`), ona bağlı paketler de derlenmiyordu.
+  İlk makinede görünmemesinin sebebi: git boş klasörleri saklamaz. `rviz` kurulum listesinden çıkarıldı
+  (RViz ayarı zaten `campus_delivery_bringup/rviz/` içinde).
+- Doğrulanacak: ROS'lu bir makinede temiz klon + `colcon build --symlink-install` (KT0).
+- Not: CMake'te kurulan her klasörde en az bir dosya olmalı, yoksa git onu göndermez.
+
 ## Bilinen sorunlar
 
 | # | Sorun | Etki | Kimde |
