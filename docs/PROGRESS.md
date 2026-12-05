@@ -61,6 +61,9 @@ RViz: üstteki iki "2D Goal Pose" aracından birincisi `/heavy/goal_pose`, ikinc
   heavy dairesel r=0.62 m; agile poligon footprint (iç yarıçap 0.19 m).
 - `bringup.launch.py` + RViz ayarı.
 
+### 2026-12-05 — GitHub
+- Özel repo açıldı, `main` push edildi. Bundan sonra her görev kendi dalında çalışır, `main`'e PR ile girer.
+
 ### 2026-12-05 — Doğrulama (headless, uçtan uca)
 - `colcon build` 7 paket ✔, `colcon test` ✔ (planlama, harita birleştirme, tarama filtresi, Nav2 şablonu + lint).
 - Senaryo: agile → bahçe (14, 7) dar kapıdan; heavy → meydan (4, −3); heavy için bahçeye `ComputePathToPose`.
@@ -94,7 +97,7 @@ eklendi); iki robot aynı anda yollandığında agile, heavy'nin park ettiği ye
 
 ## Sıradaki adımlar
 
-1. GitHub reposu (`campus-delivery-ros2`, özel) — `gh` kurulup giriş yapılınca push.
+1. ✅ GitHub reposu açıldı (özel): https://github.com/sevdesosyalaykalayci-maker/campus-delivery-ros2 — ekip arkadaşlarını Settings → Collaborators'tan repo sahibi ekler.
 2. KT0 (H1): herkes klonlar, derler, `bringup.launch.py` açar.
 3. Görev 2: tüm kampüsü haritala, kaydet, localization modu.
 4. Görev 3: diğer robotu costmap'e ekleme (bilinen sorun 1–2).
