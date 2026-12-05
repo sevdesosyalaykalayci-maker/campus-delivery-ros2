@@ -1,0 +1,87 @@
+"""
+Per-robot SLAM (slam_toolbox, online async) + known-pose map merger.
+
+TF produced here (shared /tf tree):
+map --static--> heavy/map --slam--> heavy/odom  (heavy/odom -> base_footprint: Gazebo)
+map --static--> agile/map --slam--> agile/odom
+Scans: /<ns>/scan -> robot_scan_filter (other robots removed) -> /<ns>/scan_filtered -> SLAM
+Topics: /heavy/map, /agile/map  ->  map_merger  ->  /map  (frame "map")
+
+ros2 launch campus_delivery_slam slam.launch.py
+"""
+import os
+
+from ament_index_python.packages import get_package_share_directory
+from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument, OpaqueFunction
+from launch.substitutions import LaunchConfiguration
+from launch_ros.actions import LifecycleNode, Node
+import yaml
+
+LASER_RANGE = {'heavy': 20.0, 'agile': 12.0}
+# body size + 0.1 m margin per side: used to cut the other robots out of each robot's scan
+FOOTPRINT = {'heavy': (1.2, 0.95), 'agile': (0.62, 0.52)}
+
+
+def _setup(context):
+    use_sim_time = LaunchConfiguration('use_sim_time').perform(context).lower() == 'true'
+    robots = [r for r in LaunchConfiguration('robots').perform(context).split(',') if r]
+    gz_share = get_package_share_directory('campus_delivery_gazebo')
+    slam_share = get_package_share_directory('campus_delivery_slam')
+    with open(os.path.join(gz_share, 'config', 'campus_layout.yaml')) as f:
+        layout = yaml.safe_load(f)
+    # the node runs in /<ns>, so the file's "slam_toolbox:" key would not match it;
+    # pass the shared values as a dict instead
+    with open(os.path.join(slam_share, 'config', 'slam_toolbox.yaml')) as f:
+        base_params = yaml.safe_load(f)['slam_toolbox']['ros__parameters']
+
+    actions = []
+    for ns in robots:
+        x, y, yaw = layout['robots'][ns]['spawn']
+        actions += [
+            # map -> <ns>/map : each SLAM map starts at the robot's (known) spawn pose
+            Node(package='tf2_ros', executable='static_transform_publisher',
+                 name=f'{ns}_map_tf',
+                 arguments=['--x', str(x), '--y', str(y), '--yaw', str(yaw),
+                            '--frame-id', 'map', '--child-frame-id', f'{ns}/map'],
+                 parameters=[{'use_sim_time': use_sim_time}]),
+            Node(package='campus_delivery_slam', executable='robot_scan_filter',
+                 name='robot_scan_filter', namespace=ns, output='screen',
+                 parameters=[{'use_sim_time': use_sim_time, 'robot': ns,
+                              'others': [o for o in robots if o != ns],
+                              'footprints': [v for o in robots if o != ns
+                                             for v in FOOTPRINT[o]]}]),
+            LifecycleNode(
+                package='slam_toolbox', executable='async_slam_toolbox_node',
+                name='slam_toolbox', namespace=ns, output='screen',
+                parameters=[{
+                    **base_params,
+                    'use_sim_time': use_sim_time,
+                    'use_lifecycle_manager': True,
+                    'map_frame': f'{ns}/map',
+                    'odom_frame': f'{ns}/odom',
+                    'base_frame': f'{ns}/base_footprint',
+                    'scan_topic': f'/{ns}/scan_filtered',
+                    'map_name': f'/{ns}/map',
+                    'max_laser_range': LASER_RANGE.get(ns, 12.0),
+                }]),
+            Node(package='nav2_lifecycle_manager', executable='lifecycle_manager',
+                 name='lifecycle_manager_slam', namespace=ns, output='screen',
+                 parameters=[{'use_sim_time': use_sim_time, 'autostart': True,
+                              'bond_timeout': 0.0, 'node_names': ['slam_toolbox']}]),
+        ]
+    actions.append(Node(
+        package='campus_delivery_slam', executable='map_merger', name='map_merger',
+        output='screen',
+        parameters=[{'use_sim_time': use_sim_time, 'robots': robots,
+                     'clear_robot_footprints': False,
+                     'robot_footprints': [v for r in robots for v in FOOTPRINT[r]]}]))
+    return actions
+
+
+def generate_launch_description():
+    return LaunchDescription([
+        DeclareLaunchArgument('use_sim_time', default_value='true'),
+        DeclareLaunchArgument('robots', default_value='heavy,agile'),
+        OpaqueFunction(function=_setup),
+    ])

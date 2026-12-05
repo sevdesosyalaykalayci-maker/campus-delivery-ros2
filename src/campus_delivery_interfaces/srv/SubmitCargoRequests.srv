@@ -1,0 +1,6 @@
+CargoRequest[] requests
+---
+bool accepted
+string message
+DeliveryPlan[] plans
+string[] rejected_request_ids

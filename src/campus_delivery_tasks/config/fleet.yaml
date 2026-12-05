@@ -1,0 +1,16 @@
+fleet_manager:
+  ros__parameters:
+    layout_file: ""            # empty -> campus_delivery_gazebo/config/campus_layout.yaml
+    robot_ids: ["heavy", "agile"]
+    heavy:
+      capacity_kg: 50.0
+      speed_mps: 0.8
+      fits_narrow: false
+      start_location: distribution_center
+    agile:
+      capacity_kg: 8.0
+      speed_mps: 1.2
+      fits_narrow: true
+      start_location: distribution_center
+    service_time_s: 20.0
+    priority_weight: 0.05

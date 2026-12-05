@@ -1,0 +1,29 @@
+# Per-robot values substituted into nav2_template.yaml by navigation.launch.py.
+# footprint "[]"  -> the costmaps use the circle robot_radius (conservative, for heavy:
+#                    1.00 x 0.75 m -> r = 0.62 m, cannot pass the 0.70 m garden gate)
+# footprint polygon -> used instead of the circle (agile: 0.42 x 0.32 m body + 3 cm;
+#                    inscribed radius 0.19 m, passes the gate with 0.16 m margin per side)
+heavy:
+  robot_radius: 0.62
+  footprint: "[]"
+  inflation_radius: 1.10
+  cost_scaling_factor: 3.0
+  max_vel_x: 0.7
+  max_vel_theta: 0.9
+  max_accel_x: 0.6
+  max_accel_theta: 1.2
+  lookahead_dist: 1.0
+  local_costmap_size: 8
+  obstacle_max_range: 6.0
+agile:
+  robot_radius: 0.25
+  footprint: "[[0.24, 0.19], [0.24, -0.19], [-0.24, -0.19], [-0.24, 0.19]]"
+  inflation_radius: 0.70
+  cost_scaling_factor: 3.0
+  max_vel_x: 0.6
+  max_vel_theta: 1.8
+  max_accel_x: 1.0
+  max_accel_theta: 2.5
+  lookahead_dist: 0.6
+  local_costmap_size: 5
+  obstacle_max_range: 4.0

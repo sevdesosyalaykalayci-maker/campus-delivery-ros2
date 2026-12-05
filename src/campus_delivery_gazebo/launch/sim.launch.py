@@ -1,0 +1,75 @@
+"""
+Start Gazebo with the South Campus world and spawn both robots.
+
+ros2 launch campus_delivery_gazebo sim.launch.py            # with GUI
+ros2 launch campus_delivery_gazebo sim.launch.py gui:=false # headless server only
+"""
+import os
+
+from ament_index_python.packages import get_package_share_directory
+from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import LaunchConfiguration
+from launch_ros.actions import Node
+import yaml
+
+ROBOTS = ('heavy', 'agile')
+
+
+def _setup(context):
+    pkg = get_package_share_directory('campus_delivery_gazebo')
+    desc_pkg = get_package_share_directory('campus_delivery_description')
+    world = LaunchConfiguration('world').perform(context)
+    gui = LaunchConfiguration('gui').perform(context).lower() == 'true'
+    odom_tf = LaunchConfiguration('odom_tf').perform(context).lower() == 'true'
+    with open(os.path.join(pkg, 'config', 'campus_layout.yaml')) as f:
+        layout = yaml.safe_load(f)
+
+    gz_args = f'-r {world}' if gui else f'-r -s --headless-rendering {world}'
+    actions = [
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(os.path.join(
+                get_package_share_directory('ros_gz_sim'), 'launch', 'gz_sim.launch.py')),
+            launch_arguments={'gz_args': gz_args, 'on_exit_shutdown': 'true'}.items()),
+        Node(package='ros_gz_bridge', executable='parameter_bridge', name='clock_bridge',
+             parameters=[{'config_file': os.path.join(pkg, 'config', 'bridge_common.yaml')}],
+             output='screen'),
+    ]
+
+    for robot in ROBOTS:
+        x, y, yaw = layout['robots'][robot]['spawn']
+        actions += [
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(os.path.join(
+                    desc_pkg, 'launch', 'robot_state_publisher.launch.py')),
+                launch_arguments={'robot': robot, 'use_sim_time': 'true'}.items()),
+            Node(package='ros_gz_sim', executable='create', name=f'spawn_{robot}',
+                 arguments=['-name', robot, '-topic', f'/{robot}/robot_description',
+                            '-x', str(x), '-y', str(y), '-z', '0.05', '-Y', str(yaw)],
+                 output='screen'),
+            Node(package='ros_gz_bridge', executable='parameter_bridge', name=f'{robot}_bridge',
+                 parameters=[{'config_file': os.path.join(pkg, 'config', f'bridge_{robot}.yaml'),
+                              'use_sim_time': True}],
+                 output='screen'),
+        ]
+        if odom_tf:
+            actions.append(Node(
+                package='ros_gz_bridge', executable='parameter_bridge', name=f'{robot}_odom_tf',
+                parameters=[{'config_file': os.path.join(
+                    pkg, 'config', f'bridge_{robot}_odom_tf.yaml'), 'use_sim_time': True}],
+                output='screen'))
+    return actions
+
+
+def generate_launch_description():
+    default_world = os.path.join(
+        get_package_share_directory('campus_delivery_gazebo'), 'worlds', 'south_campus.sdf')
+    return LaunchDescription([
+        DeclareLaunchArgument('world', default_value=default_world),
+        DeclareLaunchArgument('gui', default_value='true'),
+        DeclareLaunchArgument('odom_tf', default_value='true',
+                              description='publish wheel-odometry TF from Gazebo '
+                                          '(false when the EKF runs)'),
+        OpaqueFunction(function=_setup),
+    ])

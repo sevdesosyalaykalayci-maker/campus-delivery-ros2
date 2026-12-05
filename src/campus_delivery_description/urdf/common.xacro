@@ -1,0 +1,151 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:macro name="box_inertia" params="m x y z">
+    <inertial>
+      <mass value="${m}"/>
+      <inertia ixx="${m*(y*y+z*z)/12}" ixy="0" ixz="0"
+               iyy="${m*(x*x+z*z)/12}" iyz="0"
+               izz="${m*(x*x+y*y)/12}"/>
+    </inertial>
+  </xacro:macro>
+
+  <xacro:macro name="cylinder_inertia" params="m r h">
+    <inertial>
+      <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+      <mass value="${m}"/>
+      <inertia ixx="${m*(3*r*r+h*h)/12}" ixy="0" ixz="0"
+               iyy="${m*(3*r*r+h*h)/12}" iyz="0"
+               izz="${m*r*r/2}"/>
+    </inertial>
+  </xacro:macro>
+
+  <xacro:macro name="sphere_inertia" params="m r">
+    <inertial>
+      <mass value="${m}"/>
+      <inertia ixx="${2*m*r*r/5}" ixy="0" ixz="0" iyy="${2*m*r*r/5}" iyz="0" izz="${2*m*r*r/5}"/>
+    </inertial>
+  </xacro:macro>
+
+  <!-- Driven wheel: continuous joint around the y axis -->
+  <xacro:macro name="wheel" params="name parent x y z r w m">
+    <link name="${name}">
+      <visual>
+        <origin rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="${r}" length="${w}"/></geometry>
+        <material name="black"><color rgba="0.1 0.1 0.1 1"/></material>
+      </visual>
+      <collision>
+        <origin rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="${r}" length="${w}"/></geometry>
+      </collision>
+      <xacro:cylinder_inertia m="${m}" r="${r}" h="${w}"/>
+    </link>
+    <joint name="${name}_joint" type="continuous">
+      <parent link="${parent}"/>
+      <child link="${name}"/>
+      <origin xyz="${x} ${y} ${z}"/>
+      <axis xyz="0 1 0"/>
+    </joint>
+    <gazebo reference="${name}">
+      <mu1>1.0</mu1>
+      <mu2>1.0</mu2>
+    </gazebo>
+  </xacro:macro>
+
+  <!-- 2D LiDAR (gpu_lidar). All robots share one TF tree (/tf); frames are prefixed "<ns>/" -->
+  <xacro:macro name="lidar" params="ns parent x y z range_max samples rate">
+    <link name="lidar_link">
+      <visual>
+        <geometry><cylinder radius="0.04" length="0.05"/></geometry>
+        <material name="dark"><color rgba="0.2 0.2 0.2 1"/></material>
+      </visual>
+      <collision><geometry><cylinder radius="0.04" length="0.05"/></geometry></collision>
+      <xacro:cylinder_inertia m="0.15" r="0.04" h="0.05"/>
+    </link>
+    <joint name="lidar_joint" type="fixed">
+      <parent link="${parent}"/>
+      <child link="lidar_link"/>
+      <origin xyz="${x} ${y} ${z}"/>
+    </joint>
+    <gazebo reference="lidar_link">
+      <sensor name="lidar" type="gpu_lidar">
+        <topic>/${ns}/scan</topic>
+        <gz_frame_id>${ns}/lidar_link</gz_frame_id>
+        <update_rate>${rate}</update_rate>
+        <always_on>true</always_on>
+        <visualize>false</visualize>
+        <lidar>
+          <scan>
+            <horizontal>
+              <samples>${samples}</samples>
+              <resolution>1</resolution>
+              <min_angle>-3.14159</min_angle>
+              <max_angle>3.14159</max_angle>
+            </horizontal>
+            <vertical><samples>1</samples><min_angle>0</min_angle><max_angle>0</max_angle></vertical>
+          </scan>
+          <range><min>0.15</min><max>${range_max}</max><resolution>0.01</resolution></range>
+          <noise><type>gaussian</type><mean>0.0</mean><stddev>0.01</stddev></noise>
+        </lidar>
+      </sensor>
+    </gazebo>
+  </xacro:macro>
+
+  <xacro:macro name="imu" params="ns parent x y z">
+    <link name="imu_link">
+      <xacro:box_inertia m="0.05" x="0.03" y="0.03" z="0.01"/>
+    </link>
+    <joint name="imu_joint" type="fixed">
+      <parent link="${parent}"/>
+      <child link="imu_link"/>
+      <origin xyz="${x} ${y} ${z}"/>
+    </joint>
+    <gazebo reference="imu_link">
+      <sensor name="imu" type="imu">
+        <topic>/${ns}/imu</topic>
+        <gz_frame_id>${ns}/imu_link</gz_frame_id>
+        <update_rate>100</update_rate>
+        <always_on>true</always_on>
+        <imu>
+          <angular_velocity>
+            <x><noise type="gaussian"><mean>0</mean><stddev>0.002</stddev></noise></x>
+            <y><noise type="gaussian"><mean>0</mean><stddev>0.002</stddev></noise></y>
+            <z><noise type="gaussian"><mean>0</mean><stddev>0.002</stddev></noise></z>
+          </angular_velocity>
+          <linear_acceleration>
+            <x><noise type="gaussian"><mean>0</mean><stddev>0.02</stddev></noise></x>
+            <y><noise type="gaussian"><mean>0</mean><stddev>0.02</stddev></noise></y>
+            <z><noise type="gaussian"><mean>0</mean><stddev>0.02</stddev></noise></z>
+          </linear_acceleration>
+        </imu>
+      </sensor>
+    </gazebo>
+  </xacro:macro>
+
+  <!-- Wheel encoders (joint states) + odometry from the drive plugin -->
+  <xacro:macro name="drive_plugins" params="ns separation radius max_v max_a max_w **joints">
+    <gazebo>
+      <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
+        <xacro:insert_block name="joints"/>
+        <wheel_separation>${separation}</wheel_separation>
+        <wheel_radius>${radius}</wheel_radius>
+        <topic>/${ns}/cmd_vel</topic>
+        <odom_topic>/${ns}/odom</odom_topic>
+        <tf_topic>/${ns}/tf</tf_topic>
+        <frame_id>${ns}/odom</frame_id>
+        <child_frame_id>${ns}/base_footprint</child_frame_id>
+        <odom_publish_frequency>30</odom_publish_frequency>
+        <max_linear_velocity>${max_v}</max_linear_velocity>
+        <min_linear_velocity>${-max_v}</min_linear_velocity>
+        <max_linear_acceleration>${max_a}</max_linear_acceleration>
+        <min_linear_acceleration>${-max_a}</min_linear_acceleration>
+        <max_angular_velocity>${max_w}</max_angular_velocity>
+        <min_angular_velocity>${-max_w}</min_angular_velocity>
+      </plugin>
+      <plugin filename="gz-sim-joint-state-publisher-system" name="gz::sim::systems::JointStatePublisher">
+        <topic>/${ns}/joint_states</topic>
+      </plugin>
+    </gazebo>
+  </xacro:macro>
+</robot>

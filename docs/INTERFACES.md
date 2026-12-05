@@ -1,0 +1,157 @@
+# Arayüz Sözleşmesi (INTERFACES)
+
+Bu belge 4 kişinin paralel çalışabilmesi için **sabit** sözleşmedir. Buradaki bir isim/tip
+değişecekse önce bu dosyada PR açılır, ekip onaylar, sonra kod değişir.
+Genel plan: [ROADMAP.md](../ROADMAP.md) · Görev dağılımı: [TEAM_PLAN.md](TEAM_PLAN.md)
+
+## 1. Robotlar ve namespace'ler
+
+| Robot | Namespace | Boyut (U×G) | Çevrel yarıçap | Kapasite | Max hız | LiDAR menzili |
+|-------|-----------|-------------|----------------|----------|---------|---------------|
+| Heavy (4 teker, skid-steer) | `/heavy` | 1.00 × 0.75 m | 0.62 m | 50 kg | 0.8 m/s (Nav2: 0.7) | 20 m, 720 ışın, 10 Hz |
+| Agile (diferansiyel) | `/agile` | 0.42 × 0.32 m | 0.25 m | 8 kg | 1.2 m/s (Nav2: 1.0) | 12 m, 360 ışın, 10 Hz |
+
+Robot listesi her yerde `["heavy", "agile"]` sırasıyla kullanılır. Yeni robot = yeni namespace,
+kod değişmez (sadece `campus_layout.yaml`, `robots.yaml`, `fleet.yaml`, `bridge_<ns>.yaml`).
+
+## 2. TF ağacı (tek, ortak `/tf`)
+
+Tüm robotlar **aynı** `/tf` ve `/tf_static` topiclerine yayın yapar; çerçeve adları `<ns>/` önekli.
+
+```
+map                                   (birleşik harita çerçevesi, /map)
+├── heavy/map      [statik, slam.launch.py: spawn pozu]
+│   └── heavy/odom          [slam_toolbox  → ileride AMCL / localization modu]
+│       └── heavy/base_footprint   [EKF: robot_localization (tekerlek hızı + IMU gyro)]
+│           └── heavy/base_link    [robot_state_publisher, frame_prefix="heavy/"]
+│               ├── heavy/lidar_link, heavy/imu_link, heavy/lidar_mast, heavy/cargo_bed
+│               └── heavy/{front,rear}_{left,right}_wheel
+└── agile/map      [statik]
+    └── agile/odom → agile/base_footprint → agile/base_link
+                                             ├── agile/lidar_link, agile/imu_link, agile/caster
+                                             └── agile/{left,right}_wheel
+```
+
+Kurallar
+- `map → <ns>/map` = robotun `campus_layout.yaml` içindeki `robots.<ns>.spawn` pozu (bilinen başlangıç pozu varsayımı).
+- `<ns>/odom → <ns>/base_footprint` **tek bir** kaynaktan yayınlanır: bringup'ta EKF (`odometry.launch.py`).
+  `sim.launch.py` tek başına açılırsa (`odom_tf:=true`, varsayılan) Gazebo DiffDrive yayınlar
+  (`bridge_<ns>_odom_tf.yaml`); bringup bunu `odom_tf:=false` ile kapatır.
+- Sensör mesajlarının `header.frame_id` değerleri: `<ns>/lidar_link`, `<ns>/imu_link`; odometri `<ns>/odom` → `<ns>/base_footprint`.
+
+## 3. Topicler
+
+| Topic | Tip | Yayıncı | Abone | Not |
+|-------|-----|---------|-------|-----|
+| `/clock` | rosgraph_msgs/Clock | bridge | herkes | `use_sim_time: true` her düğümde |
+| `/tf`, `/tf_static` | tf2_msgs/TFMessage | bridge, RSP, slam, statik | herkes | §2 |
+| `/<ns>/scan` | sensor_msgs/LaserScan | bridge (gpu_lidar) | robot_scan_filter, costmap'ler | QoS: sensor data |
+| `/<ns>/imu` | sensor_msgs/Imu | bridge | (EKF) | 100 Hz |
+| `/<ns>/odom` | nav_msgs/Odometry | bridge (DiffDrive) | EKF | ham tekerlek odometrisi, 30 Hz |
+| `/<ns>/odometry/filtered` | nav_msgs/Odometry | EKF | Nav2 (`odom_topic`) | tekerlek hızı + IMU gyro |
+| `/<ns>/scan_filtered` | sensor_msgs/LaserScan | robot_scan_filter | slam_toolbox | diğer robotlar silinmiş tarama |
+| `/<ns>/joint_states` | sensor_msgs/JointState | bridge | RSP | tekerlek enkoderleri |
+| `/<ns>/robot_description` | std_msgs/String | RSP | spawn, RViz | transient local |
+| `/<ns>/cmd_vel` | geometry_msgs/Twist | velocity_smoother (veya teleop) | bridge → Gazebo | **Twist** (Stamped değil) |
+| `/<ns>/cmd_vel_nav` | geometry_msgs/Twist | controller_server, behavior_server | velocity_smoother | (collision_monitor gelince araya girer) |
+| `/<ns>/map` | nav_msgs/OccupancyGrid | slam_toolbox | map_merger | çerçeve `<ns>/map`, transient local |
+| `/map` | nav_msgs/OccupancyGrid | map_merger | Nav2 global costmap'ler, RViz | çerçeve `map`, 0.05 m, transient local, 1 Hz |
+| `/<ns>/plan` | nav_msgs/Path | planner_server | RViz, fleet | |
+| `/<ns>/goal_pose` | geometry_msgs/PoseStamped | RViz | bt_navigator | elle hedef |
+| `/<ns>/local_costmap/costmap`, `/<ns>/global_costmap/costmap` | nav_msgs/OccupancyGrid | Nav2 | RViz | |
+| `/fleet/robot_status` | campus_delivery_interfaces/RobotStatus | her robotun yürütücüsü (Görev 4) | fleet_manager, diğer robot | 2 Hz, robot başına bir mesaj |
+| `/fleet/plans` | campus_delivery_interfaces/DeliveryPlan | fleet_manager | yürütücüler, RViz | |
+| `/fleet/blocked_paths` *(öneri, Görev 1/3)* | std_msgs/String (yol id) | senaryo scripti | fleet_manager | kapanan yol bildirimi |
+
+## 4. Servisler ve aksiyonlar
+
+| İsim | Tip | Sunucu | Kullanım |
+|------|-----|--------|----------|
+| `/<ns>/navigate_to_pose` | nav2_msgs/action/NavigateToPose | bt_navigator | tek hedef |
+| `/<ns>/navigate_through_poses` | nav2_msgs/action/NavigateThroughPoses | bt_navigator | çok duraklı (durak bekleme yok) |
+| `/<ns>/follow_waypoints` | nav2_msgs/action/FollowWaypoints | waypoint_follower | çok duraklı + durakta bekleme (2 s) |
+| `/<ns>/compute_path_to_pose` | nav2_msgs/action/ComputePathToPose | planner_server | **maliyet matrisi** (Görev 4), `planner_id: "GridBased"` |
+| `/<ns>/slam_toolbox/save_map` | slam_toolbox/srv/SaveMap | slam_toolbox | harita kaydı (Görev 2) |
+| `/<ns>/slam_toolbox/serialize_map` | slam_toolbox/srv/SerializePoseGraph | slam_toolbox | localization modu için |
+| `/fleet/submit_requests` | campus_delivery_interfaces/srv/SubmitCargoRequests | fleet_manager | kargo isteklerini gönder, planları al |
+
+Mesaj tanımları: `src/campus_delivery_interfaces/{msg,srv}` — `CargoRequest`, `RobotStatus`, `PlanStop`, `DeliveryPlan`, `SubmitCargoRequests`.
+
+## 5. Konum dosyası (tek doğru kaynak)
+
+`src/campus_delivery_gazebo/config/campus_layout.yaml`
+
+```yaml
+boundary:  {x_min, x_max, y_min, y_max, height}      # kampüs sınırı (map_merger ızgarası da buradan)
+buildings: {name: [cx, cy, sx, sy, h]}
+walls:     {name: [x1, y1, x2, y2, kalınlık, h]}
+trees:     [[x, y], ...]
+benches:   [[x, y, yaw], ...]
+locations: {name: {pose: [x, y, yaw], narrow_only: bool}}   # teslimat/alım noktaları (map çerçevesinde)
+robots:    {heavy: {spawn: [x, y, yaw]}, agile: {spawn: [x, y, yaw]}}
+```
+
+- Dünya bu dosyadan üretilir: `python3 src/campus_delivery_gazebo/scripts/generate_world.py`
+  (üretilen `worlds/south_campus.sdf` elle düzenlenmez).
+- `locations` isimleri `CargoRequest.pickup_location/dropoff_location` alanlarında kullanılır.
+- `narrow_only: true` → sadece dar geçide sığan robot (agile) gidebilir. Görev 4 bunu ileride
+  Nav2 planından otomatik çıkaracak (plan yoksa = uygun değil).
+- Koordinatlar `map` çerçevesinde, metre; orijin = meydan merkezi.
+
+## 6. Parametre dosyaları
+
+| Dosya | Sahibi | İçerik |
+|-------|--------|--------|
+| `campus_delivery_gazebo/config/bridge_<ns>.yaml` | Görev 1 | Gazebo ↔ ROS topic eşlemesi |
+| `campus_delivery_slam/config/slam_toolbox.yaml` | Görev 2 | ortak SLAM parametreleri (çerçeveler launch'ta doldurulur) |
+| `campus_delivery_navigation/config/nav2_template.yaml` | Görev 3 | **tek** Nav2 şablonu; `${ns}`, `${robot_radius}`, … |
+| `campus_delivery_navigation/config/robots.yaml` | Görev 3 | robot başına yarıçap, hız, ivme, inflation |
+| `campus_delivery_tasks/config/fleet.yaml` | Görev 4 | kapasite, hız, başlangıç noktası, maliyet ağırlıkları |
+
+## 7. Python fonksiyon sınırları (Görev 4 ↔ diğerleri)
+
+`campus_delivery_tasks.planning` (ROS'tan bağımsız, birim testli):
+
+```python
+Location(name, x, y, yaw=0.0, narrow_only=False)
+RobotSpec(robot_id, capacity_kg, speed_mps, fits_narrow, start_location)
+Request(request_id, weight_kg, pickup, dropoff, priority=1)          # priority 1..5
+Stop(location, action, request_id)                                    # action: "pickup" | "dropoff"
+Plan(robot_id, stops, distance_m, duration_s)
+
+load_locations(layout: dict) -> dict[str, Location]
+DistanceFn = Callable[[str, str], float]                              # konum adı -> metre
+euclidean(locations) -> DistanceFn
+Planner(robots, locations, distance: DistanceFn | None, config: PlannerConfig | None)
+Planner.plan(requests) -> (dict[robot_id, Plan], list[rejected_request_id])
+```
+
+Sözleşme: **robot başına mesafe** gerektiğinde (heavy ve agile farklı yollar kullanabilir) Görev 4,
+`DistanceFn`'i `Callable[[robot_id, str, str], float]` olarak genişletecek; Nav2 tabanlı uygulama
+`/<ns>/compute_path_to_pose` sonucunun yol uzunluğunu döndürür, plan yoksa `math.inf`.
+
+`campus_delivery_slam.grid_merge` (ROS'tan bağımsız):
+
+```python
+GridSpec(resolution, width, height, origin_x, origin_y, origin_yaw=0.0)
+SourceMap(spec, data: np.ndarray[int8] (H, W), pose_in_global: (x, y, yaw))
+GridMerger(target: GridSpec).merge(list[SourceMap | None]) -> np.ndarray[int8] (H, W)
+```
+
+## 8. Launch giriş noktaları
+
+| Komut | Ne açar |
+|-------|---------|
+| `ros2 launch campus_delivery_bringup bringup.launch.py [gui:=false] [rviz:=false] [nav:=false] [fleet:=false]` | hepsi |
+| `ros2 launch campus_delivery_gazebo sim.launch.py [gui:=false]` | Gazebo + 2 robot + köprüler |
+| `ros2 launch campus_delivery_slam odometry.launch.py [robots:=heavy,agile]` | EKF ×N |
+| `ros2 launch campus_delivery_slam slam.launch.py [robots:=heavy,agile]` | robot_scan_filter + slam_toolbox ×N + map_merger |
+| `ros2 launch campus_delivery_navigation navigation.launch.py [robots:=heavy,agile]` | Nav2 ×N |
+| `ros2 run campus_delivery_tasks fleet_manager` / `demo_requests` | atama servisi / örnek istekler |
+
+## 9. Ortak kurallar
+
+- Her düğüm `use_sim_time: true`.
+- Mutlak topic adları (`/heavy/scan`) parametre dosyalarında, göreli adlar (`cmd_vel_nav`) sadece namespace içinde.
+- `cmd_vel` tipi `geometry_msgs/Twist` (Jazzy varsayılanı). Değişirse köprü + Nav2 birlikte değişir.
+- Birim: metre, saniye, radyan, kilogram.

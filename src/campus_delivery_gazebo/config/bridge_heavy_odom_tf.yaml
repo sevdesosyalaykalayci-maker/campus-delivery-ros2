@@ -1,0 +1,7 @@
+# Gazebo wheel-odometry TF (heavy/odom -> heavy/base_footprint) into /tf.
+# Only used when the EKF is NOT running (sim.launch.py odom_tf:=true).
+- ros_topic_name: "/tf"
+  gz_topic_name: "/heavy/tf"
+  ros_type_name: "tf2_msgs/msg/TFMessage"
+  gz_type_name: "gz.msgs.Pose_V"
+  direction: GZ_TO_ROS

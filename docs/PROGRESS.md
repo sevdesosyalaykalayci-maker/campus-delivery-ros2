@@ -1,0 +1,101 @@
+# İlerleme Günlüğü (PROGRESS)
+
+Yeni bir Claude oturumu (ya da yeni ekip üyesi) önce şunları okur:
+[README](../README.md) → bu dosya → [INTERFACES](INTERFACES.md) → [TEAM_PLAN](TEAM_PLAN.md) → [ROADMAP](../ROADMAP.md).
+Her anlamlı adımdan sonra bu dosya güncellenir, commit edilir ve push edilir.
+
+## Görev sahipleri
+
+| Görev | Konu | Paketler | Sahibi | Dal öneki |
+|-------|------|----------|--------|-----------|
+| Görev 1 | Dünya + robotlar | `campus_delivery_gazebo`, `campus_delivery_description` | ? | `gorev1-dunya/` |
+| Görev 2 | SLAM + lokalizasyon + harita birleştirme | `campus_delivery_slam` | ? | `gorev2-slam/` |
+| Görev 3 | Nav2 + engelden kaçınma | `campus_delivery_navigation` | ? | `gorev3-nav/` |
+| Görev 4 | Görev atama + rota | `campus_delivery_tasks`, `campus_delivery_interfaces` | ? | `gorev4-gorev-atama/` |
+
+## Şu an çalışan komutlar
+
+```bash
+cd ~/claude/campus_delivery_ws            # (repo kökü)
+source /opt/ros/jazzy/setup.bash
+colcon build --symlink-install && source install/setup.bash
+colcon test && colcon test-result --verbose        # 29 test: 25 geçti, 4 atlandı (copyright), 0 hata
+
+ros2 launch campus_delivery_bringup bringup.launch.py                      # hepsi + RViz + Gazebo GUI
+ros2 launch campus_delivery_bringup bringup.launch.py gui:=false rviz:=false # headless
+ros2 run campus_delivery_tasks demo_requests                                # örnek kargo istekleri
+```
+
+RViz: üstteki iki "2D Goal Pose" aracından birincisi `/heavy/goal_pose`, ikincisi `/agile/goal_pose`.
+
+---
+
+## Günlük
+
+### 2026-12-05 — Ortam ve iskelet
+- Ubuntu 24.04 + ROS 2 Jazzy + Gazebo Harmonic (gz-sim 8.15) hazır; Nav2 1.3.14, slam_toolbox 2.8.5,
+  robot_localization kuruldu (`setup/install_deps.sh`).
+- 7 paketli workspace: `interfaces`, `description`, `gazebo`, `slam`, `navigation`, `tasks`, `bringup`.
+- [ROADMAP.md](../ROADMAP.md) (10 aşama), [TEAM_PLAN.md](TEAM_PLAN.md) (4 kişi × 8 hafta, KT0–KT5),
+  [INTERFACES.md](INTERFACES.md) (topic/TF/servis sözleşmesi).
+
+### 2026-12-05 — Robotlar ve dünya
+- **heavy**: 1.0×0.75 m, 4 teker skid-steer, 50 kg, LiDAR 20 m (direk üstünde, kargo kasasını görmesin diye).
+- **agile**: 0.42×0.32 m diferansiyel, 8 kg, LiDAR 12 m. İkisinde de IMU + tekerlek enkoderi.
+- Tek ortak TF ağacı, önekli çerçeveler (`heavy/base_link` …), `robot_state_publisher` `frame_prefix`.
+- Dünya `campus_layout.yaml`'dan üretiliyor (şematik): 7 bina, ağaçlar, banklar (0.8 m, iki LiDAR da görüyor),
+  dağıtım merkezi, 8 teslimat noktası, **0.70 m kapılı duvarlı bahçe** (sadece agile sığar).
+
+### 2026-12-05 — Görev atama çekirdeği
+- `planning.py`: kapasite, önce-al-sonra-bırak, dar geçit, öncelik; en ucuz ekleme + yerel arama.
+  `fleet_manager` servisi (`/fleet/submit_requests`) + `demo_requests`. 7 birim testi.
+
+### 2026-12-05 — SLAM, harita birleştirme, Nav2
+- Robot başına `slam_toolbox` (async, lifecycle) → `/heavy/map`, `/agile/map`; `map → <ns>/map` statik TF = spawn pozu.
+- `map_merger` (numpy): bilinen pozlarla `/map` üretir; kural işgal > serbest > bilinmiyor.
+- `robot_scan_filter`: diğer robotu SLAM taramasından siler (yoksa robotlar birbirini kalıcı engel olarak haritaya yazıyordu).
+- **EKF** (`robot_localization`): tekerlek hızı + IMU gyro → `<ns>/odom → <ns>/base_footprint`.
+  Gerekçe: heavy skid-steer, dönüşte tekerlek odometrisi yaw'ı ~%60 hatalı ölçüldü (Gazebo gerçek pozu ile karşılaştırma).
+  Ayrıca heavy'nin DiffDrive iz genişliği kaymaya göre kalibre edildi (0.67 → 1.10 m etkin).
+- Nav2: **tek şablon** (`nav2_template.yaml`) + `robots.yaml` → robot başına RPP + SmacPlanner2D + behavior/bt/waypoint/velocity_smoother.
+  heavy dairesel r=0.62 m; agile poligon footprint (iç yarıçap 0.19 m).
+- `bringup.launch.py` + RViz ayarı.
+
+### 2026-12-05 — Doğrulama (headless, uçtan uca)
+- `colcon build` 7 paket ✔, `colcon test` ✔ (planlama, harita birleştirme, tarama filtresi, Nav2 şablonu + lint).
+- Senaryo: agile → bahçe (14, 7) dar kapıdan; heavy → meydan (4, −3); heavy için bahçeye `ComputePathToPose`.
+- Sonuç (EKF ile, ardışık): bkz. "Son test" aşağıda.
+
+**Son test (EKF ile, ardışık, 13:45):**
+
+| Adım | Sonuç |
+|------|-------|
+| agile → bahçe (0.70 m kapıdan) | ✅ SUCCEEDED, 80 s |
+| heavy → meydan | ✅ SUCCEEDED, 40 s |
+| heavy için bahçeye plan | ✅ reddedildi (`TIMEOUT 207`: 2 s içinde yol bulunamadı) |
+| agile için bahçeye plan | ✅ 6 pozluk yol |
+| Konum hatası (TF tahmini vs Gazebo gerçek) | heavy 0.04 m, agile 0.08 m |
+
+Önceki denemelerden öğrenilenler: EKF'den önce robotların tahmini konumu gerçekten 5–15 m sapıyordu
+(heavy skid-steer kayması); robotlar birbirini SLAM haritasına engel olarak yazıyordu (tarama filtresi
+eklendi); iki robot aynı anda yollandığında agile, heavy'nin park ettiği yerde takılabiliyor (bilinen sorun 2).
+
+## Bilinen sorunlar
+
+| # | Sorun | Etki | Kimde |
+|---|-------|------|-------|
+| 1 | heavy'nin LiDAR'ı (0.68 m) agile'ı (üst yüzey ~0.28 m) **görmüyor** → heavy agile'a çarpabilir | yüksek | Görev 3 (diğer robotun footprint'ini costmap'e ekle, H7) |
+| 2 | İki robot aynı anda gidince yol verme yok; agile heavy'nin park ettiği yerde "collision ahead" ile takıldı | orta | Görev 3 |
+| 3 | Bilinmeyen alanda plan (`allow_unknown`) → robot önce duvar arkasına plan yapıp sonra düzeltiyor; bahçe tam haritalanmadan heavy'ye "yol yok" cevabı garanti değil | orta | Görev 2/3 (önce haritala, sonra kayıtlı haritada çalış) |
+| 4 | heavy skid-steer kayması: kalibrasyon yaklaşık; EKF IMU ile düzeltiyor | düşük | Görev 1/2 |
+| 5 | Dünya şematik; gerçek kampüs ölçüleri yok | — | Görev 1 (H1–H2) |
+| 6 | CPU yükünde controller 20 Hz yerine ~12 Hz; NVIDIA sürücüsü kurulu değil (RTX 3050 var) | düşük | herkes |
+| 7 | `planner_server` heavy→bahçe bazen `TIMEOUT (207)` döndürüyor (büyük harita + bilinmeyen alan); "yol yok" ile aynı anlam ama süre 2 s | düşük | Görev 3 |
+
+## Sıradaki adımlar
+
+1. GitHub reposu (`campus-delivery-ros2`, özel) — `gh` kurulup giriş yapılınca push.
+2. KT0 (H1): herkes klonlar, derler, `bringup.launch.py` açar.
+3. Görev 2: tüm kampüsü haritala, kaydet, localization modu.
+4. Görev 3: diğer robotu costmap'e ekleme (bilinen sorun 1–2).
+5. Görev 4: Nav2 `ComputePathToPose` ile robot başına mesafe matrisi.

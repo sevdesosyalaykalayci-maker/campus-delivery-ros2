@@ -1,0 +1,26 @@
+# robot_localization EKF (one per robot): wheel odometry + IMU gyro -> <ns>/odom -> <ns>/base_footprint
+# Frames/topics are filled in by odometry.launch.py. Only the IMU yaw RATE is fused for heading,
+# because the heavy robot is skid-steer and its wheel odometry yaw is unreliable.
+ekf_filter_node:
+  ros__parameters:
+    frequency: 30.0
+    sensor_timeout: 0.2
+    two_d_mode: true
+    publish_tf: true
+    # odom0: wheel odometry -> forward/lateral velocity only
+    odom0_config: [false, false, false,
+                   false, false, false,
+                   true,  true,  false,
+                   false, false, false,
+                   false, false, false]
+    odom0_queue_size: 10
+    odom0_differential: false
+    # imu0: gyro z (yaw rate)
+    imu0_config: [false, false, false,
+                  false, false, false,
+                  false, false, false,
+                  false, false, true,
+                  false, false, false]
+    imu0_queue_size: 20
+    imu0_differential: false
+    imu0_remove_gravitational_acceleration: true

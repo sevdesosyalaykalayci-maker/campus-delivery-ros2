@@ -1,0 +1,77 @@
+<?xml version="1.0"?>
+<!-- Robot 1 - Heavy-duty delivery robot: large 4-wheel skid-steer UGV, 50 kg payload -->
+<robot name="heavy" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="namespace" default="heavy"/>
+  <xacro:property name="ns" value="$(arg namespace)"/>
+  <xacro:include filename="$(find campus_delivery_description)/urdf/common.xacro"/>
+
+  <xacro:property name="L" value="1.00"/>   <!-- body length -->
+  <xacro:property name="W" value="0.58"/>   <!-- body width (0.75 m incl. wheels) -->
+  <xacro:property name="H" value="0.40"/>
+  <xacro:property name="wr" value="0.15"/>  <!-- wheel radius -->
+  <xacro:property name="ww" value="0.08"/>  <!-- wheel width -->
+  <xacro:property name="wx" value="0.32"/>  <!-- wheel x offset -->
+  <xacro:property name="wy" value="${W/2 + ww/2 + 0.005}"/>
+  <xacro:property name="clearance" value="0.10"/>
+
+  <link name="base_footprint"/>
+  <link name="base_link">
+    <visual>
+      <geometry><box size="${L} ${W} ${H}"/></geometry>
+      <material name="orange"><color rgba="0.95 0.5 0.1 1"/></material>
+    </visual>
+    <collision><geometry><box size="${L} ${W} ${H}"/></geometry></collision>
+    <xacro:box_inertia m="55" x="${L}" y="${W}" z="${H}"/>
+  </link>
+  <joint name="base_joint" type="fixed">
+    <parent link="base_footprint"/>
+    <child link="base_link"/>
+    <origin xyz="0 0 ${wr + H/2 - (wr - clearance) }"/>
+  </joint>
+
+  <!-- cargo bed (visual only) -->
+  <link name="cargo_bed">
+    <visual>
+      <origin xyz="-0.1 0 0.06"/>
+      <geometry><box size="0.6 0.56 0.12"/></geometry>
+      <material name="grey"><color rgba="0.6 0.6 0.6 1"/></material>
+    </visual>
+  </link>
+  <joint name="cargo_bed_joint" type="fixed">
+    <parent link="base_link"/><child link="cargo_bed"/><origin xyz="0 0 ${H/2}"/>
+  </joint>
+
+  <xacro:property name="wz" value="${-(H/2) + (wr - clearance)}"/>
+  <xacro:wheel name="front_left_wheel"  parent="base_link" x="${wx}"  y="${wy}"  z="${wz}" r="${wr}" w="${ww}" m="2.0"/>
+  <xacro:wheel name="rear_left_wheel"   parent="base_link" x="${-wx}" y="${wy}"  z="${wz}" r="${wr}" w="${ww}" m="2.0"/>
+  <xacro:wheel name="front_right_wheel" parent="base_link" x="${wx}"  y="${-wy}" z="${wz}" r="${wr}" w="${ww}" m="2.0"/>
+  <xacro:wheel name="rear_right_wheel"  parent="base_link" x="${-wx}" y="${-wy}" z="${wz}" r="${wr}" w="${ww}" m="2.0"/>
+
+  <!-- LiDAR on a short mast so the cargo bed does not block it -->
+  <link name="lidar_mast">
+    <visual>
+      <origin xyz="0 0 0.075"/>
+      <geometry><box size="0.06 0.06 0.15"/></geometry>
+      <material name="dark"><color rgba="0.2 0.2 0.2 1"/></material>
+    </visual>
+  </link>
+  <joint name="lidar_mast_joint" type="fixed">
+    <parent link="base_link"/><child link="lidar_mast"/><origin xyz="0.38 0 ${H/2}"/>
+  </joint>
+  <xacro:lidar ns="${ns}" parent="base_link" x="0.38" y="0" z="${H/2 + 0.175}" range_max="20.0" samples="720" rate="10"/>
+  <xacro:imu ns="${ns}" parent="base_link" x="0" y="0" z="0"/>
+
+  <!-- Skid-steer: the wheels slip sideways when turning, so the robot turns slower than an
+       ideal differential drive with the geometric track (0.67 m). The effective track below
+       was calibrated in Gazebo (commanded vs. ground-truth yaw, ratio ~0.61). With it the
+       commanded and the odometry yaw rate match the real one. -->
+  <xacro:property name="skid_track" value="1.10"/>
+  <xacro:drive_plugins ns="${ns}" separation="${skid_track}" radius="${wr}" max_v="0.8" max_a="0.6" max_w="1.0">
+    <joints>
+      <left_joint>front_left_wheel_joint</left_joint>
+      <left_joint>rear_left_wheel_joint</left_joint>
+      <right_joint>front_right_wheel_joint</right_joint>
+      <right_joint>rear_right_wheel_joint</right_joint>
+    </joints>
+  </xacro:drive_plugins>
+</robot>

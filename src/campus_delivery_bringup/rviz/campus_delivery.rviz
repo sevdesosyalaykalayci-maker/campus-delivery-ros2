@@ -1,0 +1,163 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+  - Class: rviz_common/Tool Properties
+    Name: Tool Properties
+Visualization Manager:
+  Class: ""
+  Global Options:
+    Fixed Frame: map
+    Background Color: 48; 48; 48
+    Frame Rate: 30
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Cell Size: 5
+      Plane Cell Count: 20
+    - Class: rviz_default_plugins/Map
+      Name: merged map (/map)
+      Enabled: true
+      Topic:
+        Value: /map
+        Durability Policy: Transient Local
+      Alpha: 0.8
+    - Class: rviz_default_plugins/TF
+      Name: TF
+      Enabled: false
+    - Class: rviz_common/Group
+      Name: heavy
+      Enabled: true
+      Displays:
+        - Class: rviz_default_plugins/RobotModel
+          Name: heavy model
+          Enabled: true
+          Description Source: Topic
+          Description Topic:
+            Value: /heavy/robot_description
+            Durability Policy: Transient Local
+          TF Prefix: heavy
+        - Class: rviz_default_plugins/LaserScan
+          Name: heavy scan
+          Enabled: true
+          Topic:
+            Value: /heavy/scan
+            Reliability Policy: Best Effort
+          Size (m): 0.05
+          Color Transformer: FlatColor
+          Color: 245; 128; 25
+        - Class: rviz_default_plugins/Map
+          Name: heavy SLAM map
+          Enabled: false
+          Topic:
+            Value: /heavy/map
+            Durability Policy: Transient Local
+          Alpha: 0.5
+        - Class: rviz_default_plugins/Map
+          Name: heavy global costmap
+          Enabled: false
+          Color Scheme: costmap
+          Topic:
+            Value: /heavy/global_costmap/costmap
+          Alpha: 0.4
+        - Class: rviz_default_plugins/Map
+          Name: heavy local costmap
+          Enabled: true
+          Color Scheme: costmap
+          Topic:
+            Value: /heavy/local_costmap/costmap
+          Alpha: 0.5
+        - Class: rviz_default_plugins/Path
+          Name: heavy plan
+          Enabled: true
+          Topic:
+            Value: /heavy/plan
+          Color: 245; 128; 25
+          Line Style: Billboards
+          Line Width: 0.06
+        - Class: rviz_default_plugins/Polygon
+          Name: heavy footprint
+          Enabled: true
+          Topic:
+            Value: /heavy/local_costmap/published_footprint
+          Color: 245; 128; 25
+    - Class: rviz_common/Group
+      Name: agile
+      Enabled: true
+      Displays:
+        - Class: rviz_default_plugins/RobotModel
+          Name: agile model
+          Enabled: true
+          Description Source: Topic
+          Description Topic:
+            Value: /agile/robot_description
+            Durability Policy: Transient Local
+          TF Prefix: agile
+        - Class: rviz_default_plugins/LaserScan
+          Name: agile scan
+          Enabled: true
+          Topic:
+            Value: /agile/scan
+            Reliability Policy: Best Effort
+          Size (m): 0.05
+          Color Transformer: FlatColor
+          Color: 25; 100; 230
+        - Class: rviz_default_plugins/Map
+          Name: agile SLAM map
+          Enabled: false
+          Topic:
+            Value: /agile/map
+            Durability Policy: Transient Local
+          Alpha: 0.5
+        - Class: rviz_default_plugins/Map
+          Name: agile global costmap
+          Enabled: false
+          Color Scheme: costmap
+          Topic:
+            Value: /agile/global_costmap/costmap
+          Alpha: 0.4
+        - Class: rviz_default_plugins/Map
+          Name: agile local costmap
+          Enabled: true
+          Color Scheme: costmap
+          Topic:
+            Value: /agile/local_costmap/costmap
+          Alpha: 0.5
+        - Class: rviz_default_plugins/Path
+          Name: agile plan
+          Enabled: true
+          Topic:
+            Value: /agile/plan
+          Color: 25; 100; 230
+          Line Style: Billboards
+          Line Width: 0.06
+        - Class: rviz_default_plugins/Polygon
+          Name: agile footprint
+          Enabled: true
+          Topic:
+            Value: /agile/local_costmap/published_footprint
+          Color: 25; 100; 230
+  Tools:
+    - Class: rviz_default_plugins/Interact
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Select
+    - Class: rviz_default_plugins/Measure
+    - Class: rviz_default_plugins/SetGoal
+      Topic:
+        Value: /heavy/goal_pose
+    - Class: rviz_default_plugins/SetGoal
+      Topic:
+        Value: /agile/goal_pose
+    - Class: rviz_default_plugins/PublishPoint
+      Topic:
+        Value: /clicked_point
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Name: Current View
+      Scale: 9
+      X: 0
+      Y: 0
+Window Geometry:
+  Width: 1500
+  Height: 950

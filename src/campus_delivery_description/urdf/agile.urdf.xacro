@@ -1,0 +1,59 @@
+<?xml version="1.0"?>
+<!-- Robot 2 - Agile delivery robot: small differential-drive robot, 8 kg payload, fits narrow passages -->
+<robot name="agile" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="namespace" default="agile"/>
+  <xacro:property name="ns" value="$(arg namespace)"/>
+  <xacro:include filename="$(find campus_delivery_description)/urdf/common.xacro"/>
+
+  <xacro:property name="L" value="0.42"/>
+  <xacro:property name="W" value="0.26"/>   <!-- 0.32 m incl. wheels -->
+  <xacro:property name="H" value="0.20"/>
+  <xacro:property name="wr" value="0.06"/>
+  <xacro:property name="ww" value="0.025"/>
+  <xacro:property name="wx" value="0.08"/>  <!-- drive axle slightly ahead of centre -->
+  <xacro:property name="wy" value="${W/2 + ww/2 + 0.004}"/>
+  <xacro:property name="clearance" value="0.03"/>
+
+  <link name="base_footprint"/>
+  <link name="base_link">
+    <visual>
+      <geometry><box size="${L} ${W} ${H}"/></geometry>
+      <material name="blue"><color rgba="0.1 0.4 0.9 1"/></material>
+    </visual>
+    <collision><geometry><box size="${L} ${W} ${H}"/></geometry></collision>
+    <xacro:box_inertia m="7" x="${L}" y="${W}" z="${H}"/>
+  </link>
+  <joint name="base_joint" type="fixed">
+    <parent link="base_footprint"/>
+    <child link="base_link"/>
+    <origin xyz="0 0 ${clearance + H/2}"/>
+  </joint>
+
+  <xacro:property name="wz" value="${wr - (clearance + H/2)}"/>
+  <xacro:wheel name="left_wheel"  parent="base_link" x="${wx}" y="${wy}"  z="${wz}" r="${wr}" w="${ww}" m="0.4"/>
+  <xacro:wheel name="right_wheel" parent="base_link" x="${wx}" y="${-wy}" z="${wz}" r="${wr}" w="${ww}" m="0.4"/>
+
+  <!-- frictionless caster at the rear -->
+  <xacro:property name="caster_r" value="0.03"/>
+  <link name="caster">
+    <visual><geometry><sphere radius="${caster_r}"/></geometry>
+      <material name="black"><color rgba="0.1 0.1 0.1 1"/></material></visual>
+    <collision><geometry><sphere radius="${caster_r}"/></geometry></collision>
+    <xacro:sphere_inertia m="0.1" r="${caster_r}"/>
+  </link>
+  <joint name="caster_joint" type="fixed">
+    <parent link="base_link"/><child link="caster"/>
+    <origin xyz="${-L/2 + 0.05} 0 ${caster_r - (clearance + H/2)}"/>
+  </joint>
+  <gazebo reference="caster"><mu1>0.0</mu1><mu2>0.0</mu2></gazebo>
+
+  <xacro:lidar ns="${ns}" parent="base_link" x="0.12" y="0" z="${H/2 + 0.025}" range_max="12.0" samples="360" rate="10"/>
+  <xacro:imu ns="${ns}" parent="base_link" x="0" y="0" z="0"/>
+
+  <xacro:drive_plugins ns="${ns}" separation="${2*wy}" radius="${wr}" max_v="1.2" max_a="1.0" max_w="2.5">
+    <joints>
+      <left_joint>left_wheel_joint</left_joint>
+      <right_joint>right_wheel_joint</right_joint>
+    </joints>
+  </xacro:drive_plugins>
+</robot>
