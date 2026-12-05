@@ -72,6 +72,7 @@ RViz: üstteki iki "2D Goal Pose" aracından birincisi `/heavy/goal_pose`, ikinc
 - NVIDIA sürücüsü (620.73) kuruldu; `sim.launch.py` ve `bringup.launch.py`'ye `use_nvidia:=true` argümanı eklendi
   (PRIME render offload; varsayılan `false`, NVIDIA'sız makinelerde değişiklik yok).
 - Doğrulandı: `use_nvidia:=true` ile `gz sim server` ve `gz sim gui` RTX 3050'de (nvidia-smi), gerçek zaman oranı 1.0, LiDAR 10 Hz.
+- `rosdep init/update` yapıldı; `rosdep check --from-paths src -i` → "All system dependencies have been satisfied" (eksik bağımlılık yok).
 
 ### 2026-12-05 — Doğrulama (headless, uçtan uca)
 - `colcon build` 7 paket ✔, `colcon test` ✔ (planlama, harita birleştirme, tarama filtresi, Nav2 şablonu + lint).
