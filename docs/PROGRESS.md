@@ -115,6 +115,37 @@ eklendi); iki robot aynı anda yollandığında agile, heavy'nin park ettiği ye
 - Bulunan (Görev 2'ye): birleşik `/map`'te (−3.5,−5)…(2,−10) arasında gerçekte olmayan çapraz bir duvar çizgisi
   çıkıyor (bilinen sorun 8). Tahmin: heavy hızlanırken öne yatıyor, 0.68 m'deki LiDAR yere çarpıyor.
 
+### 2026-12-06 — Görev 3: madde 3–7 (boyut, yayalar, kapanan yollar, çok duraklı yürütme, metrikler) (dal `gorev3-nav/robot-awareness`)
+- **Madde 3, boyuta göre planlama:** iki robotun footprint'i de dikdörtgen (gövde + 3 cm). heavy 1.06×0.81 m, iç yarıçap
+  0.405 m, yani 0.70 m kapıdan plan üretemez. agile 0.48×0.38 m. `robot_radius` = çevrel yarıçap (0.67 / 0.31).
+- **Madde 4, yürüyen öğrenciler:** `collision_monitor` hız zincirinin sonuna eklendi (`approach`, heavy 1.0 s / agile 0.6 s,
+  LiDAR + `robots_scan`). Test aracı `pedestrians.launch.py`: 6 öğrenci (silindir), Gazebo `create/set_pose` servisleriyle
+  hareket ediyor. Robotun önünde duruyorlar, yoksa robotun içinden geçip planı "start occupied" ile çökertiyorlardı.
+- **Madde 5, kapanan yollar:** `closure_manager` (`config/closures.yaml`) → `/keepout_filter_mask` → global costmap `KeepoutFilter`.
+  `/fleet/blocked_paths` ile `close:<id>` / `open:<id>`, durum `/fleet/closed_paths`'te.
+- **Madde 6, çok duraklı yürütme:** `plan_executor`: `/fleet/plans` → `/<ns>/follow_waypoints` (aynı yerdeki ardışık duraklar
+  birleşir). `stop_on_failure: true` + başarısız durağı 3 s arayla 3 kez yeniden dene, sonra atla. `/fleet/robot_status`
+  ve `/<ns>/plan_execution` yayınlanıyor.
+- **Madde 7, metrikler:** `nav_metrics` hedef başına CSV satırı (`~/.ros/campus_metrics/`): süre, sonuç, yol, yeniden planlama,
+  kurtarma, yol verme süresi, en küçük boşluk, çarpışma / ramak kala.
+- Launch argümanları (hepsi varsayılan açık): `collision_monitor`, `keepout`, `executor`, `metrics`, `metrics_dir`.
+- Testler: `test_scenarios.py` (8) eklendi, şablon testine 1 test → paket 53 test, 0 hata.
+
+**Sim testleri (headless, 16:00–16:35):**
+
+| Test | Sonuç |
+|------|-------|
+| agile → garden_cafe (0.70 m kapı), collision_monitor açık | ✅ 62 s |
+| heavy → bahçe `ComputePathToPose` | ✅ reddedildi (207), agile için 6 pozluk yol |
+| `close:square_center`, heavy (6,−7)'ye | ✅ costmap'te bölge lethal, heavy etrafından dolaştı (52 s); `open` sonrası serbest |
+| **Uçtan uca:** 6 kargo (`demo_requests`) → fleet_manager → plan_executor, 6 yürüyen öğrenci, 60. saniyede `square_center` kapatıldı | heavy 6/6 durak ✅ (217 s); agile 5/6 durak (garden_cafe ❌, aşağıda); **0 çarpışma**, 3 ramak kala (< 0.20 m); agile başta 15 s yol verdi; heavy kapanan meydan yüzünden bir bacakta 24 yeniden planlama yaptı |
+
+CSV: [results/2026-12-06_gorev3_e2e_nav_metrics.csv](results/2026-12-06_gorev3_e2e_nav_metrics.csv)
+
+- agile'ın garden_cafe hatası: ~5 dk sürüşten sonra birleşik `/map`'te kapının ortasında hayalet engel ve 0.2 m kaymış ikinci
+  duvar çizgisi vardı (SLAM kayması). Kapıda agile için boşluk zaten 0.32 m, bu yüzden planlayıcı yol bulamadı
+  (bilinen sorun 9). Taze haritada aynı hedef başarılı. Çözüm: kayıtlı harita + lokalizasyon modu (Görev 2, KT2).
+
 ## Bilinen sorunlar
 
 | # | Sorun | Etki | Kimde |
@@ -126,6 +157,8 @@ eklendi); iki robot aynı anda yollandığında agile, heavy'nin park ettiği ye
 | 5 | Dünya şematik; gerçek kampüs ölçüleri yok | — | Görev 1 (H1–H2) |
 | 6 | CPU yükünde controller 20 Hz yerine ~12 Hz (NVIDIA ile tekrar ölçülmeli: `use_nvidia:=true`) | düşük | herkes |
 | 8 | Birleşik `/map`'te sahte çapraz duvar çizgisi (heavy LiDAR'ı yere çarpıyor olabilir: hızlanırken öne yatma) | orta | Görev 2 (+ Görev 1: LiDAR yüksekliği/eğimi) |
+| 9 | Uzun sürüşten sonra SLAM kayması 0.70 m bahçe kapısını haritada kapatıyor; agile garden_cafe'ye gidemiyor (uçtan uca test) | orta | Görev 2 (kayıtlı harita + lokalizasyon) |
+| 10 | Test yayaları (`pedestrian_sim`) ışınlanan statik modeller; fiziksel çarpışma yok, sadece LiDAR görüyor. Robot önünde durarak "kibar" davranıyorlar | düşük | Görev 1 (`<actor>`) |
 | 7 | `planner_server` heavy→bahçe bazen `TIMEOUT (207)` döndürüyor (büyük harita + bilinmeyen alan); "yol yok" ile aynı anlam ama süre 2 s | düşük | Görev 3 |
 
 ## Sıradaki adımlar
@@ -133,5 +166,5 @@ eklendi); iki robot aynı anda yollandığında agile, heavy'nin park ettiği ye
 1. ✅ GitHub reposu açıldı (özel): https://github.com/sevdesosyalaykalayci-maker/campus-delivery-ros2 — ekip arkadaşlarını Settings → Collaborators'tan repo sahibi ekler.
 2. KT0 (H1): herkes klonlar, derler, `bringup.launch.py` açar.
 3. Görev 2: tüm kampüsü haritala, kaydet, localization modu.
-4. ✅ Görev 3: diğer robotu costmap'e ekleme + yol verme (PR bekliyor). Sıradaki Görev 3: boyuta göre planlama (footprint/inflation), yayalar, kapanan yollar.
+4. ✅ Görev 3: 7 maddenin hepsi `gorev3-nav/robot-awareness` dalında (PR bekliyor). Sıradaki Görev 3 işi: kayıtlı haritada tekrar ölçüm, RPP / MPPI karşılaştırması (H5).
 5. Görev 4: Nav2 `ComputePathToPose` ile robot başına mesafe matrisi.

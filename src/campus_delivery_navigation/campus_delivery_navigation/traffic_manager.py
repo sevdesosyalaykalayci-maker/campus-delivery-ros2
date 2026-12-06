@@ -37,7 +37,7 @@ class TrafficManager(Node):
     def __init__(self):
         super().__init__('traffic_manager')
         names = list(self.declare_parameter('robots', ['heavy', 'agile']).value)
-        radii = list(self.declare_parameter('radii', [0.62, 0.25]).value)
+        radii = list(self.declare_parameter('radii', [0.67, 0.31]).value)
         prios = list(self.declare_parameter('priorities', [2, 1]).value)
         params = TrafficParams()
         for f in TrafficParams.__dataclass_fields__:

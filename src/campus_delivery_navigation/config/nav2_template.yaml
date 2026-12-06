@@ -134,6 +134,12 @@ global_costmap:
       transform_tolerance: 0.5
       track_unknown_space: true
       plugins: ["static_layer", "obstacle_layer", "robots_layer", "inflation_layer"]
+      # closed paths (closure_manager -> /keepout_filter_mask -> /costmap_filter_info)
+      filters: ["keepout_filter"]
+      keepout_filter:
+        plugin: "nav2_costmap_2d::KeepoutFilter"
+        enabled: true
+        filter_info_topic: /costmap_filter_info
       static_layer:
         plugin: "nav2_costmap_2d::StaticLayer"
         map_topic: /map
@@ -228,7 +234,9 @@ behavior_server:
 waypoint_follower:
   ros__parameters:
     loop_rate: 20
-    stop_on_failure: false
+    # plan_executor retries a failed waypoint itself (otherwise one blocked start
+    # makes all following waypoints fail within a second)
+    stop_on_failure: true
     action_server_result_timeout: 900.0
     waypoint_task_executor_plugin: "wait_at_waypoint"
     wait_at_waypoint:
@@ -249,3 +257,39 @@ velocity_smoother:
     odom_duration: 0.1
     deadband_velocity: [0.0, 0.0, 0.0]
     velocity_timeout: 1.0
+
+# Last safety step before the robot (collision_monitor:=true):
+#   velocity_smoother -> cmd_vel_smoothed -> collision_monitor -> /${ns}/cmd_vel
+# "approach": simulates the footprint along the current command and slows the robot so it
+# would stop ${collision_time} s before touching anything seen by the LiDAR (pedestrians!) or
+# by robots_scan (the other robot, which heavy's LiDAR cannot see).
+collision_monitor:
+  ros__parameters:
+    base_frame_id: ${ns}/base_footprint
+    odom_frame_id: ${ns}/odom
+    cmd_vel_in_topic: cmd_vel_smoothed
+    cmd_vel_out_topic: cmd_vel
+    state_topic: collision_monitor_state
+    transform_tolerance: 0.5
+    source_timeout: 1.0
+    base_shift_correction: true
+    stop_pub_timeout: 2.0
+    polygons: ["FootprintApproach"]
+    FootprintApproach:
+      type: "polygon"
+      action_type: "approach"
+      footprint_topic: "/${ns}/local_costmap/published_footprint"
+      time_before_collision: ${collision_time}
+      simulation_time_step: 0.1
+      min_points: 3
+      visualize: false
+      enabled: true
+    observation_sources: ["scan", "robots"]
+    scan:
+      type: "scan"
+      topic: "/${ns}/scan"
+      enabled: true
+    robots:
+      type: "scan"
+      topic: "/${ns}/robots_scan"
+      enabled: true

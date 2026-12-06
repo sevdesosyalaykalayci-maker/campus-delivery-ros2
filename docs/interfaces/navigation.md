@@ -31,7 +31,7 @@ Eksik girdi durumunda davranış:
 |---------|-----|--------------|-----|
 | `navigate_to_pose` | nav2_msgs/action/NavigateToPose | Görev 4 yürütücüsü, RViz | tek hedef |
 | `navigate_through_poses` | nav2_msgs/action/NavigateThroughPoses | Görev 4 | durakta bekleme yok |
-| `follow_waypoints` | nav2_msgs/action/FollowWaypoints | **Görev 4 (çok duraklı rota)** | her durakta 2 s bekler, `stop_on_failure: false` → sonuçta `missed_waypoints` |
+| `follow_waypoints` | nav2_msgs/action/FollowWaypoints | plan_executor (çok duraklı rota) | her durakta 2 s bekler, `stop_on_failure: true`: ilk başarısız durakta durur, `missed_waypoints[0]` o durak; plan_executor 3 s sonra 3 kez yeniden dener, sonra atlar |
 | `compute_path_to_pose` | nav2_msgs/action/ComputePathToPose | Görev 4 (mesafe matrisi) | `planner_id: "GridBased"`, `use_start: false` ise robotun konumundan; plan yoksa hata kodu → `math.inf` |
 
 Hedef pozları **her zaman** `header.frame_id: "map"` ile gönderilir.
@@ -46,15 +46,29 @@ Hedef pozları **her zaman** `header.frame_id: "map"` ile gönderilir.
 | `/<ns>/yielding` | std_msgs/Bool | `true` = robot diğerine yol veriyor (bekliyor). Değişince + 2 Hz. Görev 4 durumu `RobotStatus.BLOCKED` yapabilir, metrik olarak "bekleme süresi" sayılabilir |
 | `/<ns>/local_costmap/costmap`, `/<ns>/global_costmap/costmap` | nav_msgs/OccupancyGrid | RViz |
 
+| `/fleet/closed_paths` | std_msgs/String (transient local) | şu an kapalı yol id'leri, `"square_center,garden_gate"` |
+| `/keepout_filter_mask`, `/costmap_filter_info` | OccupancyGrid / CostmapFilterInfo | closure_manager → global costmap KeepoutFilter |
+| `/fleet/robot_status` | campus_delivery_interfaces/RobotStatus | plan_executor, 2 Hz/robot (yük alanları 0: ağırlık plan mesajında yok) |
+| `/<ns>/plan_execution` | std_msgs/String (JSON) | plan_executor: `{"plan","state","current_stop","stops","missed_stops","elapsed_s"}` |
+| `/fleet/nav_metrics` | std_msgs/String (JSON) | nav_metrics: hedef başına bir satır (§10) |
+| `/pedestrians/poses` | geometry_msgs/PoseArray (`map`) | pedestrian_sim (test aracı); Görev 1'in yayaları gelince onlar da bunu yayınlamalı |
+
+### Girdi topic'leri (diğerleri yayınlar, Görev 3 dinler)
+
+| Topic | Tip | Kim | Format |
+|-------|-----|-----|--------|
+| `/fleet/plans` | DeliveryPlan | Görev 4 fleet_manager | §3 |
+| `/fleet/blocked_paths` | std_msgs/String | Görev 1 senaryo scripti, elle | `"close:<id>"`, `"open:<id>"`, sadece `"<id>"` = kapat; id'ler `config/closures.yaml` |
+
 ### Hız zinciri
 
 ```
 controller_server / behavior_server → /<ns>/cmd_vel_nav
     → traffic_manager (yol verirken sıfır) → /<ns>/cmd_vel_gated
-    → velocity_smoother → /<ns>/cmd_vel → Gazebo
+    → velocity_smoother → /<ns>/cmd_vel_smoothed
+    → collision_monitor (temasa collision_time kala yavaşlar/durur) → /<ns>/cmd_vel → Gazebo
 ```
-`traffic:=false` ile `traffic_manager` devre dışı kalır, `velocity_smoother` doğrudan `cmd_vel_nav` dinler.
-İleride `collision_monitor` `velocity_smoother` ile `/<ns>/cmd_vel` arasına girecek (Görev 3, H5).
+`traffic:=false` → smoother doğrudan `cmd_vel_nav` dinler; `collision_monitor:=false` → smoother doğrudan `cmd_vel`'e yazar.
 
 ## 3. Çok duraklı rota: Görev 4 → Görev 3
 
@@ -67,7 +81,9 @@ Yürütücü (Görev 4, H6) bunu şöyle Nav2'ye çevirir:
 4. Feedback `current_waypoint` = şu anki durak indeksi; sonuçta `missed_waypoints` (Jazzy: `WaypointStatus[]`, hata kodu ile) atlanan duraklardır → Görev 4 yeniden atar.
 5. Durakta yükleme/boşaltma süresi şimdilik `waypoint_pause_duration: 2000` ms (Nav2 parametresi); farklı süre gerekiyorsa yürütücü waypoint başına ayrı `navigate_to_pose` kullanır.
 
-Görev 3, `DeliveryPlan` mesajına doğrudan abone **olmaz**; Nav2 aksiyonları tek arayüzdür.
+Bunu `plan_executor` (Görev 3) yapar: `/fleet/plans`'ı dinler, robot başına yeni plan eskisini iptal eder,
+boş plan sadece iptal eder. İlerleme `/<ns>/plan_execution` ve `/fleet/robot_status`'ta. Görev 4 kendi
+yürütücüsünü yazarsa `executor:=false` ile kapatılır; aksiyon arayüzü aynı kalır.
 
 ## 4. `robots.yaml` (Görev 3, tek doğruluk kaynağı)
 
@@ -75,13 +91,14 @@ Görev 3, `DeliveryPlan` mesajına doğrudan abone **olmaz**; Nav2 aksiyonları 
 
 | Anahtar | Örnek (heavy / agile) | Kullanan |
 |---------|-----------------------|----------|
-| `robot_radius` | 0.62 / 0.25 | costmap (footprint boşsa), `traffic_manager` |
-| `footprint` | `"[]"` / dikdörtgen poligon | costmap'ler |
+| `robot_radius` | 0.67 / 0.31 (footprint'in çevrel yarıçapı) | `traffic_manager`, footprint boşsa costmap |
+| `footprint` | dikdörtgen poligon, gövde + 3 cm (heavy 1.06×0.81, agile 0.48×0.38) | costmap'ler, collision_monitor |
 | `body` | `[1.00, 0.75]` / `[0.42, 0.32]` | `robot_obstacle_scan` (diğer robotlara çizilen kutu, pay hariç) |
 | `priority` | 2 / 1 | `traffic_manager`: çakışmada **küçük sayı bekler** |
 | `inflation_radius`, `cost_scaling_factor` | 1.10 / 0.70 | costmap |
 | `max_vel_x`, `max_vel_theta`, `max_accel_x`, `max_accel_theta`, `lookahead_dist` | | RPP, velocity_smoother |
 | `local_costmap_size`, `obstacle_max_range` | | local costmap |
+| `collision_time` | 1.0 / 0.6 s | collision_monitor: temastan bu kadar önce durur |
 
 Robot boyutu değişirse (Görev 1, URDF) `body`, `robot_radius` ve `footprint` birlikte güncellenir;
 `campus_delivery_slam/launch/slam.launch.py` içindeki `FOOTPRINT` de aynı ölçüye bakar (Görev 2).
@@ -109,10 +126,50 @@ Bekleme Nav2 hedefini iptal etmez; robot sadece durur. Bu yüzden `progress_chec
 25 s'dir (> 20 s bekleme). Parametreler: `traffic_manager` ROS parametreleri (`trigger_distance`,
 `lookahead`, `margin`, `plan_timeout`, `release_delay`, `max_wait`, `swap_time`).
 
-## 7. Launch
+## 7. Boyuta göre planlama (madde 3)
+
+İki robotun da footprint'i dikdörtgen poligon (gövde + 3 cm). Planlayıcı (SmacPlanner2D) ve RPP bunu kullanır:
+heavy'nin iç yarıçapı 0.405 m, yani en az 0.81 m boşluk ister ve 0.70 m bahçe kapısından **hiç plan üretmez**
+(`ComputePathToPose` hata 207). agile (iç yarıçap 0.19 m) geçer. Görev 4 bunu `narrow_only` yerine kullanabilir:
+plan yok ⇒ `math.inf`. Inflation: heavy 1.10 m (geniş yollar tercih), agile 0.70 m (dar yollar ucuz).
+
+## 8. Yürüyen öğrenciler (madde 4)
+
+- Robotlar yayaları **sadece LiDAR ile** görür (local + global costmap obstacle_layer, 1 Hz yeniden planlama, RPP çarpışma kontrolü).
+- `collision_monitor` (Nav2) son güvenlik katmanı: footprint'i mevcut hızla ileri simüle eder, temasa `collision_time` kala yavaşlatır/durdurur (LiDAR + `robots_scan`).
+- Test aracı: `ros2 launch campus_delivery_navigation pedestrians.launch.py` → `config/pedestrians.yaml`'daki 6 öğrenci
+  (r 0.25 m, 1.7 m silindir, 0.7–1.2 m/s, gidip gelir). Gazebo servisleri `/world/south_campus/{create,set_pose}` köprülenir.
+  Görev 1'in `<actor>` yayaları gelince bu araç kapatılır.
+
+## 9. Kapanan yollar (madde 5)
+
+`closure_manager`, `config/closures.yaml`'daki kapalı bölgeleri `/keepout_filter_mask` olarak yayınlar; her robotun global
+costmap'indeki Nav2 `KeepoutFilter` bunları engel sayar ve robot bir sonraki yeniden planlamada (≤ 1 s) alternatif yola geçer.
+Alternatif yoksa hedef kurtarma denemelerinden sonra başarısız olur (`plan_executor` → `missed_stops`).
+Fiziksel bariyer (Görev 1) ayrıca LiDAR ile de görülür; keepout bunu beklemeden haritada kapatır.
+Tanımlı id'ler: `square_center`, `garden_gate`, `east_walkway`, `albert_lawn` (hepsi başta açık).
+
+## 10. Metrikler (madde 7)
+
+`nav_metrics`, her `navigate_to_pose` hedefi için (follow_waypoints her durak için bir tane açar) bir CSV satırı yazar:
+`~/.ros/campus_metrics/nav_metrics_<tarih>_<saat>.csv` (`metrics_dir:=`).
+
+| Sütun | Anlamı |
+|-------|--------|
+| `duration_s`, `result`, `distance_m` | varış süresi, sonuç (succeeded/aborted/canceled), gidilen yol |
+| `replans` | aynı hedefe yeni planın eskisinden > 0.5 m sapması (Nav2'nin her saniyeki aynı planı sayılmaz) |
+| `recoveries` | Nav2 kurtarma davranışı sayısı |
+| `yield_s` | diğer robota yol verirken beklenen süre |
+| `min_clearance_m` | gerçek gövde ile en yakın şey (LiDAR noktaları, diğer robotun gövdesi, yayalar) arası en küçük boşluk |
+| `collisions`, `near_misses` | boşluğun 0.03 m / 0.20 m altına inme sayısı (her yaklaşma bir kez) |
+
+## 11. Launch
 
 ```bash
-ros2 launch campus_delivery_navigation navigation.launch.py                         # heavy + agile
+ros2 launch campus_delivery_navigation navigation.launch.py                         # heavy + agile, hepsi açık
 ros2 launch campus_delivery_navigation navigation.launch.py robots:=agile
-ros2 launch campus_delivery_navigation navigation.launch.py robot_awareness:=false traffic:=false
+ros2 launch campus_delivery_navigation navigation.launch.py robot_awareness:=false traffic:=false \
+    collision_monitor:=false keepout:=false executor:=false metrics:=false        # sade Nav2
+ros2 launch campus_delivery_navigation pedestrians.launch.py                        # yürüyen öğrenciler
+ros2 topic pub --once /fleet/blocked_paths std_msgs/msg/String "{data: 'close:square_center'}"
 ```

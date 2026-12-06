@@ -1,3 +1,4 @@
+import math
 import pathlib
 from string import Template
 
@@ -61,3 +62,14 @@ def test_robots_yaml_has_traffic_and_body_fields():
     for ns in ('heavy', 'agile'):
         length, width = values[ns]['body']
         assert length >= width > 0
+
+
+def test_footprints_cover_the_real_bodies():
+    values = yaml.safe_load((PKG / 'config' / 'robots.yaml').read_text())
+    for ns in ('heavy', 'agile'):
+        fp = yaml.safe_load(values[ns]['footprint'])
+        length, width = values[ns]['body']
+        xs, ys = [abs(x) for x, _ in fp], [abs(y) for _, y in fp]
+        assert min(xs) >= length / 2 and min(ys) >= width / 2
+        # robot_radius is the circumscribed radius of the footprint
+        assert abs(values[ns]['robot_radius'] - max(math.hypot(x, y) for x, y in fp)) < 0.02
