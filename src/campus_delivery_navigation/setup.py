@@ -28,6 +28,8 @@ setup(
     },
     entry_points={
         'console_scripts': [
+            'robot_obstacle_scan = campus_delivery_navigation.robot_obstacle_scan:main',
+            'traffic_manager = campus_delivery_navigation.traffic_manager:main',
         ],
     },
 )

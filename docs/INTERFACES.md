@@ -3,6 +3,7 @@
 Bu belge 4 kişinin paralel çalışabilmesi için **sabit** sözleşmedir. Buradaki bir isim/tip
 değişecekse önce bu dosyada PR açılır, ekip onaylar, sonra kod değişir.
 Genel plan: [ROADMAP.md](../ROADMAP.md) · Görev dağılımı: [TEAM_PLAN.md](TEAM_PLAN.md)
+Görev ayrıntıları: [Navigasyon (Görev 3)](interfaces/navigation.md)
 
 ## 1. Robotlar ve namespace'ler
 
@@ -53,7 +54,10 @@ Kurallar
 | `/<ns>/joint_states` | sensor_msgs/JointState | bridge | RSP | tekerlek enkoderleri |
 | `/<ns>/robot_description` | std_msgs/String | RSP | spawn, RViz | transient local |
 | `/<ns>/cmd_vel` | geometry_msgs/Twist | velocity_smoother (veya teleop) | bridge → Gazebo | **Twist** (Stamped değil) |
-| `/<ns>/cmd_vel_nav` | geometry_msgs/Twist | controller_server, behavior_server | velocity_smoother | (collision_monitor gelince araya girer) |
+| `/<ns>/cmd_vel_nav` | geometry_msgs/Twist | controller_server, behavior_server | traffic_manager (`traffic:=false` → velocity_smoother) | (collision_monitor gelince araya girer) |
+| `/<ns>/cmd_vel_gated` | geometry_msgs/Twist | traffic_manager | velocity_smoother | yol verirken sıfır ([navigation.md](interfaces/navigation.md)) |
+| `/<ns>/robots_scan` | sensor_msgs/LaserScan | robot_obstacle_scan | costmap `robots_layer` | diğer robotların gövdesi (TF'ten sanal tarama) |
+| `/<ns>/yielding` | std_msgs/Bool | traffic_manager | Görev 4 yürütücüsü, metrikler | `true` = diğer robota yol veriyor |
 | `/<ns>/map` | nav_msgs/OccupancyGrid | slam_toolbox | map_merger | çerçeve `<ns>/map`, transient local |
 | `/map` | nav_msgs/OccupancyGrid | map_merger | Nav2 global costmap'ler, RViz | çerçeve `map`, 0.05 m, transient local, 1 Hz |
 | `/<ns>/plan` | nav_msgs/Path | planner_server | RViz, fleet | |

@@ -3,8 +3,13 @@
 #                    1.00 x 0.75 m -> r = 0.62 m, cannot pass the 0.70 m garden gate)
 # footprint polygon -> used instead of the circle (agile: 0.42 x 0.32 m body + 3 cm;
 #                    inscribed radius 0.19 m, passes the gate with 0.16 m margin per side)
+# body     [length, width] of the real body incl. wheels (no margin). The OTHER robots draw
+#          this box into their "robots_layer" costmap layer (robot_obstacle_scan).
+# priority traffic rule (traffic_manager): when two paths conflict, the LOWER number waits.
 heavy:
   robot_radius: 0.62
+  body: [1.00, 0.75]
+  priority: 2
   footprint: "[]"
   inflation_radius: 1.10
   cost_scaling_factor: 3.0
@@ -17,6 +22,8 @@ heavy:
   obstacle_max_range: 6.0
 agile:
   robot_radius: 0.25
+  body: [0.42, 0.32]
+  priority: 1
   footprint: "[[0.24, 0.19], [0.24, -0.19], [-0.24, -0.19], [-0.24, 0.19]]"
   inflation_radius: 0.70
   cost_scaling_factor: 3.0

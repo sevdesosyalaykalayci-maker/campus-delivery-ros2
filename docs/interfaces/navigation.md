@@ -1,0 +1,118 @@
+# Görev 3 arayüz sözleşmesi: Navigasyon (Nav2 + engelden kaçınma)
+
+Sahibi: Görev 3 (`campus_delivery_navigation`). Genel sözleşme: [INTERFACES.md](../INTERFACES.md).
+Bu dosya, navigasyonun **diğer görevlerden ne beklediğini** ve **onlara ne verdiğini** söyler.
+Buradaki bir isim, tip veya format değişecekse önce bu dosyada PR açılır ve ilgili görev etiketlenir.
+
+## 1. Görev 3'ün beklediği girdiler
+
+| Girdi | Tip / format | Kimden | Kural |
+|-------|--------------|--------|-------|
+| `/clock` | rosgraph_msgs/Clock | Görev 1 (köprü) | tüm düğümler `use_sim_time: true` |
+| `/tf`, `/tf_static` | tek global ağaç | Görev 1/2 | `map → <ns>/map → <ns>/odom → <ns>/base_footprint` her an çözülebilmeli |
+| `<ns>/odom → <ns>/base_footprint` | TF, ≥ 20 Hz | Görev 2 (EKF) | **tek** yayıncı; local costmap'in `global_frame`'i |
+| `map → <ns>/base_footprint` | TF zinciri | Görev 2 | global costmap, `robot_obstacle_scan`, `traffic_manager` bunu kullanır |
+| `/map` | nav_msgs/OccupancyGrid | Görev 2 (`map_merger` ya da `map_server`) | çerçeve `map`, 0.05 m, **transient local**, değerler −1/0/100. Diğer robotlar haritada **olmamalı** (`robot_scan_filter`) |
+| `/<ns>/scan` | sensor_msgs/LaserScan | Görev 1 | çerçeve `<ns>/lidar_link`, sensor-data QoS, ham (filtrelenmemiş) tarama: costmap'ler yayaları ve diğer robotu buradan görür |
+| `/<ns>/odometry/filtered` | nav_msgs/Odometry | Görev 2 | Nav2 `odom_topic` |
+| `/<ns>/cmd_vel` (abone) | geometry_msgs/**Twist** | Görev 1 (köprü) | Stamped değil |
+| `campus_layout.yaml` → `locations` | `{ad: {pose: [x, y, yaw]}}` | Görev 1 | `map` çerçevesinde, metre/radyan; durak adları buradan çözülür |
+| `robots.yaml` | bkz. §4 | Görev 3 | robot boyutu/hızı için **tek doğruluk kaynağı** |
+
+Eksik girdi durumunda davranış:
+- `map → <ns>/base_footprint` yoksa o robot, diğerlerinin `robots_layer`'ına çizilmez ve trafik kuralına girmez.
+- `/map` henüz gelmediyse global costmap bekler (`allow_unknown: true`, bilinmeyen alana plan yapılabilir).
+
+## 2. Görev 3'ün verdiği çıktılar
+
+### Aksiyonlar (robot başına, `/<ns>/…`)
+
+| Aksiyon | Tip | Kim kullanır | Not |
+|---------|-----|--------------|-----|
+| `navigate_to_pose` | nav2_msgs/action/NavigateToPose | Görev 4 yürütücüsü, RViz | tek hedef |
+| `navigate_through_poses` | nav2_msgs/action/NavigateThroughPoses | Görev 4 | durakta bekleme yok |
+| `follow_waypoints` | nav2_msgs/action/FollowWaypoints | **Görev 4 (çok duraklı rota)** | her durakta 2 s bekler, `stop_on_failure: false` → sonuçta `missed_waypoints` |
+| `compute_path_to_pose` | nav2_msgs/action/ComputePathToPose | Görev 4 (mesafe matrisi) | `planner_id: "GridBased"`, `use_start: false` ise robotun konumundan; plan yoksa hata kodu → `math.inf` |
+
+Hedef pozları **her zaman** `header.frame_id: "map"` ile gönderilir.
+
+### Topicler
+
+| Topic | Tip | Not |
+|-------|-----|-----|
+| `/<ns>/plan` | nav_msgs/Path (`map`) | planner'ın ürettiği **her** yol (Görev 4'ün mesafe sorguları dahil) |
+| `/<ns>/received_global_plan` | nav_msgs/Path (`<ns>/base_footprint`) | controller'ın (RPP) **şu an takip ettiği** yolun local costmap içindeki kısmı, robot çerçevesinde; "robot gidiyor" bilgisi bundan alınır |
+| `/<ns>/robots_scan` | sensor_msgs/LaserScan (`<ns>/base_footprint`, 720 ışın, 8 m) | diğer robotların gövdesi, TF'ten üretilen sanal tarama; sadece costmap `robots_layer` içindir |
+| `/<ns>/yielding` | std_msgs/Bool | `true` = robot diğerine yol veriyor (bekliyor). Değişince + 2 Hz. Görev 4 durumu `RobotStatus.BLOCKED` yapabilir, metrik olarak "bekleme süresi" sayılabilir |
+| `/<ns>/local_costmap/costmap`, `/<ns>/global_costmap/costmap` | nav_msgs/OccupancyGrid | RViz |
+
+### Hız zinciri
+
+```
+controller_server / behavior_server → /<ns>/cmd_vel_nav
+    → traffic_manager (yol verirken sıfır) → /<ns>/cmd_vel_gated
+    → velocity_smoother → /<ns>/cmd_vel → Gazebo
+```
+`traffic:=false` ile `traffic_manager` devre dışı kalır, `velocity_smoother` doğrudan `cmd_vel_nav` dinler.
+İleride `collision_monitor` `velocity_smoother` ile `/<ns>/cmd_vel` arasına girecek (Görev 3, H5).
+
+## 3. Çok duraklı rota: Görev 4 → Görev 3
+
+Görev 4 bir robota `campus_delivery_interfaces/DeliveryPlan` (`robot_id`, sıralı `PlanStop[]`) üretir.
+Yürütücü (Görev 4, H6) bunu şöyle Nav2'ye çevirir:
+
+1. Her `PlanStop.location` adı `campus_layout.yaml` `locations[ad].pose` ile `[x, y, yaw]`'a çevrilir.
+2. Ardışık **aynı konumdaki** duraklar tek waypoint olur (ör. aynı yerde iki pickup).
+3. `/<robot_id>/follow_waypoints` aksiyonuna `poses: PoseStamped[]` (`frame_id: map`) gönderilir.
+4. Feedback `current_waypoint` = şu anki durak indeksi; sonuçta `missed_waypoints` (Jazzy: `WaypointStatus[]`, hata kodu ile) atlanan duraklardır → Görev 4 yeniden atar.
+5. Durakta yükleme/boşaltma süresi şimdilik `waypoint_pause_duration: 2000` ms (Nav2 parametresi); farklı süre gerekiyorsa yürütücü waypoint başına ayrı `navigate_to_pose` kullanır.
+
+Görev 3, `DeliveryPlan` mesajına doğrudan abone **olmaz**; Nav2 aksiyonları tek arayüzdür.
+
+## 4. `robots.yaml` (Görev 3, tek doğruluk kaynağı)
+
+`src/campus_delivery_navigation/config/robots.yaml`, robot başına:
+
+| Anahtar | Örnek (heavy / agile) | Kullanan |
+|---------|-----------------------|----------|
+| `robot_radius` | 0.62 / 0.25 | costmap (footprint boşsa), `traffic_manager` |
+| `footprint` | `"[]"` / dikdörtgen poligon | costmap'ler |
+| `body` | `[1.00, 0.75]` / `[0.42, 0.32]` | `robot_obstacle_scan` (diğer robotlara çizilen kutu, pay hariç) |
+| `priority` | 2 / 1 | `traffic_manager`: çakışmada **küçük sayı bekler** |
+| `inflation_radius`, `cost_scaling_factor` | 1.10 / 0.70 | costmap |
+| `max_vel_x`, `max_vel_theta`, `max_accel_x`, `max_accel_theta`, `lookahead_dist` | | RPP, velocity_smoother |
+| `local_costmap_size`, `obstacle_max_range` | | local costmap |
+
+Robot boyutu değişirse (Görev 1, URDF) `body`, `robot_radius` ve `footprint` birlikte güncellenir;
+`campus_delivery_slam/launch/slam.launch.py` içindeki `FOOTPRINT` de aynı ölçüye bakar (Görev 2).
+
+## 5. Robotların birbirini görmesi (madde 1)
+
+heavy'nin LiDAR'ı 0.68 m'de, agile'ın üst yüzeyi ~0.23 m'de: heavy agile'ı **göremez**.
+Çözüm: `robot_obstacle_scan` her robot için diğerlerinin TF pozundan sanal bir tarama (`/<ns>/robots_scan`)
+üretir; iki costmap'te ayrı bir `ObstacleLayer` (`robots_layer`) bunu işler. Katmanın kendi ızgarası
+olduğu için her güncellemede tüm daireyi temizler (eski robot konumu kalmaz) ama LiDAR katmanındaki
+gerçek engelleri silmez. `robot_awareness:=false` ile kapatılır.
+
+## 6. Yol verme kuralı (madde 2)
+
+`traffic_manager` (filonun tamamı için tek düğüm), her robotun önümüzdeki 4 m'lik planını karşılaştırır:
+
+1. İki robot 6 m'den yakın ve planları `r1 + r2 + 0.3 m`'den yakın geçiyorsa çakışma var.
+2. Robotlardan biri **zaten** diğerinin yolundaysa o önce geçer (yolu boşaltır), diğeri bekler.
+3. Değilse `priority` küçük olan bekler (agile, heavy'ye yol verir).
+4. Çakışma 1 s boyunca kalkınca bekleyen robot devam eder.
+5. Kilitlenme kırıcı: 20 s bekleyen robot için roller 10 s boyunca değişir.
+6. Hedefi bitmiş (park etmiş) robot kimseyi bekletmez; diğer robot onun etrafından plan yapar.
+
+Bekleme Nav2 hedefini iptal etmez; robot sadece durur. Bu yüzden `progress_checker.movement_time_allowance`
+25 s'dir (> 20 s bekleme). Parametreler: `traffic_manager` ROS parametreleri (`trigger_distance`,
+`lookahead`, `margin`, `plan_timeout`, `release_delay`, `max_wait`, `swap_time`).
+
+## 7. Launch
+
+```bash
+ros2 launch campus_delivery_navigation navigation.launch.py                         # heavy + agile
+ros2 launch campus_delivery_navigation navigation.launch.py robots:=agile
+ros2 launch campus_delivery_navigation navigation.launch.py robot_awareness:=false traffic:=false
+```

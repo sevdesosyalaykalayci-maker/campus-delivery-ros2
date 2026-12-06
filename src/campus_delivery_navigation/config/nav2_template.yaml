@@ -32,7 +32,8 @@ controller_server:
     progress_checker:
       plugin: "nav2_controller::SimpleProgressChecker"
       required_movement_radius: 0.5
-      movement_time_allowance: 15.0
+      # > traffic_manager max_wait (20 s), so waiting for the other robot is not "stuck"
+      movement_time_allowance: 25.0
     general_goal_checker:
       plugin: "nav2_controller::SimpleGoalChecker"
       stateful: true
@@ -79,7 +80,7 @@ local_costmap:
       robot_radius: ${robot_radius}
       footprint: "${footprint}"
       transform_tolerance: 0.5
-      plugins: ["obstacle_layer", "inflation_layer"]
+      plugins: ["obstacle_layer", "robots_layer", "inflation_layer"]
       obstacle_layer:
         plugin: "nav2_costmap_2d::ObstacleLayer"
         enabled: true
@@ -93,6 +94,26 @@ local_costmap:
           raytrace_max_range: ${obstacle_max_range}
           raytrace_min_range: 0.0
           obstacle_max_range: ${obstacle_max_range}
+          obstacle_min_range: 0.0
+      robots_layer:
+        # The OTHER robots, drawn from their TF pose (robot_obstacle_scan -> /${ns}/robots_scan).
+        # Needed because heavy's LiDAR (0.68 m) passes over agile (top ~0.23 m).
+        # Separate ObstacleLayer = own grid: its full-circle clearing only erases old robot
+        # positions, never real obstacles from the LiDAR layer.
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: true
+        observation_sources: robots
+        robots:
+          topic: /${ns}/robots_scan
+          data_type: "LaserScan"
+          clearing: true
+          marking: true
+          inf_is_valid: true
+          max_obstacle_height: 2.0
+          raytrace_max_range: 8.0
+          raytrace_min_range: 0.0
+          # < range_max (8.0): inf rays become range_max - eps and must NOT be marked
+          obstacle_max_range: 7.5
           obstacle_min_range: 0.0
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
@@ -112,7 +133,7 @@ global_costmap:
       resolution: 0.05
       transform_tolerance: 0.5
       track_unknown_space: true
-      plugins: ["static_layer", "obstacle_layer", "inflation_layer"]
+      plugins: ["static_layer", "obstacle_layer", "robots_layer", "inflation_layer"]
       static_layer:
         plugin: "nav2_costmap_2d::StaticLayer"
         map_topic: /map
@@ -130,6 +151,26 @@ global_costmap:
           raytrace_max_range: ${obstacle_max_range}
           raytrace_min_range: 0.0
           obstacle_max_range: ${obstacle_max_range}
+          obstacle_min_range: 0.0
+      robots_layer:
+        # The OTHER robots, drawn from their TF pose (robot_obstacle_scan -> /${ns}/robots_scan).
+        # Needed because heavy's LiDAR (0.68 m) passes over agile (top ~0.23 m).
+        # Separate ObstacleLayer = own grid: its full-circle clearing only erases old robot
+        # positions, never real obstacles from the LiDAR layer.
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: true
+        observation_sources: robots
+        robots:
+          topic: /${ns}/robots_scan
+          data_type: "LaserScan"
+          clearing: true
+          marking: true
+          inf_is_valid: true
+          max_obstacle_height: 2.0
+          raytrace_max_range: 8.0
+          raytrace_min_range: 0.0
+          # < range_max (8.0): inf rays become range_max - eps and must NOT be marked
+          obstacle_max_range: 7.5
           obstacle_min_range: 0.0
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
