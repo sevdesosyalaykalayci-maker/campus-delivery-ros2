@@ -3,6 +3,7 @@
 Bu belge 4 kişinin paralel çalışabilmesi için **sabit** sözleşmedir. Buradaki bir isim/tip
 değişecekse önce bu dosyada PR açılır, ekip onaylar, sonra kod değişir.
 Genel plan: [ROADMAP.md](../ROADMAP.md) · Görev dağılımı: [TEAM_PLAN.md](TEAM_PLAN.md)
+Görev ayrıntıları: [Navigasyon (Görev 3)](interfaces/navigation.md)
 
 ## 1. Robotlar ve namespace'ler
 
@@ -52,16 +53,24 @@ Kurallar
 | `/<ns>/scan_filtered` | sensor_msgs/LaserScan | robot_scan_filter | slam_toolbox | diğer robotlar silinmiş tarama |
 | `/<ns>/joint_states` | sensor_msgs/JointState | bridge | RSP | tekerlek enkoderleri |
 | `/<ns>/robot_description` | std_msgs/String | RSP | spawn, RViz | transient local |
-| `/<ns>/cmd_vel` | geometry_msgs/Twist | velocity_smoother (veya teleop) | bridge → Gazebo | **Twist** (Stamped değil) |
-| `/<ns>/cmd_vel_nav` | geometry_msgs/Twist | controller_server, behavior_server | velocity_smoother | (collision_monitor gelince araya girer) |
+| `/<ns>/cmd_vel` | geometry_msgs/Twist | collision_monitor (veya teleop) | bridge → Gazebo | **Twist** (Stamped değil) |
+| `/<ns>/cmd_vel_nav` | geometry_msgs/Twist | controller_server, behavior_server | traffic_manager (`traffic:=false` → velocity_smoother) | (collision_monitor gelince araya girer) |
+| `/<ns>/cmd_vel_gated` | geometry_msgs/Twist | traffic_manager | velocity_smoother | yol verirken sıfır ([navigation.md](interfaces/navigation.md)) |
+| `/<ns>/robots_scan` | sensor_msgs/LaserScan | robot_obstacle_scan | costmap `robots_layer` | diğer robotların gövdesi (TF'ten sanal tarama) |
+| `/<ns>/yielding` | std_msgs/Bool | traffic_manager | Görev 4 yürütücüsü, metrikler | `true` = diğer robota yol veriyor |
+| `/<ns>/cmd_vel_smoothed` | geometry_msgs/Twist | velocity_smoother | collision_monitor | `collision_monitor:=false` → smoother doğrudan `cmd_vel` |
+| `/<ns>/plan_execution` | std_msgs/String (JSON) | plan_executor (Görev 3) | Görev 4, metrikler | çok duraklı plan ilerlemesi |
+| `/fleet/closed_paths` | std_msgs/String | closure_manager (Görev 3) | Görev 4 | kapalı yol id'leri, virgülle, transient local |
+| `/fleet/nav_metrics` | std_msgs/String (JSON) | nav_metrics (Görev 3) | rapor | hedef başına satır, CSV ile aynı |
+| `/pedestrians/poses` | geometry_msgs/PoseArray | pedestrian_sim (test) / ileride Görev 1 | nav_metrics, RViz | yaya konumları, `map` |
 | `/<ns>/map` | nav_msgs/OccupancyGrid | slam_toolbox | map_merger | çerçeve `<ns>/map`, transient local |
 | `/map` | nav_msgs/OccupancyGrid | map_merger | Nav2 global costmap'ler, RViz | çerçeve `map`, 0.05 m, transient local, 1 Hz |
 | `/<ns>/plan` | nav_msgs/Path | planner_server | RViz, fleet | |
 | `/<ns>/goal_pose` | geometry_msgs/PoseStamped | RViz | bt_navigator | elle hedef |
 | `/<ns>/local_costmap/costmap`, `/<ns>/global_costmap/costmap` | nav_msgs/OccupancyGrid | Nav2 | RViz | |
-| `/fleet/robot_status` | campus_delivery_interfaces/RobotStatus | her robotun yürütücüsü (Görev 4) | fleet_manager, diğer robot | 2 Hz, robot başına bir mesaj |
+| `/fleet/robot_status` | campus_delivery_interfaces/RobotStatus | plan_executor (Görev 3; Görev 4 kendi yürütücüsünü yazarsa o) | fleet_manager, diğer robot | 2 Hz, robot başına bir mesaj |
 | `/fleet/plans` | campus_delivery_interfaces/DeliveryPlan | fleet_manager | yürütücüler, RViz | |
-| `/fleet/blocked_paths` *(öneri, Görev 1/3)* | std_msgs/String (yol id) | senaryo scripti | fleet_manager | kapanan yol bildirimi |
+| `/fleet/blocked_paths` | std_msgs/String | senaryo scripti (Görev 1), elle | closure_manager, fleet_manager | `close:<id>` / `open:<id>`; id'ler `campus_delivery_navigation/config/closures.yaml` |
 
 ## 4. Servisler ve aksiyonlar
 

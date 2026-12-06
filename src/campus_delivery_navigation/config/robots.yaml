@@ -1,11 +1,21 @@
 # Per-robot values substituted into nav2_template.yaml by navigation.launch.py.
-# footprint "[]"  -> the costmaps use the circle robot_radius (conservative, for heavy:
-#                    1.00 x 0.75 m -> r = 0.62 m, cannot pass the 0.70 m garden gate)
-# footprint polygon -> used instead of the circle (agile: 0.42 x 0.32 m body + 3 cm;
-#                    inscribed radius 0.19 m, passes the gate with 0.16 m margin per side)
+# footprint polygon -> the costmaps use it (robot_radius = circumscribed radius, used by the
+#                    traffic rule and as fallback when footprint is "[]").
+#   heavy: 1.00 x 0.75 m body + 3 cm -> 1.06 x 0.81 m, inscribed radius 0.405 m:
+#          needs >= 0.81 m free width, so it can NEVER plan through the 0.70 m garden gate
+#   agile: 0.42 x 0.32 m body + 3 cm -> 0.48 x 0.38 m, inscribed radius 0.19 m:
+#          passes the gate with 0.16 m margin per side
+# inflation_radius / cost_scaling_factor: heavy keeps a wide berth (1.10 m), agile hugs
+#          obstacles more (0.70 m) so narrow paths stay cheap for it.
+# body     [length, width] of the real body incl. wheels (no margin). The OTHER robots draw
+#          this box into their "robots_layer" costmap layer (robot_obstacle_scan).
+# collision_time  collision_monitor stops the robot this many seconds before a contact
+# priority traffic rule (traffic_manager): when two paths conflict, the LOWER number waits.
 heavy:
-  robot_radius: 0.62
-  footprint: "[]"
+  robot_radius: 0.67
+  body: [1.00, 0.75]
+  priority: 2
+  footprint: "[[0.53, 0.405], [0.53, -0.405], [-0.53, -0.405], [-0.53, 0.405]]"
   inflation_radius: 1.10
   cost_scaling_factor: 3.0
   max_vel_x: 0.7
@@ -15,8 +25,11 @@ heavy:
   lookahead_dist: 1.0
   local_costmap_size: 8
   obstacle_max_range: 6.0
+  collision_time: 1.0
 agile:
-  robot_radius: 0.25
+  robot_radius: 0.31
+  body: [0.42, 0.32]
+  priority: 1
   footprint: "[[0.24, 0.19], [0.24, -0.19], [-0.24, -0.19], [-0.24, 0.19]]"
   inflation_radius: 0.70
   cost_scaling_factor: 3.0
@@ -27,3 +40,4 @@ agile:
   lookahead_dist: 0.6
   local_costmap_size: 5
   obstacle_max_range: 4.0
+  collision_time: 0.6

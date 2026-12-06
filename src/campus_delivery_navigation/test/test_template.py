@@ -1,3 +1,4 @@
+import math
 import pathlib
 from string import Template
 
@@ -38,3 +39,37 @@ def test_heavy_cannot_fit_garden_gate_agile_can():
     agile = render('agile')['global_costmap']['global_costmap']['ros__parameters']
     assert 2 * _inscribed_radius(heavy) > gate
     assert 2 * _inscribed_radius(agile) < gate - 0.2
+
+
+def test_robots_layer_never_marks_its_inf_rays():
+    # inf rays of /<ns>/robots_scan become range_max - eps (8.0); they must only clear
+    for ns in ('heavy', 'agile'):
+        p = render(ns)
+        for cm in ('local_costmap', 'global_costmap'):
+            params = p[cm][cm]['ros__parameters']
+            assert 'robots_layer' in params['plugins']
+            src = params['robots_layer']['robots']
+            assert src['topic'] == f'/{ns}/robots_scan'
+            assert src['inf_is_valid'] is True
+            assert src['obstacle_max_range'] < src['raytrace_max_range'] <= 8.0
+            assert params['plugins'].index('robots_layer') < params['plugins'].index(
+                'inflation_layer')
+
+
+def test_robots_yaml_has_traffic_and_body_fields():
+    values = yaml.safe_load((PKG / 'config' / 'robots.yaml').read_text())
+    assert values['heavy']['priority'] > values['agile']['priority']
+    for ns in ('heavy', 'agile'):
+        length, width = values[ns]['body']
+        assert length >= width > 0
+
+
+def test_footprints_cover_the_real_bodies():
+    values = yaml.safe_load((PKG / 'config' / 'robots.yaml').read_text())
+    for ns in ('heavy', 'agile'):
+        fp = yaml.safe_load(values[ns]['footprint'])
+        length, width = values[ns]['body']
+        xs, ys = [abs(x) for x, _ in fp], [abs(y) for _, y in fp]
+        assert min(xs) >= length / 2 and min(ys) >= width / 2
+        # robot_radius is the circumscribed radius of the footprint
+        assert abs(values[ns]['robot_radius'] - max(math.hypot(x, y) for x, y in fp)) < 0.02

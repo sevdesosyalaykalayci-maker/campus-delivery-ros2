@@ -1,0 +1,271 @@
+"""
+plan_executor: run Görev 4's multi-stop plans with Nav2 (madde 6).
+
+    /fleet/plans (campus_delivery_interfaces/DeliveryPlan, one per robot)
+        -> stop names -> poses (campus_layout.yaml locations; consecutive stops at the
+           same place are merged into one waypoint)
+        -> /<robot_id>/follow_waypoints (nav2_msgs/action/FollowWaypoints, frame "map";
+           waypoint_follower waits 2 s at every waypoint = load / unload)
+
+A new plan for a robot replaces (cancels) its running one; an empty plan just cancels.
+Outputs:
+  /fleet/robot_status (RobotStatus, 2 Hz per robot): pose, state (IDLE / NAVIGATING /
+      BLOCKED while giving way), onboard_request_ids, current_target_location
+  /<robot_id>/plan_execution (std_msgs/String, JSON) on every change:
+      {"plan": n, "state": "running|succeeded|failed|canceled", "current_stop": i,
+       "stops": [...], "missed_stops": [...], "elapsed_s": t}
+current_load_kg / capacity_kg stay 0: weights are not in DeliveryPlan (Görev 4 can fill).
+Turn off with navigation.launch.py executor:=false if Görev 4 runs its own executor.
+"""
+from dataclasses import dataclass, field
+import json
+import math
+import os
+from typing import Dict, List, Sequence, Tuple
+
+from action_msgs.msg import GoalStatus
+from ament_index_python.packages import get_package_share_directory
+from campus_delivery_interfaces.msg import DeliveryPlan, PlanStop, RobotStatus
+from geometry_msgs.msg import PoseStamped
+from nav2_msgs.action import FollowWaypoints
+import rclpy
+from rclpy.action import ActionClient
+from rclpy.node import Node
+from rclpy.time import Time
+from std_msgs.msg import Bool, String
+import tf2_ros
+import yaml
+
+Pose2D = Tuple[float, float, float]
+
+
+@dataclass
+class Waypoint:
+    location: str
+    pose: Pose2D
+    stops: List[int] = field(default_factory=list)   # indices into the plan's stops
+
+
+def plan_to_waypoints(stop_locations: Sequence[str],
+                      locations: Dict[str, Pose2D]) -> List[Waypoint]:
+    """Merge consecutive stops at the same location; raise KeyError for unknown names."""
+    out: List[Waypoint] = []
+    for i, name in enumerate(stop_locations):
+        if name not in locations:
+            raise KeyError(f'unknown location "{name}"')
+        if out and out[-1].location == name:
+            out[-1].stops.append(i)
+        else:
+            out.append(Waypoint(name, tuple(locations[name]), [i]))
+    return out
+
+
+def onboard_after(stops: Sequence[Tuple[int, str]], done: int) -> List[str]:
+    """Request ids picked up but not dropped off within the first ``done`` stops."""
+    onboard: List[str] = []
+    for action, req in list(stops)[:done]:
+        if action == PlanStop.PICKUP and req not in onboard:
+            onboard.append(req)
+        elif action == PlanStop.DROPOFF and req in onboard:
+            onboard.remove(req)
+    return onboard
+
+
+@dataclass
+class Execution:
+    plan_no: int
+    plan: DeliveryPlan
+    waypoints: List[Waypoint]
+    start: float
+    state: str = 'running'
+    current_wp: int = 0
+    missed: List[int] = field(default_factory=list)   # waypoint indices
+    goal_handle: object = None
+    base: int = 0                                      # index of waypoint 0 of the goal
+    attempts: Dict[int, int] = field(default_factory=dict)
+
+
+class PlanExecutor(Node):
+
+    def __init__(self):
+        super().__init__('plan_executor')
+        self.robots = list(self.declare_parameter('robots', ['heavy', 'agile']).value)
+        layout_file = self.declare_parameter('layout_file', '').value or os.path.join(
+            get_package_share_directory('campus_delivery_gazebo'), 'config',
+            'campus_layout.yaml')
+        with open(layout_file) as f:
+            self.locations = {k: tuple(v['pose'])
+                              for k, v in yaml.safe_load(f)['locations'].items()}
+        self.max_retries = int(self.declare_parameter('max_retries', 3).value)
+        self.retry_delay = float(self.declare_parameter('retry_delay', 3.0).value)
+        self.wp_clients = {r: ActionClient(self, FollowWaypoints, f'/{r}/follow_waypoints')
+                           for r in self.robots}
+        self.exec: Dict[str, Execution] = {}
+        self.yielding = {r: False for r in self.robots}
+        self.count = 0
+        self.tf_buffer = tf2_ros.Buffer()
+        self.tf_listener = tf2_ros.TransformListener(self.tf_buffer, self)
+        self.status_pub = self.create_publisher(RobotStatus, '/fleet/robot_status', 10)
+        self.exec_pub = {r: self.create_publisher(String, f'/{r}/plan_execution', 10)
+                         for r in self.robots}
+        for r in self.robots:
+            self.create_subscription(Bool, f'/{r}/yielding',
+                                     lambda m, r=r: self.yielding.__setitem__(r, m.data), 10)
+        self.create_subscription(DeliveryPlan, '/fleet/plans', self._on_plan, 10)
+        self.create_timer(0.5, self._publish_status)
+
+    def _now(self) -> float:
+        return self.get_clock().now().nanoseconds * 1e-9
+
+    # ---- plans -------------------------------------------------------------------
+    def _on_plan(self, plan: DeliveryPlan):
+        r = plan.robot_id
+        if r not in self.wp_clients:
+            return
+        old = self.exec.get(r)
+        if old is not None and old.state == 'running' and old.goal_handle is not None:
+            old.goal_handle.cancel_goal_async()
+            old.state = 'canceled'
+            self._report(r, old)
+        if not plan.stops:
+            self.exec.pop(r, None)
+            return
+        try:
+            wps = plan_to_waypoints([s.location for s in plan.stops], self.locations)
+        except KeyError as e:
+            self.get_logger().error(f'[{r}] plan rejected: {e}')
+            return
+        self.count += 1
+        ex = Execution(self.count, plan, wps, self._now())
+        self.exec[r] = ex
+        if not self.wp_clients[r].wait_for_server(timeout_sec=2.0):
+            ex.state = 'failed'
+            self.get_logger().error(f'[{r}] /{r}/follow_waypoints not available')
+            self._report(r, ex)
+            return
+        self.get_logger().info(f'[{r}] plan {ex.plan_no}: ' +
+                               ' -> '.join(w.location for w in wps))
+        self._send(r, ex, 0)
+        self._report(r, ex)
+
+    def _send(self, r, ex: Execution, start: int):
+        """Send waypoints[start:] (waypoint_follower stops at the first failure)."""
+        if ex.state != 'running' or self.exec.get(r) is not ex:
+            return
+        ex.base = ex.current_wp = start
+        goal = FollowWaypoints.Goal()
+        for w in ex.waypoints[start:]:
+            p = PoseStamped()
+            p.header.frame_id = 'map'
+            p.pose.position.x, p.pose.position.y = w.pose[0], w.pose[1]
+            p.pose.orientation.z = math.sin(w.pose[2] / 2)
+            p.pose.orientation.w = math.cos(w.pose[2] / 2)
+            goal.poses.append(p)
+        fut = self.wp_clients[r].send_goal_async(
+            goal, feedback_callback=lambda fb, ex=ex: self._on_feedback(r, ex, fb))
+        fut.add_done_callback(lambda f, ex=ex: self._on_accepted(r, ex, f))
+
+    def _on_accepted(self, r, ex: Execution, fut):
+        handle = fut.result()
+        if not handle.accepted:
+            ex.state = 'failed'
+            self._report(r, ex)
+            return
+        ex.goal_handle = handle
+        if ex.state == 'canceled':          # replaced before it was accepted
+            handle.cancel_goal_async()
+            return
+        handle.get_result_async().add_done_callback(lambda f: self._on_result(r, ex, f))
+
+    def _on_feedback(self, r, ex: Execution, fb):
+        i = ex.base + int(fb.feedback.current_waypoint)
+        if i != ex.current_wp:
+            ex.current_wp = i
+            self._report(r, ex)
+
+    def _on_result(self, r, ex: Execution, fut):
+        res = fut.result()
+        if ex.state != 'running':
+            return
+        failed = [ex.base + int(m.index) for m in res.result.missed_waypoints]
+        if res.status == GoalStatus.STATUS_SUCCEEDED and not failed:
+            ex.current_wp = len(ex.waypoints)
+            ex.state = 'failed' if ex.missed else 'succeeded'
+            self._report(r, ex)
+            return
+        # a waypoint failed (blocked, start occupied by a pedestrian, closed path ...):
+        # retry it after a pause, give it up after max_retries and go on with the next one
+        i = failed[0] if failed else ex.current_wp
+        ex.attempts[i] = ex.attempts.get(i, 0) + 1
+        nxt = i
+        if ex.attempts[i] > self.max_retries:
+            ex.missed.append(i)
+            nxt = i + 1
+            self.get_logger().warn(f'[{r}] giving up stop(s) {ex.waypoints[i].stops} '
+                                   f'at {ex.waypoints[i].location}')
+        else:
+            self.get_logger().warn(f'[{r}] {ex.waypoints[i].location} failed, retry '
+                                   f'{ex.attempts[i]}/{self.max_retries} in '
+                                   f'{self.retry_delay:.0f} s')
+        if nxt >= len(ex.waypoints):
+            ex.current_wp = len(ex.waypoints)
+            ex.state = 'failed'
+            self._report(r, ex)
+            return
+        ex.current_wp = nxt
+        self._report(r, ex)
+        timer = None
+
+        def retry():
+            timer.cancel()
+            self._send(r, ex, nxt)
+        timer = self.create_timer(self.retry_delay, retry)
+
+    # ---- outputs -----------------------------------------------------------------
+    def _report(self, r, ex: Execution):
+        data = {
+            'plan': ex.plan_no, 'state': ex.state,
+            'current_stop': ex.waypoints[min(ex.current_wp, len(ex.waypoints) - 1)].stops[0]
+            if ex.state == 'running' else None,
+            'stops': [f'{"P" if s.action == PlanStop.PICKUP else "D"}:{s.request_id}'
+                      f'@{s.location}' for s in ex.plan.stops],
+            'missed_stops': [i for w in ex.missed for i in ex.waypoints[w].stops],
+            'elapsed_s': round(self._now() - ex.start, 1),
+        }
+        self.exec_pub[r].publish(String(data=json.dumps(data)))
+        self.get_logger().info(f'[{r}] {json.dumps(data)}')
+
+    def _publish_status(self):
+        for r in self.robots:
+            msg = RobotStatus(robot_id=r)
+            msg.pose.header.frame_id = 'map'
+            msg.pose.header.stamp = self.get_clock().now().to_msg()
+            try:
+                t = self.tf_buffer.lookup_transform('map', f'{r}/base_footprint', Time())
+                msg.pose.pose.position.x = t.transform.translation.x
+                msg.pose.pose.position.y = t.transform.translation.y
+                msg.pose.pose.orientation = t.transform.rotation
+            except tf2_ros.TransformException:
+                pass
+            ex = self.exec.get(r)
+            if ex is None or ex.state != 'running':
+                msg.state = RobotStatus.IDLE
+            else:
+                msg.state = RobotStatus.BLOCKED if self.yielding[r] else RobotStatus.NAVIGATING
+                wp = ex.waypoints[min(ex.current_wp, len(ex.waypoints) - 1)]
+                msg.current_target_location = wp.location
+                msg.onboard_request_ids = onboard_after(
+                    [(s.action, s.request_id) for s in ex.plan.stops], wp.stops[0])
+            self.status_pub.publish(msg)
+
+
+def main():
+    rclpy.init()
+    node = PlanExecutor()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()

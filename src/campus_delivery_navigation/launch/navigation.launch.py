@@ -7,7 +7,15 @@ ros2 launch campus_delivery_navigation navigation.launch.py robots:=agile
 For each robot <ns> the nodes run in namespace /<ns>:
 controller_server (RPP), planner_server (SmacPlanner2D), behavior_server, bt_navigator,
 waypoint_follower, velocity_smoother, lifecycle_manager_navigation
-Velocity chain: controller/behaviors -> cmd_vel_nav -> velocity_smoother -> /<ns>/cmd_vel
+and collision_monitor (collision_monitor:=true).
+Plus, once for the fleet (each can be switched off with <arg>:=false):
+  robot_obstacle_scan  robot_awareness  other robots -> /<ns>/robots_scan -> costmaps
+  traffic_manager      traffic          give-way rule, /<ns>/yielding
+  closure_manager (+ costmap_filter_info_server)  keepout   closed paths -> KeepoutFilter
+  plan_executor        executor         /fleet/plans -> /<ns>/follow_waypoints
+  nav_metrics          metrics          CSV in metrics_dir
+Velocity chain: controller/behaviors -> cmd_vel_nav -> traffic_manager -> cmd_vel_gated
+                -> velocity_smoother -> cmd_vel_smoothed -> collision_monitor -> /<ns>/cmd_vel
 Actions: /<ns>/navigate_to_pose, /<ns>/navigate_through_poses, /<ns>/compute_path_to_pose,
      /<ns>/follow_waypoints
 """
@@ -32,6 +40,7 @@ NODES = [
     ('nav2_velocity_smoother', 'velocity_smoother',
      [('cmd_vel', 'cmd_vel_nav'), ('cmd_vel_smoothed', 'cmd_vel')]),
 ]
+SMOOTHER_IN_GATED = ('cmd_vel', 'cmd_vel_gated')
 
 
 def render_params(ns: str, values: dict) -> str:
@@ -48,26 +57,80 @@ def render_params(ns: str, values: dict) -> str:
     return out
 
 
+def _flag(context, name):
+    return LaunchConfiguration(name).perform(context).lower() == 'true'
+
+
 def _setup(context):
-    use_sim_time = LaunchConfiguration('use_sim_time').perform(context).lower() == 'true'
+    use_sim_time = _flag(context, 'use_sim_time')
     robots = [r for r in LaunchConfiguration('robots').perform(context).split(',') if r]
+    awareness, traffic = _flag(context, 'robot_awareness'), _flag(context, 'traffic')
+    monitor = _flag(context, 'collision_monitor')
     share = get_package_share_directory('campus_delivery_navigation')
     with open(os.path.join(share, 'config', 'robots.yaml')) as f:
         robot_values = yaml.safe_load(f)
+    sim = {'use_sim_time': use_sim_time}
 
     actions = []
     for ns in robots:
         params = render_params(ns, robot_values[ns])
-        for pkg, exe, remaps in NODES:
+        nodes = list(NODES)
+        if monitor:
+            nodes.append(('nav2_collision_monitor', 'collision_monitor', []))
+        for pkg, exe, remaps in nodes:
+            if exe == 'velocity_smoother':
+                remaps = [(SMOOTHER_IN_GATED if traffic and r[0] == 'cmd_vel' else r)
+                          for r in remaps
+                          if not (monitor and r[0] == 'cmd_vel_smoothed')]
             actions.append(Node(
                 package=pkg, executable=exe, name=exe, namespace=ns, output='screen',
-                parameters=[params, {'use_sim_time': use_sim_time}],
-                remappings=remaps))
+                parameters=[params, sim], remappings=remaps))
         actions.append(Node(
             package='nav2_lifecycle_manager', executable='lifecycle_manager',
             name='lifecycle_manager_navigation', namespace=ns, output='screen',
-            parameters=[{'use_sim_time': use_sim_time, 'autostart': True,
-                         'node_names': [exe for _, exe, _ in NODES]}]))
+            parameters=[{**sim, 'autostart': True,
+                         'node_names': [exe for _, exe, _ in nodes]}]))
+
+    # every robot in robots.yaml (not only those with Nav2 here) can be an obstacle;
+    # a robot without TF is skipped by the node
+    every = list(robot_values)
+    bodies = [float(v) for r in every for v in robot_values[r]['body']]
+    if awareness:
+        actions.append(Node(
+            package='campus_delivery_navigation', executable='robot_obstacle_scan',
+            name='robot_obstacle_scan', output='screen',
+            parameters=[{**sim, 'robots': every, 'bodies': bodies}]))
+    if traffic:
+        actions.append(Node(
+            package='campus_delivery_navigation', executable='traffic_manager',
+            name='traffic_manager', output='screen',
+            parameters=[{**sim, 'robots': robots,
+                         'radii': [float(robot_values[r]['robot_radius']) for r in robots],
+                         'priorities': [int(robot_values[r]['priority']) for r in robots]}]))
+    if _flag(context, 'keepout'):
+        actions += [
+            Node(package='campus_delivery_navigation', executable='closure_manager',
+                 name='closure_manager', output='screen', parameters=[sim]),
+            Node(package='nav2_map_server', executable='costmap_filter_info_server',
+                 name='costmap_filter_info_server', output='screen',
+                 parameters=[{**sim, 'type': 0, 'filter_info_topic': '/costmap_filter_info',
+                              'mask_topic': '/keepout_filter_mask',
+                              'base': 0.0, 'multiplier': 1.0}]),
+            Node(package='nav2_lifecycle_manager', executable='lifecycle_manager',
+                 name='lifecycle_manager_filters', output='screen',
+                 parameters=[{**sim, 'autostart': True,
+                              'node_names': ['costmap_filter_info_server']}]),
+        ]
+    if _flag(context, 'executor'):
+        actions.append(Node(
+            package='campus_delivery_navigation', executable='plan_executor',
+            name='plan_executor', output='screen', parameters=[{**sim, 'robots': robots}]))
+    if _flag(context, 'metrics'):
+        actions.append(Node(
+            package='campus_delivery_navigation', executable='nav_metrics',
+            name='nav_metrics', output='screen',
+            parameters=[{**sim, 'robots': every, 'bodies': bodies,
+                         'output_dir': LaunchConfiguration('metrics_dir').perform(context)}]))
     return actions
 
 
@@ -75,5 +138,18 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('use_sim_time', default_value='true'),
         DeclareLaunchArgument('robots', default_value='heavy,agile'),
+        DeclareLaunchArgument('robot_awareness', default_value='true',
+                              description='draw the other robots into the costmaps'),
+        DeclareLaunchArgument('traffic', default_value='true',
+                              description='give-way rule between robots (traffic_manager)'),
+        DeclareLaunchArgument('collision_monitor', default_value='true',
+                              description='last-moment stop before contact (nav2)'),
+        DeclareLaunchArgument('keepout', default_value='true',
+                              description='closed paths (closure_manager + KeepoutFilter)'),
+        DeclareLaunchArgument('executor', default_value='true',
+                              description='run /fleet/plans with follow_waypoints'),
+        DeclareLaunchArgument('metrics', default_value='true',
+                              description='nav_metrics CSV'),
+        DeclareLaunchArgument('metrics_dir', default_value='~/.ros/campus_metrics'),
         OpaqueFunction(function=_setup),
     ])
