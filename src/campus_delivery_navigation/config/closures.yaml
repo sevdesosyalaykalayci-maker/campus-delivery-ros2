@@ -1,8 +1,8 @@
-# Paths that can be closed while the robots run (madde 5: kapanan yollar).
+# Paths that can be closed while the robots run (item 5: closed paths).
 # closure_manager turns the CLOSED zones into a keepout mask (/keepout_filter_mask) that the
 # global costmaps of all robots use (Nav2 KeepoutFilter): the planners route around them.
 #
-# Close / open at run time (the scenario script of Görev 1 does the same):
+# Close / open at run time (the scenario script of Task 1 does the same):
 #   ros2 topic pub --once /fleet/blocked_paths std_msgs/msg/String "{data: 'close:square_center'}"
 #   ros2 topic pub --once /fleet/blocked_paths std_msgs/msg/String "{data: 'open:square_center'}"
 # Currently closed ids: /fleet/closed_paths (std_msgs/String "id1,id2", transient local).

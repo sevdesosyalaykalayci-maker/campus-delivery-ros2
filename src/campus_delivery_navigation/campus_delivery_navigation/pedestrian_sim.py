@@ -1,5 +1,5 @@
 """
-pedestrian_sim: walking students as moving obstacles in Gazebo (madde 4, test tool).
+pedestrian_sim: walking students as moving obstacles in Gazebo (item 4, test tool).
 
 Spawns one cylinder per entry of config/pedestrians.yaml through the Gazebo services
 (bridged by pedestrians.launch.py) and moves it back and forth along its waypoints with
@@ -11,7 +11,7 @@ point ``look_ahead`` m in front of it (otherwise they would walk THROUGH a robot
 these models are teleported, and leave it "inside" an obstacle).
 
 Outputs: /pedestrians/poses (geometry_msgs/PoseArray, frame "map") for metrics and RViz.
-Will be replaced by Görev 1's <actor> pedestrians; keep the topic so nav_metrics works.
+Will be replaced by Task 1's <actor> pedestrians; keep the topic so nav_metrics works.
 """
 import math
 import os

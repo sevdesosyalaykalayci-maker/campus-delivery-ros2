@@ -146,6 +146,14 @@ CSV: [results/2026-12-06_gorev3_e2e_nav_metrics.csv](results/2026-12-06_gorev3_e
   duvar çizgisi vardı (SLAM kayması). Kapıda agile için boşluk zaten 0.32 m, bu yüzden planlayıcı yol bulamadı
   (bilinen sorun 9). Taze haritada aynı hedef başarılı. Çözüm: kayıtlı harita + lokalizasyon modu (Görev 2, KT2).
 
+### 2026-12-06 — Görev 3: kod tamamen İngilizce
+- sevde'nin kuralı: kod (isimler, yorumlar, docstring'ler, config yorumları) İngilizce; dokümanlar ve açıklamalar Türkçe kalır.
+- `campus_delivery_navigation` içindeki Türkçe kalıntılar ("madde N", "Görev N") İngilizceye çevrildi ("item N", "Task N").
+
+### 2026-12-06 — Görev 3: kod tamamen İngilizce
+- sevde'nin kuralı: kod (isimler, yorumlar, docstring'ler, config yorumları) İngilizce; dokümanlar ve açıklamalar Türkçe kalır.
+- `campus_delivery_navigation` içindeki Türkçe kalıntılar ("madde N", "Görev N") İngilizceye çevrildi ("item N", "Task N").
+
 ## Bilinen sorunlar
 
 | # | Sorun | Etki | Kimde |

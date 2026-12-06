@@ -1,5 +1,5 @@
 """
-nav_metrics: navigation metrics for the report (madde 7).
+nav_metrics: navigation metrics for the report (item 7).
 
 One CSV row per Nav2 navigate_to_pose goal of every robot (follow_waypoints runs one per
 waypoint, so every leg of a multi-stop plan is a row):
@@ -195,7 +195,7 @@ class NavMetrics(Node):
                 rec.goal_xy, rec.last_path = pts[-1], pts
                 continue
             if math.dist(pts[-1], rec.goal_xy) > 0.5:
-                continue        # a path to somewhere else (e.g. Görev 4 cost queries)
+                continue        # a path to somewhere else (e.g. Task 4 cost queries)
             if path_deviation(pts, rec.last_path) > self.replan_dev:
                 rec.replans += 1
             rec.last_path = pts

@@ -1,5 +1,5 @@
 """
-closure_manager: temporarily closed paths -> Nav2 keepout mask (madde 5).
+closure_manager: temporarily closed paths -> Nav2 keepout mask (item 5).
 
     /fleet/blocked_paths (std_msgs/String)  "close:<id>" | "open:<id>" | "<id>" (= close)
         -> [closure_manager] -> /keepout_filter_mask (OccupancyGrid, "map", transient local)

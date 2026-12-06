@@ -10,7 +10,7 @@ velocity smoother, so a robot that has to wait slows down smoothly:
 
 Inputs:  TF (map -> <ns>/base_footprint), /<ns>/received_global_plan (the part of the plan
          the controller is FOLLOWING, in the robot frame; /<ns>/plan is not used because it
-         also carries Görev 4 cost-matrix queries).
+         also carries Task 4 cost-matrix queries).
 Outputs: /<ns>/cmd_vel_gated, /<ns>/yielding (std_msgs/Bool, true while waiting; on change
          and at 2 Hz).  Nav2 goals are not cancelled: the robot only pauses.
 

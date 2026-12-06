@@ -1,4 +1,4 @@
-# Walking students for navigation tests (madde 4), until Görev 1's <actor>s are in the world.
+# Walking students for navigation tests (item 4), until Task 1's <actor>s are in the world.
 # pedestrian_sim spawns a 0.25 m x 1.7 m cylinder per entry and moves it back and forth
 # along its waypoints (map/world frame, metres) at `speed` m/s.  Both LiDARs (0.26 m and
 # 0.68 m) see it.  Poses are published on /pedestrians/poses (geometry_msgs/PoseArray).
