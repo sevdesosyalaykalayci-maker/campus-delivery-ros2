@@ -73,3 +73,13 @@ def test_footprints_cover_the_real_bodies():
         assert min(xs) >= length / 2 and min(ys) >= width / 2
         # robot_radius is the circumscribed radius of the footprint
         assert abs(values[ns]['robot_radius'] - max(math.hypot(x, y) for x, y in fp)) < 0.02
+
+
+def test_speed_filter_feeds_this_robots_controller():
+    for ns in ('heavy', 'agile'):
+        p = render(ns)
+        glob = p['global_costmap']['global_costmap']['ros__parameters']
+        assert 'speed_filter' in glob['filters']
+        topic = glob['speed_filter']['speed_limit_topic']
+        assert topic == f'/{ns}/speed_limit'
+        assert p['controller_server']['ros__parameters']['speed_limit_topic'] == topic

@@ -154,6 +154,16 @@ CSV: [results/2026-12-06_gorev3_e2e_nav_metrics.csv](results/2026-12-06_gorev3_e
 - sevde'nin kuralı: kod (isimler, yorumlar, docstring'ler, config yorumları) İngilizce; dokümanlar ve açıklamalar Türkçe kalır.
 - `campus_delivery_navigation` içindeki Türkçe kalıntılar ("madde N", "Görev N") İngilizceye çevrildi ("item N", "Task N").
 
+### 2026-12-06 — Görev 3: yavaş bölgeler (speed filter) (dal `gorev3-nav/speed-filter`)
+- `speed_zone_manager` + `config/speed_zones.yaml` → `/speed_filter_mask` → global costmap `SpeedFilter` → `/<ns>/speed_limit` → RPP.
+  Bölgeler: meydan %60, dağıtım merkezi %40, öğrenci merkezi ve yemekhane girişi %50, kütüphane girişi %50 (başta kapalı).
+  Çalışırken `/fleet/speed_zones` `enable:<id>` / `disable:<id>`. Launch argümanı `speed_zones:=true|false`.
+- `collision_monitor`'a `SlowNear` eklendi: robotun etrafında (heavy 1.3 m, agile 0.7 m) bir şey varsa yarı hız.
+- Testler: 4 yeni test → paket 57 test, 0 hata.
+- Sim (heavy, (−12.5,−8) → (20,−4), 132 s ✅): dağıtım merkezinde en fazla **0.28 m/s** (%40), meydanda **0.42 m/s** (%60),
+  bölge dışında **0.70 m/s** (tam hız). `/heavy/speed_limit`: 60 → 0.
+- Raporla ilgili işler (RPP/MPPI ve planlayıcı karşılaştırması, grafikler) sevde'nin isteğiyle sistem tamamlanınca yapılacak.
+
 ## Bilinen sorunlar
 
 | # | Sorun | Etki | Kimde |

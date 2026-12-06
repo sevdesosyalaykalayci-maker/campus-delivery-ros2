@@ -10,6 +10,7 @@
 # body     [length, width] of the real body incl. wheels (no margin). The OTHER robots draw
 #          this box into their "robots_layer" costmap layer (robot_obstacle_scan).
 # collision_time  collision_monitor stops the robot this many seconds before a contact
+# slowdown_radius collision_monitor halves the speed when something is closer than this (m)
 # priority traffic rule (traffic_manager): when two paths conflict, the LOWER number waits.
 heavy:
   robot_radius: 0.67
@@ -26,6 +27,7 @@ heavy:
   local_costmap_size: 8
   obstacle_max_range: 6.0
   collision_time: 1.0
+  slowdown_radius: 1.3
 agile:
   robot_radius: 0.31
   body: [0.42, 0.32]
@@ -41,3 +43,4 @@ agile:
   local_costmap_size: 5
   obstacle_max_range: 4.0
   collision_time: 0.6
+  slowdown_radius: 0.7
