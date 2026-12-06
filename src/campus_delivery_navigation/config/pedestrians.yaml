@@ -2,12 +2,15 @@
 # pedestrian_sim spawns a 0.25 m x 1.7 m cylinder per entry and moves it back and forth
 # along its waypoints (map/world frame, metres) at `speed` m/s.  Both LiDARs (0.26 m and
 # 0.68 m) see it.  Poses are published on /pedestrians/poses (geometry_msgs/PoseArray).
+# attentive: true  -> stops when a robot is in front of them (default)
+# attentive: false -> does not notice robots (phone); the robot has to avoid them.
+#                     Stops only when the next step would be inside a robot's body.
 radius: 0.25
 height: 1.7
 pedestrians:
   ped_1: {speed: 0.9, waypoints: [[-6.0, -12.0], [-6.0, -3.0]]}       # crosses the spawn lane
-  ped_2: {speed: 1.1, waypoints: [[0.0, -2.0], [0.0, -12.0]]}         # square, north-south
-  ped_3: {speed: 0.8, waypoints: [[-4.0, -5.5], [8.0, -9.5]]}         # square, diagonal
+  ped_2: {speed: 1.1, attentive: false, waypoints: [[0.0, -2.0], [0.0, -12.0]]}         # square, north-south
+  ped_3: {speed: 0.8, attentive: false, waypoints: [[-4.0, -5.5], [8.0, -9.5]]}         # square, diagonal
   ped_4: {speed: 1.0, waypoints: [[10.0, -2.0], [20.0, -2.0]]}        # towards the garden
   ped_5: {speed: 0.7, waypoints: [[4.0, -14.0], [4.0, -20.0], [-2.0, -22.0]]}  # student center
-  ped_6: {speed: 1.2, waypoints: [[-20.0, -10.0], [-14.0, -10.0]]}    # dining hall walkway
+  ped_6: {speed: 1.2, attentive: false, waypoints: [[-20.0, -10.0], [-14.0, -10.0]]}    # dining hall walkway

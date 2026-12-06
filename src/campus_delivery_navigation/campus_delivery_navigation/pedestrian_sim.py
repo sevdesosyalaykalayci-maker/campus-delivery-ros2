@@ -6,9 +6,13 @@ Spawns one cylinder per entry of config/pedestrians.yaml through the Gazebo serv
 /world/<world>/set_pose at ``rate`` Hz.  Navigation sees them only through the LiDARs,
 exactly like real people; nothing in Nav2 knows about this node.
 
-Pedestrians are polite: one stops while a robot is closer than ``stop_distance`` to the
-point ``look_ahead`` m in front of it (otherwise they would walk THROUGH a robot, since
-these models are teleported, and leave it "inside" an obstacle).
+Two kinds of pedestrians (``attentive`` per entry in the YAML, default true):
+* attentive: notices robots and waits while one is closer than ``stop_distance`` to the
+  point ``look_ahead`` m in front of them,
+* inattentive (looking at the phone): walks on without noticing the robot; avoiding them is
+  the robot's job.  They only stop when the next step would put their body inside a robot
+  (the models are teleported, so without this they would walk THROUGH it).  Such a contact
+  is a collision in nav_metrics.
 
 Outputs: /pedestrians/poses (geometry_msgs/PoseArray, frame "map") for metrics and RViz.
 Will be replaced by Task 1's <actor> pedestrians; keep the topic so nav_metrics works.
@@ -62,6 +66,24 @@ def walk_at(waypoints: Sequence[Tuple[float, float]], s: float) -> Tuple[float, 
     return float(p[0]), float(p[1]), math.atan2(b[1] - a[1], b[0] - a[0])
 
 
+RobotBox = Tuple[float, float, float, float, float]   # x, y, yaw, length, width ("map")
+
+
+def may_step(nxt: Tuple[float, float], ahead: Tuple[float, float], attentive: bool,
+             robots: Sequence[RobotBox], radius: float, stop_distance: float) -> bool:
+    """Whether a pedestrian may move to ``nxt`` (``ahead``: point it is looking at)."""
+    for rx, ry, ryaw, length, width in robots:
+        if attentive and math.hypot(ahead[0] - rx, ahead[1] - ry) < stop_distance:
+            return False
+        c, s = math.cos(ryaw), math.sin(ryaw)
+        dx, dy = nxt[0] - rx, nxt[1] - ry
+        lx, ly = abs(c * dx + s * dy), abs(-s * dx + c * dy)
+        gap = math.hypot(max(lx - length / 2, 0.0), max(ly - width / 2, 0.0))
+        if gap < radius:
+            return False      # would step into the robot's body
+    return True
+
+
 class PedestrianSim(Node):
 
     def __init__(self):
@@ -76,6 +98,9 @@ class PedestrianSim(Node):
         self.look_ahead = float(self.declare_parameter('look_ahead', 0.8).value)
         self.tf_buffer = tf2_ros.Buffer()
         self.tf_listener = tf2_ros.TransformListener(self.tf_buffer, self)
+        with open(os.path.join(share, 'config', 'robots.yaml')) as f:
+            robot_values = yaml.safe_load(f)
+        self.body = {r: tuple(robot_values[r]['body']) for r in self.robots}
         with open(cfg_file) as f:
             cfg = yaml.safe_load(f)
         self.r, self.h = float(cfg['radius']), float(cfg['height'])
@@ -115,18 +140,24 @@ class PedestrianSim(Node):
         for r in self.robots:
             try:
                 t = self.tf_buffer.lookup_transform('map', f'{r}/base_footprint', Time())
-                robots.append((t.transform.translation.x, t.transform.translation.y))
             except tf2_ros.TransformException:
-                pass
+                continue
+            q = t.transform.rotation
+            yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
+            robots.append((t.transform.translation.x, t.transform.translation.y, yaw,
+                           *self.body[r]))
         out = PoseArray()
         out.header.frame_id = 'map'
         out.header.stamp = self.get_clock().now().to_msg()
         for name, p in self.peds.items():
             x, y, yaw = walk_at(p['waypoints'], self.s[name])
-            ax, ay = x + self.look_ahead * math.cos(yaw), y + self.look_ahead * math.sin(yaw)
-            if not any(math.hypot(ax - rx, ay - ry) < self.stop_distance for rx, ry in robots):
-                self.s[name] += p['speed'] * dt
-                x, y, yaw = walk_at(p['waypoints'], self.s[name])
+            s_next = self.s[name] + p['speed'] * dt
+            nx, ny, _ = walk_at(p['waypoints'], s_next)
+            ahead = (x + self.look_ahead * math.cos(yaw), y + self.look_ahead * math.sin(yaw))
+            if may_step((nx, ny), ahead, p.get('attentive', True), robots, self.r,
+                        self.stop_distance):
+                self.s[name] = s_next
+                x, y, yaw = walk_at(p['waypoints'], s_next)
             pose = Pose()
             pose.position.x, pose.position.y = x, y
             pose.orientation.z, pose.orientation.w = math.sin(yaw / 2), math.cos(yaw / 2)

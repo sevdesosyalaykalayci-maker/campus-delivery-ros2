@@ -164,6 +164,18 @@ CSV: [results/2026-12-06_gorev3_e2e_nav_metrics.csv](results/2026-12-06_gorev3_e
   bölge dışında **0.70 m/s** (tam hız). `/heavy/speed_limit`: 60 → 0.
 - Raporla ilgili işler (RPP/MPPI ve planlayıcı karşılaştırması, grafikler) sevde'nin isteğiyle sistem tamamlanınca yapılacak.
 
+### 2026-12-06 — Görev 3: dikkatsiz yayalar + ikinci uçtan uca test (dal `gorev3-nav/speed-filter`)
+- `pedestrian_sim`: yaya başına `attentive` (varsayılan true). Dikkatsiz yayalar (ped_2, ped_3, ped_6) robotu fark etmez,
+  sadece bir sonraki adımı robotun gövdesine girecekse durur (ışınlanan modeller robotun içinden geçmesin diye).
+- Uçtan uca test 2 (6 kargo, 3 dikkatli + 3 dikkatsiz yaya, yavaş bölgeler açık, 60. saniyede `square_center` kapatıldı):
+  **12/12 durak teslim, 0 çarpışma**, 2 ramak kala. agile 440 s, heavy 659 s (test 1'de 217 s).
+  Süre artışının nedenleri: yavaş bölgeler (meydan %60, dağıtım merkezi %40), yakınlık yavaşlaması ve yemekhane yolunda
+  dikkatsiz ped_6'nın heavy'nin önünü kesmesi (bir bacak 243 s, 8 kurtarma). İki planın ilk durağı aynı noktaydı
+  (distribution_center): agile heavy'nin çekilmesini bekledi, ilk denemesi başarısız oldu, yeniden denemede tamamladı.
+  CSV: [results/2026-12-06_gorev3_e2e2_inattentive_nav_metrics.csv](results/2026-12-06_gorev3_e2e2_inattentive_nav_metrics.csv)
+- Görev 4'e not: iki robota aynı anda aynı alım noktası verilince ikincisi bekliyor; dağıtım merkezinde iki ayrı yükleme
+  noktası (ör. `distribution_center_a/b`) olması daha iyi olur.
+
 ## Bilinen sorunlar
 
 | # | Sorun | Etki | Kimde |

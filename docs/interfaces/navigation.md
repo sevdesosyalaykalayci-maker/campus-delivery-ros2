@@ -143,7 +143,8 @@ plan yok ⇒ `math.inf`. Inflation: heavy 1.10 m (geniş yollar tercih), agile 0
 - Robotlar yayaları **sadece LiDAR ile** görür (local + global costmap obstacle_layer, 1 Hz yeniden planlama, RPP çarpışma kontrolü).
 - `collision_monitor` (Nav2) son güvenlik katmanı: footprint'i mevcut hızla ileri simüle eder, temasa `collision_time` kala yavaşlatır/durdurur (LiDAR + `robots_scan`).
 - Test aracı: `ros2 launch campus_delivery_navigation pedestrians.launch.py` → `config/pedestrians.yaml`'daki 6 öğrenci
-  (r 0.25 m, 1.7 m silindir, 0.7–1.2 m/s, gidip gelir). Gazebo servisleri `/world/south_campus/{create,set_pose}` köprülenir.
+  (r 0.25 m, 1.7 m silindir, 0.7–1.2 m/s, gidip gelir). `attentive: false` olanlar (ped_2, ped_3, ped_6) robotu fark etmez,
+  sadece gövdesine girmeden durur; kaçmak robotun işi. Gazebo servisleri `/world/south_campus/{create,set_pose}` köprülenir.
   Görev 1'in `<actor>` yayaları gelince bu araç kapatılır.
 
 ## 9. Kapanan yollar (madde 5)
