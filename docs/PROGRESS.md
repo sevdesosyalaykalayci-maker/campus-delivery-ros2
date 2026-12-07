@@ -9,7 +9,7 @@ Her anlamlı adımdan sonra bu dosya güncellenir, commit edilir ve push edilir.
 | Görev | Konu | Paketler | Sahibi | Dal öneki |
 |-------|------|----------|--------|-----------|
 | Görev 1 | Dünya + robotlar | `campus_delivery_gazebo`, `campus_delivery_description` | ? | `gorev1-dunya/` |
-| Görev 2 | SLAM + lokalizasyon + harita birleştirme | `campus_delivery_slam` | ? | `gorev2-slam/` |
+| Görev 2 | SLAM + lokalizasyon + harita birleştirme | `campus_delivery_slam` | Sude | `gorev2-slam/` |
 | Görev 3 | Nav2 + engelden kaçınma | `campus_delivery_navigation` | sevde | `gorev3-nav/` |
 | Görev 4 | Görev atama + rota | `campus_delivery_tasks`, `campus_delivery_interfaces` | ? | `gorev4-gorev-atama/` |
 
@@ -146,6 +146,35 @@ CSV: [results/2026-12-06_gorev3_e2e_nav_metrics.csv](results/2026-12-06_gorev3_e
   duvar çizgisi vardı (SLAM kayması). Kapıda agile için boşluk zaten 0.32 m, bu yüzden planlayıcı yol bulamadı
   (bilinen sorun 9). Taze haritada aynı hedef başarılı. Çözüm: kayıtlı harita + lokalizasyon modu (Görev 2, KT2).
 
+### 2026-12-07 — Görev 2: gerçek poz, lokalizasyon hatası ölçümü, ilk deneyler (dal `gorev2-slam/lokalizasyon-hatasi`)
+- **Derleme düzeltmesi:** `main`'in temiz klonu derlenmiyordu: `campus_delivery_description/CMakeLists.txt` git'te olmayan
+  (boş olduğu için hiç commit'lenmemiş) `rviz/` klasörünü kuruyordu. Klasör hiçbir yerde kullanılmıyor, satırdan çıkarıldı.
+- **`robot_scan_filter` + `inf` kontrolü:** slam_toolbox (jazzy) kaynağı okundu. `inf` ışınlar harita çiziminde (`AddScan`,
+  `>= range_max` → yok sayılır), tarama eşlemede (`INVALID_SCAN`) ve nokta üretiminde atlanıyor. Diğer robot haritaya yazılmıyor,
+  arkasındaki duvar da silinmiyor. Değişiklik gerekmedi.
+- **Gerçek poz (ground truth):** robot modellerine Gazebo `OdometryPublisher` eklentisi (`common.xacro`, Görev 1 dosyası,
+  sadece ekleme) → `/<ns>/ground_truth/odom` (çerçeve `map` = Gazebo dünyası, 30 Hz). Köprü ve launch Görev 2 paketinde:
+  `ros2 launch campus_delivery_slam ground_truth.launch.py [log_dir:=...]`. Sadece değerlendirme için; SLAM/Nav2 kullanmıyor.
+- **`localization_error` düğümü:** her gerçek poz örneği için TF'ten `map → <ns>/base_footprint` tahminini **aynı zaman
+  damgasında** alır, `pose_error` (ROS'tan bağımsız, 11 birim testi) ile e_xy, ileri/yanal hata ve açı hatasını hesaplar;
+  `/<ns>/localization_error`, CSV (10 Hz) ve 30 s'de bir özet (ortalama / RMSE / maks). Grafik:
+  `python3 src/campus_delivery_slam/scripts/plot_loc_error.py <csv klasörü> -o grafik.png`.
+- **Deneyler (teleop, `nav:=false`):**
+
+| Deney | Robot | Yol | e_xy RMSE | e_xy maks | Not |
+|-------|-------|-----|-----------|-----------|-----|
+| 1 (çarpışmalı, ~16 dk) | heavy | — | 3.70 m | 12.8 m | t≈615 s dağıtım merkezinin doğu duvarına sürtündü: teker kayması → tahmin 2 m önde; ardından tarama eşleme yanlış eşleşti (açı hatası −29°), SLAM ıraksadı |
+| 1 | agile | — | 11.1 m | 29.4 m | ilk ~10 dk RMSE 4.7 cm; sonra o da ıraksadı |
+| 2 (temiz, ~4.5 dk) | heavy | 126 m | **0.18 m** | 0.46 m | açı RMSE 0.26°; kısa 0.4 m sıçramaları SLAM düzeltmeleri |
+| 2 | agile | 83 m | 0.84 m | 1.34 m | t≈145 s dağıtım merkezinin KD köşesine çarptı; sonra hata **sabit ~1.1 m** (harita çerçevesinde hep batıya): SLAM kaymış odometriyi kabul edip haritayı kaymış çizmeye devam etti |
+
+Grafik: [results/2026-12-07_gorev2_lokalizasyon_hatasi.png](results/2026-12-07_gorev2_lokalizasyon_hatasi.png) ·
+CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [agile](results/2026-12-07_gorev2_deney2_loc_error_agile.csv)
+
+- Sonuç: çarpışma/teker kayması anında odometri tabanlı tahmin sapıyor; SLAM ya sabit bir kaymayla devam ediyor ya da ıraksıyor.
+  Bilinen pozlu `map_merger` için bu doğrudan **çift duvar** demek (bir robotun haritası kayınca diğeriyle hizası bozulur);
+  bilinen sorun 8 ve 9'un olası açıklaması. Sıradaki: SLAM parametre ayarı, harita kaydı, kayıtlı haritada lokalizasyon.
+
 ## Bilinen sorunlar
 
 | # | Sorun | Etki | Kimde |
@@ -159,12 +188,13 @@ CSV: [results/2026-12-06_gorev3_e2e_nav_metrics.csv](results/2026-12-06_gorev3_e
 | 8 | Birleşik `/map`'te sahte çapraz duvar çizgisi (heavy LiDAR'ı yere çarpıyor olabilir: hızlanırken öne yatma) | orta | Görev 2 (+ Görev 1: LiDAR yüksekliği/eğimi) |
 | 9 | Uzun sürüşten sonra SLAM kayması 0.70 m bahçe kapısını haritada kapatıyor; agile garden_cafe'ye gidemiyor (uçtan uca test) | orta | Görev 2 (kayıtlı harita + lokalizasyon) |
 | 10 | Test yayaları (`pedestrian_sim`) ışınlanan statik modeller; fiziksel çarpışma yok, sadece LiDAR görüyor. Robot önünde durarak "kibar" davranıyorlar | düşük | Görev 1 (`<actor>`) |
+| 11 | Dağıtım merkezi spawn noktalarına çok yakın; teleop'ta iki robot da köşesine çarptı. Çarpışma/teker kayması SLAM haritasını kalıcı kaydırıyor (bkz. 2026-12-07 deneyleri) → bilinen pozlu birleştirmede çift duvar | orta | Görev 2 (+ Görev 1: spawn/bina yerleşimi) |
 | 7 | `planner_server` heavy→bahçe bazen `TIMEOUT (207)` döndürüyor (büyük harita + bilinmeyen alan); "yol yok" ile aynı anlam ama süre 2 s | düşük | Görev 3 |
 
 ## Sıradaki adımlar
 
 1. ✅ GitHub reposu açıldı (özel): https://github.com/sevdesosyalaykalayci-maker/campus-delivery-ros2 — ekip arkadaşlarını Settings → Collaborators'tan repo sahibi ekler.
 2. KT0 (H1): herkes klonlar, derler, `bringup.launch.py` açar.
-3. Görev 2: tüm kampüsü haritala, kaydet, localization modu.
+3. Görev 2: ✅ gerçek poz + lokalizasyon hatası ölçümü (`gorev2-slam/lokalizasyon-hatasi`). Sıradaki: SLAM parametre ayarı, tüm kampüsü haritala, kaydet (KT1), harita doğruluğu (IoU), localization modu.
 4. ✅ Görev 3: 7 maddenin hepsi `gorev3-nav/robot-awareness` dalında (PR bekliyor). Sıradaki Görev 3 işi: kayıtlı haritada tekrar ölçüm, RPP / MPPI karşılaştırması (H5).
 5. Görev 4: Nav2 `ComputePathToPose` ile robot başına mesafe matrisi.
