@@ -30,6 +30,7 @@ setup(
         'console_scripts': [
             'map_merger = campus_delivery_slam.map_merger:main',
             'robot_scan_filter = campus_delivery_slam.robot_scan_filter:main',
+            'localization_error = campus_delivery_slam.localization_error:main',
         ],
     },
 )

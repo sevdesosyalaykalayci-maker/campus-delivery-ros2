@@ -1,0 +1,12 @@
+# Ground-truth poses from Gazebo (OdometryPublisher in campus_delivery_description/common.xacro).
+# Evaluation only: frame "map" (= Gazebo world), child "<ns>/base_footprint". Not used by SLAM/Nav2.
+- ros_topic_name: "/heavy/ground_truth/odom"
+  gz_topic_name: "/heavy/ground_truth/odom"
+  ros_type_name: "nav_msgs/msg/Odometry"
+  gz_type_name: "gz.msgs.Odometry"
+  direction: GZ_TO_ROS
+- ros_topic_name: "/agile/ground_truth/odom"
+  gz_topic_name: "/agile/ground_truth/odom"
+  ros_type_name: "nav_msgs/msg/Odometry"
+  gz_type_name: "gz.msgs.Odometry"
+  direction: GZ_TO_ROS
