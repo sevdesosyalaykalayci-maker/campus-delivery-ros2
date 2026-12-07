@@ -65,6 +65,9 @@ Kurallar
 | `/pedestrians/poses` | geometry_msgs/PoseArray | pedestrian_sim (test) / ileride Görev 1 | nav_metrics, RViz | yaya konumları, `map` |
 | `/<ns>/map` | nav_msgs/OccupancyGrid | slam_toolbox | map_merger | çerçeve `<ns>/map`, transient local |
 | `/map` | nav_msgs/OccupancyGrid | map_merger | Nav2 global costmap'ler, RViz | çerçeve `map`, 0.05 m, transient local, 1 Hz |
+| `/<ns>/ground_truth/odom` | nav_msgs/Odometry | Gazebo OdometryPublisher → `ground_truth.launch.py` köprüsü | localization_error | **sadece değerlendirme**: gerçek poz, çerçeve `map`, çocuk `<ns>/base_footprint`, 30 Hz |
+| `/<ns>/localization_error` | geometry_msgs/Vector3Stamped | localization_error | RViz/rqt, rapor | x = ileri, y = yanal [m] (gerçek robot çerçevesi), z = açı hatası [rad]; 10 Hz |
+| `/<ns>/localization_error/xy` | std_msgs/Float64 | localization_error | rqt_plot | konum hatası [m] |
 | `/<ns>/plan` | nav_msgs/Path | planner_server | RViz, fleet | |
 | `/<ns>/goal_pose` | geometry_msgs/PoseStamped | RViz | bt_navigator | elle hedef |
 | `/<ns>/local_costmap/costmap`, `/<ns>/global_costmap/costmap` | nav_msgs/OccupancyGrid | Nav2 | RViz | |
@@ -147,6 +150,13 @@ SourceMap(spec, data: np.ndarray[int8] (H, W), pose_in_global: (x, y, yaw))
 GridMerger(target: GridSpec).merge(list[SourceMap | None]) -> np.ndarray[int8] (H, W)
 ```
 
+`campus_delivery_slam.pose_error` (ROS'tan bağımsız):
+
+```python
+pose_error(est: (x, y, yaw), true: (x, y, yaw)) -> PoseError(dx, dy, along, cross, xy, yaw)
+wrap_angle(a) -> [-pi, pi)      ErrorStats().add(e); .mean .rmse .max
+```
+
 ## 8. Launch giriş noktaları
 
 | Komut | Ne açar |
@@ -155,6 +165,7 @@ GridMerger(target: GridSpec).merge(list[SourceMap | None]) -> np.ndarray[int8] (
 | `ros2 launch campus_delivery_gazebo sim.launch.py [gui:=false]` | Gazebo + 2 robot + köprüler |
 | `ros2 launch campus_delivery_slam odometry.launch.py [robots:=heavy,agile]` | EKF ×N |
 | `ros2 launch campus_delivery_slam slam.launch.py [robots:=heavy,agile]` | robot_scan_filter + slam_toolbox ×N + map_merger |
+| `ros2 launch campus_delivery_slam ground_truth.launch.py [log_dir:=~/campus_delivery_logs] [error:=true]` | değerlendirme: gerçek poz köprüsü + localization_error (CSV) |
 | `ros2 launch campus_delivery_navigation navigation.launch.py [robots:=heavy,agile]` | Nav2 ×N |
 | `ros2 run campus_delivery_tasks fleet_manager` / `demo_requests` | atama servisi / örnek istekler |
 
