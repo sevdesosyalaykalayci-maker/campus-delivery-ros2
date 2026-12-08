@@ -198,3 +198,19 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
 3. Görev 2: ✅ gerçek poz + lokalizasyon hatası ölçümü (`gorev2-slam/lokalizasyon-hatasi`). Sıradaki: SLAM parametre ayarı, tüm kampüsü haritala, kaydet (KT1), harita doğruluğu (IoU), localization modu.
 4. ✅ Görev 3: 7 maddenin hepsi `gorev3-nav/robot-awareness` dalında (PR bekliyor). Sıradaki Görev 3 işi: kayıtlı haritada tekrar ölçüm, RPP / MPPI karşılaştırması (H5).
 5. Görev 4: Nav2 `ComputePathToPose` ile robot başına mesafe matrisi.
+
+### 2026-12-08 — Görev 4: hareketli depo ile teslimat turları (dal `gorev4-gorev-atama/hareketli-depo`)
+- **Problem:** X sabit teslimat noktası, taşıyıcı (agile) bir seferde en fazla Y koli taşır. Depo sabit değil:
+  heavy robot bir zaman çizelgesine göre durak durak gezer (`depot_schedule`: konum + varış/ayrılış zamanı).
+  Agile yeniden yüklemeyi deponun o an park ettiği yerde yapar; erken gelirse bekler, depo ayrılmadan yüklemeyi bitirmelidir.
+  Bu, hareketli/zamana bağlı depolu kapasiteli araç rotalama (CVRP) problemi.
+- **Çözüm (`campus_delivery_tasks/mobile_depot.py`, ROS'suz):** turlar ≤ Y koli; sabit bir tur dizisi için tam DP
+  (tur, depo durağı, son nokta) → en erken bitiş; tur içi sıra Held-Karp ile tam (≤ 9 nokta, üstü NN + 2-opt);
+  üstte yerel arama (nokta taşı, iki nokta değiştir, iki turun sırasını değiştir). Amaç: son teslimatın zamanı, eşitlikte mesafe.
+  17 birim testi (kaba kuvvetle karşılaştırma dahil).
+- **Düğümler:** `mobile_depot_manager` (heavy'yi çizelgeye göre sürer, agile'ı tur tur `plan_executor` üzerinden yürütür,
+  depo `/fleet/robot_status`'ta buluşma noktasına `rendezvous_radius_m` yakın değilse bekler, kaçırılırsa yeniden planlar),
+  `plan_depot` (ROS'suz plan çıktısı), `distance_matrix` (Nav2 `compute_path_to_pose` ile yol uzunluğu matrisi).
+- **Varsayımlar:** zamanlar görev başlangıcından saniye (sim zamanı); buluşma yalnızca deponun park ettiği duraklarda;
+  depo durakları `campus_layout.yaml` konumları ve `narrow_only` olamaz; her nokta varsayılan 1 koli.
+- Henüz simülasyonda uçtan uca denenmedi.

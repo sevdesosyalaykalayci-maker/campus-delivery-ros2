@@ -10,7 +10,8 @@ setup(
         ('share/ament_index/resource_index/packages',
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
-        ('share/' + package_name + '/config', ['config/fleet.yaml']),
+        ('share/' + package_name + '/config', ['config/fleet.yaml', 'config/mobile_depot.yaml']),
+        ('share/' + package_name + '/launch', ['launch/mobile_depot.launch.py']),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -27,6 +28,9 @@ setup(
         'console_scripts': [
             'fleet_manager = campus_delivery_tasks.fleet_manager:main',
             'demo_requests = campus_delivery_tasks.demo_requests:main',
+            'mobile_depot_manager = campus_delivery_tasks.mobile_depot_manager:main',
+            'plan_depot = campus_delivery_tasks.mobile_depot:main',
+            'distance_matrix = campus_delivery_tasks.distance_matrix:main',
         ],
     },
 )
