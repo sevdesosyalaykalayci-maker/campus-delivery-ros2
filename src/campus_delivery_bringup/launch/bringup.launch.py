@@ -5,6 +5,7 @@ ros2 launch campus_delivery_bringup bringup.launch.py
 ros2 launch campus_delivery_bringup bringup.launch.py gui:=false rviz:=false   # headless
 ros2 launch campus_delivery_bringup bringup.launch.py nav:=false              # mapping only
 ros2 launch campus_delivery_bringup bringup.launch.py use_nvidia:=true        # NVIDIA GPU
+ros2 launch campus_delivery_bringup bringup.launch.py localization:=true      # saved map + AMCL
 """
 import os
 
@@ -12,17 +13,17 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription,
                             SetEnvironmentVariable, TimerAction)
-from launch.conditions import IfCondition
+from launch.conditions import IfCondition, UnlessCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 
-def _include(pkg, name, **args):
+def _include(pkg, name, condition=None, **args):
     return IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(get_package_share_directory(pkg), 'launch', name)),
-        launch_arguments=args.items())
+        launch_arguments=args.items(), condition=condition)
 
 
 def generate_launch_description():
@@ -34,6 +35,11 @@ def generate_launch_description():
         DeclareLaunchArgument('rviz', default_value='true'),
         DeclareLaunchArgument('nav', default_value='true', description='start Nav2'),
         DeclareLaunchArgument('fleet', default_value='true', description='start fleet_manager'),
+        DeclareLaunchArgument('localization', default_value='false',
+                              description='saved map + AMCL instead of SLAM (Görev 2)'),
+        DeclareLaunchArgument('map', default_value=os.path.join(
+            get_package_share_directory('campus_delivery_slam'), 'maps', 'campus.yaml'),
+            description='saved map .yaml for localization:=true'),
         DeclareLaunchArgument('use_nvidia', default_value='false',
                               description='Gazebo + RViz on the NVIDIA GPU (hybrid laptops)'),
         SetEnvironmentVariable('__NV_PRIME_RENDER_OFFLOAD', '1',
@@ -45,7 +51,13 @@ def generate_launch_description():
         _include('campus_delivery_gazebo', 'sim.launch.py', gui=gui, odom_tf='false'),
         _include('campus_delivery_slam', 'odometry.launch.py'),
         # give Gazebo a few seconds to spawn the robots before SLAM / Nav2 look up TF
-        TimerAction(period=5.0, actions=[_include('campus_delivery_slam', 'slam.launch.py')]),
+        # mapping (SLAM + map merger) or localization on a saved map (map_server + AMCL)
+        TimerAction(period=5.0, actions=[
+            _include('campus_delivery_slam', 'slam.launch.py',
+                     condition=UnlessCondition(LaunchConfiguration('localization'))),
+            _include('campus_delivery_slam', 'localization.launch.py',
+                     condition=IfCondition(LaunchConfiguration('localization')),
+                     map=LaunchConfiguration('map'))]),
         TimerAction(period=8.0, actions=[
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(os.path.join(
