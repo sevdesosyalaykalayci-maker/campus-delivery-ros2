@@ -2,8 +2,8 @@
 import math
 
 from campus_delivery_slam.map_metrics import (
-    _box, _read_pgm, compare, FREE, GridInfo, OCC, outline, reference_occupancy,
-    reference_outline, UNKNOWN)
+    _box, _read_pgm, compare, FREE, GridInfo, load_map, OCC, outline, plan_grid,
+    reference_occupancy, reference_outline, save_map, UNKNOWN)
 import numpy as np
 import pytest
 
@@ -95,3 +95,14 @@ def test_wall_just_outside_map_still_has_outline():
     assert not ref[0].any()                               # wall itself is outside the grid
     full = reference_outline(LAYOUT, GridInfo(0.05, (-5.0, -10.5), (115, 100)))
     assert full[15:].tolist() == ref.tolist()             # same cells as on a bigger grid
+
+
+def test_plan_map_round_trip(tmp_path):
+    grid, info = plan_grid(LAYOUT)
+    save_map(grid, info, str(tmp_path / 'plan'))
+    loaded, linfo = load_map(str(tmp_path / 'plan.yaml'), pad=0.0)
+    assert loaded.tolist() == grid.tolist()
+    assert linfo.origin == pytest.approx(info.origin)
+    # the plan map scores perfectly against its own reference
+    s = compare(loaded, reference_outline(LAYOUT, linfo), linfo.resolution)
+    assert s.iou == pytest.approx(1.0)

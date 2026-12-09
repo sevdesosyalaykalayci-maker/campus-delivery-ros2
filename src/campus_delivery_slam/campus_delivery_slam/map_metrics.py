@@ -206,3 +206,43 @@ def compare(grid, ref_outline, res, tol=0.15, region=None):
         coverage=n_seen / n_ref if n_ref else nan,
         mean_dist=float(np.mean(np.minimum(d_ref[m_r], 99.0))) if n_map else nan,
         n_map=n_map, n_ref=n_seen)
+
+
+def plan_grid(layout, resolution=0.05, margin=1.0):
+    """
+    Return the map a perfect SLAM would build from the world plan: (grid, GridInfo).
+
+    Obstacle outlines occupied, obstacle interiors unknown (a LiDAR never sees inside a
+    building, so a SLAM map looks the same), the rest of the walled area free and ``margin`` m
+    of unknown around the boundary.  Used as a reference map ("plan map") for localization.
+    """
+    b = layout['boundary']
+    w, h = b['x_max'] - b['x_min'] + 2 * margin, b['y_max'] - b['y_min'] + 2 * margin
+    info = GridInfo(resolution, (b['x_min'] - margin, b['y_min'] - margin),
+                    (int(round(h / resolution)), int(round(w / resolution))))
+    X, Y = info.cell_centres()
+    grid = np.full(info.shape, UNKNOWN, np.int8)
+    inside = (X >= b['x_min']) & (X <= b['x_max']) & (Y >= b['y_min']) & (Y <= b['y_max'])
+    grid[inside] = FREE
+    filled = reference_occupancy(layout, info)
+    grid[filled] = UNKNOWN
+    grid[outline(filled)] = OCC
+    return grid, info
+
+
+def save_map(grid, info, prefix):
+    """Write ``grid`` as a map_server map: <prefix>.pgm (trinary) + <prefix>.yaml."""
+    img = np.full(grid.shape, 205, np.uint8)        # unknown
+    img[grid == FREE] = 254
+    img[grid == OCC] = 0
+    img = np.flipud(img)                             # grid row 0 = bottom -> image row 0 = top
+    with open(prefix + '.pgm', 'wb') as f:
+        f.write(b'P5\n%d %d\n255\n' % (img.shape[1], img.shape[0]))
+        f.write(img.tobytes())
+    meta = {'image': os.path.basename(prefix) + '.pgm', 'mode': 'trinary',
+            'resolution': info.resolution, 'origin': [info.origin[0], info.origin[1], 0.0],
+            'negate': 0, 'occupied_thresh': 0.65, 'free_thresh': 0.196}
+    # free_thresh as map_saver writes it: unknown (205) has p = 50/255 = 0.196, which must
+    # NOT be below free_thresh, or map_server would read every unknown cell as free
+    with open(prefix + '.yaml', 'w') as f:
+        yaml.safe_dump(meta, f, default_flow_style=None, sort_keys=False)
