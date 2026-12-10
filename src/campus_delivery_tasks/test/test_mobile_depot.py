@@ -276,6 +276,22 @@ def test_replan_from_loading_stop():
     assert late.tours[0].load_start_s >= 400.0
 
 
+def test_reload_at_last_stop_keeps_the_stop():
+    """A reload at the final (open-ended) stop must still allow more than one tour there."""
+    from campus_delivery_tasks.mobile_depot import replan_from
+    sched = [DepotStop('west', 0.0, 300.0), DepotStop('east', 400.0)]
+    planner = MobileDepotPlanner(sched, carrier(), DIST, LOCS)
+    pending = deliveries(['e1', 'e2', 'e3', 'm1', 'w1', 'w2', 'w3'])
+    plan = replan_from(planner, pending, 'east', 500.0, loading_at=1)
+    assert plan.rejected == []
+    assert all_delivered(plan, pending)
+    assert plan.tours[0].load_start_s == pytest.approx(500.0)
+    assert {t.depot_stop for t in plan.tours} == {1}
+    # same for a stop that is still open for a while: come back for a second load
+    plan = replan_from(planner, pending, 'west', 50.0, loading_at=0)
+    assert all_delivered(plan, pending)
+    assert [t.depot_stop for t in plan.tours].count(0) >= 2
+
 def test_dynamic_loop_delivers_everything():
     """Offline version of the node's dynamic mode: parcels arrive, replan at each reload."""
     import os

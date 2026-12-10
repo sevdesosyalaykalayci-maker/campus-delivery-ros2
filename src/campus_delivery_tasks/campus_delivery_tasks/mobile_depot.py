@@ -32,7 +32,7 @@ Nav2 path-length matrix, see :func:`matrix_distance`).
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 import itertools
 import math
@@ -603,7 +603,15 @@ def replan_from(planner: MobileDepotPlanner, pending: Sequence[Delivery], here: 
         sched.append(DepotStop(planner.schedule[loading_at].location, now,
                                now + cfg.load_time_s))
     for i, st in enumerate(planner.schedule):
-        if i == loading_at or st.depart_s < now + cfg.load_time_s:
+        if i == loading_at:
+            # the rest of this stop's window stays usable for later tours (the carrier can
+            # come back here); without it a reload at the last stop (depart = inf) leaves
+            # room for one tour only and everything beyond capacity is rejected
+            if st.depart_s >= now + 2 * cfg.load_time_s:
+                idx.append(i)
+                sched.append(replace(st, arrive_s=now + cfg.load_time_s))
+            continue
+        if st.depart_s < now + cfg.load_time_s:
             continue
         if sched and st.arrive_s < sched[-1].depart_s:
             continue
