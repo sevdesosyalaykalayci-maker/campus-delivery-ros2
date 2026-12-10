@@ -34,6 +34,7 @@ from ament_index_python.packages import get_package_share_directory
 from campus_delivery_interfaces.msg import DeliveryPlan, PlanStop, RobotStatus
 from geometry_msgs.msg import PoseStamped
 from nav2_msgs.action import NavigateToPose
+from nav2_msgs.srv import ClearEntireCostmap
 import rclpy
 from rclpy.action import ActionClient
 from rclpy.node import Node
@@ -41,7 +42,7 @@ from rclpy.qos import DurabilityPolicy, QoSProfile
 from std_msgs.msg import String
 import yaml
 
-from .mobile_depot import build_planner, describe, side_pose
+from .mobile_depot import build_planner, clear_of_buildings, describe, side_pose
 
 TERMINAL = ('succeeded', 'failed', 'canceled')
 
@@ -76,6 +77,7 @@ class MobileDepotManager(Node):
         self.radius = float(p('rendezvous_radius_m', 3.0).value)
         self.offset = float(p('loading_offset_m', -2.5).value)    # + left / - right of stop
         self.depot_offset = float(p('depot_offset_m', 2.5).value)
+        self.depot_clearance = float(p('depot_clearance_m', 2.5).value)   # from facades
         self.resend_after = float(p('resend_after_s', 5.0).value)
 
         with open(mission_file) as f:
@@ -99,6 +101,7 @@ class MobileDepotManager(Node):
         self.nav = {r: ActionClient(self, NavigateToPose, f'/{r}/navigate_to_pose')
                     for r in (self.carrier, self.depot)}
         self.nav_no = dict.fromkeys(self.nav, 0)  # invalidates results of replaced goals
+        self.clear_clients = {}
 
         self.poses = {}
         self.t0 = None
@@ -112,6 +115,7 @@ class MobileDepotManager(Node):
         self.depot_parked = False
         self.depot_hold_logged = False
         self.warned_no_status = False
+        self.wait_ticks = 0
         self.create_timer(0.5, self._tick)
         self.get_logger().info(
             f'mobile depot: depot={self.depot}, carrier={self.carrier}, '
@@ -139,7 +143,8 @@ class MobileDepotManager(Node):
     def _depot_pose(self, stop):
         if stop.depot_pose is not None:
             return stop.depot_pose
-        return side_pose(self.poses_layout[stop.location], self.depot_offset)
+        return clear_of_buildings(side_pose(self.poses_layout[stop.location], self.depot_offset),
+                                  self.layout.get('buildings', {}), self.depot_clearance)
 
     def _depot_here(self, stop) -> bool:
         pose = self.poses.get(self.depot)
@@ -203,8 +208,13 @@ class MobileDepotManager(Node):
             self._start_tour()
 
     # ------------------------------------------------------ navigate_to_pose legs
-    def _navigate(self, robot, pose, label, on_done, attempt=1):
-        """Send ``robot`` to ``pose``; ``on_done(ok)`` after up to 3 attempts."""
+    def _navigate(self, robot, pose, label, on_done, attempt=1, max_attempts=3, delay=3.0):
+        """
+        Send ``robot`` to ``pose``; ``on_done(ok)`` after up to ``max_attempts`` attempts.
+
+        Before a retry the robot's costmaps are cleared (a stale obstacle or the other
+        robot's old footprint is the usual reason for "Start occupied" / no path).
+        """
         x, y, yaw = pose
         goal = NavigateToPose.Goal()
         goal.pose = PoseStamped()
@@ -225,15 +235,18 @@ class MobileDepotManager(Node):
         def finished(ok):
             if no != self.nav_no[robot]:
                 return                                  # replaced by a newer goal
-            if not ok and attempt < 3:
-                self.get_logger().warn(f'[{robot}] {label} failed, retry {attempt}')
+            if not ok and attempt < max_attempts:
+                self.get_logger().warn(f'[{robot}] {label} failed, clearing costmaps, '
+                                       f'retry {attempt}/{max_attempts - 1} in {delay:.0f} s')
+                self._clear_costmaps(robot)
                 timer = None
 
                 def retry():
                     timer.cancel()
                     if no == self.nav_no[robot]:
-                        self._navigate(robot, pose, label, on_done, attempt + 1)
-                timer = self.create_timer(3.0, retry)
+                        self._navigate(robot, pose, label, on_done, attempt + 1,
+                                       max_attempts, delay)
+                timer = self.create_timer(delay, retry)
                 return
             on_done(ok)
 
@@ -245,6 +258,16 @@ class MobileDepotManager(Node):
             handle.get_result_async().add_done_callback(
                 lambda f: finished(f.result().status == GoalStatus.STATUS_SUCCEEDED))
         client.send_goal_async(goal).add_done_callback(accepted)
+
+    def _clear_costmaps(self, robot):
+        for which in ('global_costmap', 'local_costmap'):
+            name = f'/{robot}/{which}/clear_entirely_{which}'
+            key = (robot, which)
+            if key not in self.clear_clients:
+                self.clear_clients[key] = self.create_client(ClearEntireCostmap, name)
+            cli = self.clear_clients[key]
+            if cli.service_is_ready():
+                cli.call_async(ClearEntireCostmap.Request())
 
     def _go_to_loading_pose(self):
         stop = self.schedule[self.plan.tours[self.tour_i].depot_stop]
@@ -318,8 +341,9 @@ class MobileDepotManager(Node):
             self.get_logger().info(f'[{self.depot}] depot stop {idx} ({stop.location}): '
                                    + ('parked' if ok else 'NOT reached'))
             self._publish_state()
+        window = (stop.depart_s if math.isfinite(stop.depart_s) else stop.arrive_s + 600.0) - t
         self._navigate(self.depot, self._depot_pose(stop), f'depot stop {nxt} {stop.location}',
-                       done)
+                       done, max_attempts=max(3, int(window // 10.0)), delay=10.0)
         self._publish_state()
 
     def _resend_unacked(self, t):
@@ -337,6 +361,9 @@ class MobileDepotManager(Node):
             if now <= 0.0:                                    # waiting for /clock
                 return
             if self.plan_pub.get_subscription_count() == 0:   # plan_executor not up yet
+                self.wait_ticks += 1
+                if self.wait_ticks % 10 == 1:
+                    self.get_logger().info('waiting for plan_executor on /fleet/plans ...')
                 return
             self.t0 = now
             self.planner.cfg.start_time_s = 0.0

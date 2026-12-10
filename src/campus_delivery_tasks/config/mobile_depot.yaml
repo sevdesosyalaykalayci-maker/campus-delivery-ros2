@@ -7,6 +7,7 @@
 # A depot stop must not be narrow_only (the heavy robot does not fit there).
 # Three poses per stop are kept apart so the robots never block each other:
 #   depot parks       `depot_offset_m`   (node param, default +2.5 = left of the stop's heading)
+#                     and at least `depot_clearance_m` (2.5) from building facades
 #   carrier loads     `loading_offset_m` (node param, default -2.5 = right)
 #   stop pose itself  stays free for a delivery to that location
 # or give `depot_pose: [x, y, yaw]` / `loading_pose: [x, y, yaw]` per stop.

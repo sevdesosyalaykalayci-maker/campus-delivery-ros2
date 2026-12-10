@@ -2,8 +2,8 @@ import itertools
 import math
 
 from campus_delivery_tasks.mobile_depot import (
-    CarrierConfig, Delivery, DepotStop, load_config, matrix_distance, MobileDepotPlanner,
-    parse_time, side_pose)
+    CarrierConfig, clear_of_buildings, Delivery, DepotStop, load_config, matrix_distance,
+    MobileDepotPlanner, parse_time, side_pose)
 from campus_delivery_tasks.planning import euclidean, Location
 import pytest
 
@@ -242,3 +242,11 @@ def test_side_poses():
         {'location': 'b', 'arrive': 9}], 'deliveries': []})
     assert sched[0].loading_pose == (1.0, 2.0, 0.0) and sched[0].depot_pose == (3.0, 4.0, 0.0)
     assert sched[1].loading_pose is None and sched[1].depot_pose is None
+
+
+def test_clear_of_buildings():
+    bld = {'student_center': [0.0, -30.0, 18.0, 8.0, 6.0]}       # y from -34 to -26
+    assert clear_of_buildings([2.5, -24.5, -1.57], bld, 2.5) == (2.5, -23.5, -1.57)
+    assert clear_of_buildings([2.5, -20.0, 0.0], bld, 2.5) == (2.5, -20.0, 0.0)
+    x, y, _ = clear_of_buildings([10.0, -30.0, 0.0], bld, 2.5)  # east side
+    assert (x, y) == (11.5, -30.0)

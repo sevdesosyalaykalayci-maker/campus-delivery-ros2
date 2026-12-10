@@ -525,6 +525,34 @@ def side_pose(pose: Sequence[float], offset_m: float) -> Tuple[float, float, flo
     return (x - offset_m * math.sin(yaw), y + offset_m * math.cos(yaw), yaw)
 
 
+def clear_of_buildings(pose: Sequence[float], buildings: Dict[str, Sequence[float]],
+                       clearance_m: float) -> Tuple[float, float, float]:
+    """
+    Push ``pose`` straight away from any building closer than ``clearance_m``.
+
+    ``buildings`` is campus_layout.yaml's ``{name: [cx, cy, size_x, size_y, h]}``.  The
+    layout's stop poses are ~1.5 m from the facade: fine for driving in, but a parked heavy
+    robot's footprint is then inside the inflated costmap and Nav2 refuses to plan out of it
+    ("Start occupied").
+    """
+    x, y, yaw = (float(v) for v in pose[:3])
+    for _ in range(3):
+        moved = False
+        for cx, cy, sx, sy, *_ in buildings.values():
+            gx, gy = abs(x - cx) - sx / 2.0, abs(y - cy) - sy / 2.0
+            if max(gx, gy) >= clearance_m or (gx > 0 and gy > 0
+                                              and math.hypot(gx, gy) >= clearance_m):
+                continue
+            if gx >= gy:                       # beside the building: move along x
+                x = cx + math.copysign(sx / 2.0 + clearance_m, x - cx)
+            else:                              # in front / behind: move along y
+                y = cy + math.copysign(sy / 2.0 + clearance_m, y - cy)
+            moved = True
+        if not moved:
+            break
+    return (x, y, yaw)
+
+
 def describe(plan: DepotPlan) -> str:
     """Human readable multi-line summary."""
     lines = []
