@@ -5,6 +5,9 @@
 # Times are seconds from mission start (number, "90s", "5m", "mm:ss" or "h:mm:ss").
 # All location names come from campus_delivery_gazebo/config/campus_layout.yaml (locations).
 # A depot stop must not be narrow_only (the heavy robot does not fit there).
+# The carrier waits for the depot beside the stop, not on it (it would block the depot):
+# `loading_offset_m` (node parameter, default -2.5 = 2.5 m to the right of the stop's
+# heading) or an explicit `loading_pose: [x, y, yaw]` per stop.
 
 depot_schedule:                 # depot is parked at `location` during [arrive, depart]
   - {location: distribution_center, arrive: 0,      depart: "3m"}

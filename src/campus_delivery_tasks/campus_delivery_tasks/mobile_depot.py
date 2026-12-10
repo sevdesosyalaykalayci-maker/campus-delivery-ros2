@@ -53,6 +53,7 @@ class DepotStop:
     location: str
     arrive_s: float
     depart_s: float = INF
+    loading_pose: Optional[Tuple[float, float, float]] = None   # where the carrier waits
 
 
 @dataclass(frozen=True)
@@ -492,7 +493,9 @@ def load_config(cfg: dict) -> Tuple[List[DepotStop], List[Delivery], dict]:
     Returns (schedule, deliveries, carrier kwargs for :class:`CarrierConfig`).
     """
     schedule = [DepotStop(str(e['location']), parse_time(e.get('arrive', 0)),
-                          parse_time(e.get('depart')))
+                          parse_time(e.get('depart')),
+                          tuple(float(v) for v in e['loading_pose'])
+                          if e.get('loading_pose') else None)
                 for e in cfg['depot_schedule']]
     deliveries = []
     for i, e in enumerate(cfg['deliveries']):
@@ -503,6 +506,17 @@ def load_config(cfg: dict) -> Tuple[List[DepotStop], List[Delivery], dict]:
                                        int(e.get('parcels', 1))))
     carrier = dict(cfg.get('carrier', {}))
     return schedule, deliveries, carrier
+
+
+def loading_pose(depot_pose: Sequence[float], offset_m: float) -> Tuple[float, float, float]:
+    """
+    Where the carrier waits for the depot: ``offset_m`` to the left of the depot pose.
+
+    The carrier must not be sent to the depot's own pose: it would get there first and
+    block the depot (it is an obstacle in the depot's costmap).  Same heading as the depot.
+    """
+    x, y, yaw = (float(v) for v in depot_pose[:3])
+    return (x - offset_m * math.sin(yaw), y + offset_m * math.cos(yaw), yaw)
 
 
 def describe(plan: DepotPlan) -> str:

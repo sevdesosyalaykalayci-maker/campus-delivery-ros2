@@ -3,32 +3,43 @@ mobile_depot_manager: deliveries with a moving depot (heavy) and a carrier (agil
 
 * Plans the carrier's tours with :mod:`campus_delivery_tasks.mobile_depot`.
 * ``drive_depot:=true`` (default): sends the depot robot along ``depot_schedule``
-  (it leaves stop k at ``depart`` and drives to stop k+1).
-* Runs the carrier tour by tour through Görev 3's plan_executor (``/fleet/plans``):
+  through plan_executor (it leaves stop k at ``depart`` and drives to stop k+1); a failed
+  depot leg is re-sent while the stop's window is open.
+* Runs the carrier tour by tour:
 
-      go to the depot stop -> wait until the depot is there (pose from /fleet/robot_status
-      within ``rendezvous_radius_m``) and its ``arrive`` time has come -> load
-      (``load_time_s``) -> drop-off plan for the tour -> next tour
+      go to the loading pose beside the depot stop (``/<carrier>/navigate_to_pose``;
+      ``loading_pose`` in the mission or ``loading_offset_m`` to the side of the stop, so
+      the carrier never blocks the depot's own goal) -> wait until the depot is there
+      (pose from /fleet/robot_status within ``rendezvous_radius_m`` of the stop or of the
+      carrier) and its ``arrive`` time has come -> load (``load_time_s``) -> drop-off plan
+      for the tour through plan_executor (``/fleet/plans``) -> next tour
 
 * If the depot is not at the rendezvous before it leaves, the remaining deliveries are
   re-planned from the carrier's position and the current mission time.
+* Plans are only published once plan_executor subscribes to ``/fleet/plans``; a plan that
+  plan_executor does not acknowledge on ``/<robot>/plan_execution`` within
+  ``resend_after_s`` is published again.
 
 Outputs ``/fleet/depot_mission`` (std_msgs/String, JSON, transient local): plan + progress.
-Mission time 0 = the first moment sim time is running after the node starts.
+Mission time 0 = the first moment sim time is running and plan_executor is connected.
 """
 import json
 import math
 import os
 
+from action_msgs.msg import GoalStatus
 from ament_index_python.packages import get_package_share_directory
 from campus_delivery_interfaces.msg import DeliveryPlan, PlanStop, RobotStatus
+from geometry_msgs.msg import PoseStamped
+from nav2_msgs.action import NavigateToPose
 import rclpy
+from rclpy.action import ActionClient
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from std_msgs.msg import String
 import yaml
 
-from .mobile_depot import build_planner, describe
+from .mobile_depot import build_planner, describe, loading_pose
 
 TERMINAL = ('succeeded', 'failed', 'canceled')
 
@@ -36,6 +47,14 @@ TERMINAL = ('succeeded', 'failed', 'canceled')
 def _fmt(stops):
     """Stop strings exactly as plan_executor reports them in plan_execution."""
     return [f'{"P" if a == PlanStop.PICKUP else "D"}:{rid}@{loc}' for loc, a, rid in stops]
+
+
+class _Sent:
+    """A plan published on /fleet/plans that we wait for."""
+
+    def __init__(self, robot, stops, t):
+        self.robot, self.stops, self.fmt = robot, stops, _fmt(stops)
+        self.sent_t, self.acked, self.attempts = t, False, 1
 
 
 class MobileDepotManager(Node):
@@ -53,6 +72,9 @@ class MobileDepotManager(Node):
         self.carrier = p('carrier_robot', 'agile').value
         self.drive_depot = bool(p('drive_depot', True).value)
         self.radius = float(p('rendezvous_radius_m', 3.0).value)
+        self.offset = float(p('loading_offset_m', -2.5).value)    # + left / - right of stop
+        self.resend_after = float(p('resend_after_s', 5.0).value)
+        self.max_depot_retries = int(p('depot_retries', 3).value)
 
         with open(mission_file) as f:
             self.mission = yaml.safe_load(f)
@@ -64,23 +86,28 @@ class MobileDepotManager(Node):
                 self.matrix = yaml.safe_load(f)
         self.planner, self.deliveries = build_planner(self.mission, self.layout, self.matrix)
         self.schedule = self.planner.schedule
-        self.xy = {k: tuple(v['pose'][:2]) for k, v in self.layout['locations'].items()}
+        self.poses_layout = {k: tuple(v['pose']) for k, v in self.layout['locations'].items()}
 
         self.plan_pub = self.create_publisher(DeliveryPlan, '/fleet/plans', 10)
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.state_pub = self.create_publisher(String, '/fleet/depot_mission', latched)
         self.create_subscription(RobotStatus, '/fleet/robot_status', self._on_status, 10)
-        self.create_subscription(String, f'/{self.carrier}/plan_execution', self._on_exec, 10)
+        for r in (self.carrier, self.depot):
+            self.create_subscription(String, f'/{r}/plan_execution',
+                                     lambda m, r=r: self._on_exec(r, m), 10)
+        self.nav = ActionClient(self, NavigateToPose, f'/{self.carrier}/navigate_to_pose')
 
         self.poses = {}
         self.t0 = None
         self.plan = None
         self.tour_i = 0
-        self.phase = 'init'          # to_depot | waiting | loading | delivering | done
+        self.phase = 'init'      # to_depot | waiting | loading | delivering | returning | done
         self.phase_t = 0.0
-        self.expected = None         # stop strings of the carrier plan we wait for
+        self.sent = {}           # robot -> _Sent awaiting a terminal plan_execution
+        self.nav_goal_no = 0     # invalidates results of old navigate_to_pose goals
         self.delivered, self.missed = [], []
         self.depot_idx = -1
+        self.depot_retries = 0
         self.warned_no_status = False
         self.create_timer(0.5, self._tick)
         self.get_logger().info(
@@ -92,13 +119,21 @@ class MobileDepotManager(Node):
     def _elapsed(self) -> float:
         return self.get_clock().now().nanoseconds * 1e-9 - self.t0
 
-    def _send(self, robot, stops):
+    def _publish_plan(self, robot, stops):
         msg = DeliveryPlan(robot_id=robot)
         msg.stops = [PlanStop(location=loc, action=a, request_id=rid) for loc, a, rid in stops]
         self.plan_pub.publish(msg)
-        return _fmt(stops)
 
-    def _depot_at(self, location) -> bool:
+    def _send(self, robot, stops):
+        self._publish_plan(robot, stops)
+        self.sent[robot] = _Sent(robot, stops, self._elapsed())
+
+    def _loading_pose(self, stop):
+        if stop.loading_pose is not None:
+            return stop.loading_pose
+        return loading_pose(self.poses_layout[stop.location], self.offset)
+
+    def _depot_here(self, stop) -> bool:
         pose = self.poses.get(self.depot)
         if pose is None:
             if not self.warned_no_status:
@@ -106,8 +141,11 @@ class MobileDepotManager(Node):
                                        'trusting the schedule times only')
                 self.warned_no_status = True
             return True
-        x, y = self.xy[location]
-        return math.hypot(pose[0] - x, pose[1] - y) <= self.radius
+        x, y, _ = self.poses_layout[stop.location]
+        if math.hypot(pose[0] - x, pose[1] - y) <= self.radius:
+            return True
+        me = self.poses.get(self.carrier)
+        return me is not None and math.hypot(pose[0] - me[0], pose[1] - me[1]) <= self.radius
 
     def _publish_state(self):
         tours = []
@@ -133,20 +171,22 @@ class MobileDepotManager(Node):
     def _on_status(self, msg: RobotStatus):
         self.poses[msg.robot_id] = (msg.pose.pose.position.x, msg.pose.pose.position.y)
 
-    def _on_exec(self, msg: String):
+    def _on_exec(self, robot, msg: String):
+        sent = self.sent.get(robot)
+        if sent is None:
+            return
         try:
             data = json.loads(msg.data)
         except ValueError:
             return
-        if self.expected is None or data.get('stops') != self.expected:
+        if data.get('stops') != sent.fmt:
             return
+        sent.acked = True
         if data.get('state') not in TERMINAL:
             return
-        self.expected = None
-        if self.phase == 'to_depot':
-            if data['state'] != 'succeeded':
-                self.get_logger().warn('rendezvous leg did not succeed; waiting anyway')
-            self._set_phase('waiting')
+        del self.sent[robot]
+        if robot == self.depot:
+            self._on_depot_result(data['state'])
         elif self.phase == 'delivering':
             tour = self.plan.tours[self.tour_i]
             missed = set(data.get('missed_stops', []))
@@ -155,23 +195,81 @@ class MobileDepotManager(Node):
             self.tour_i += 1
             self._start_tour()
 
-    # --------------------------------------------------------------------- logic
-    def _start_tour(self):
-        if self.plan is None or self.tour_i >= len(self.plan.tours):
-            final = self.plan.final_depot_stop if self.plan else None
-            if final is not None and self.phase != 'returning':
-                loc = self.schedule[final].location
-                self.expected = self._send(self.carrier, [(loc, PlanStop.TRANSFER, 'return')])
-                self._set_phase('returning')
-                return
-            self._set_phase('done')
-            self.get_logger().info(f'mission done at {self._elapsed():.0f} s: '
-                                   f'delivered {self.delivered}, missed {self.missed}')
+    def _on_depot_result(self, state):
+        if state == 'succeeded' or self.depot_idx < 0:
             return
-        tour = self.plan.tours[self.tour_i]
-        self.expected = self._send(
-            self.carrier, [(tour.depot_location, PlanStop.TRANSFER, f'T{self.tour_i + 1}-load')])
+        stop = self.schedule[self.depot_idx]
+        if self.depot_retries >= self.max_depot_retries or self._elapsed() > stop.depart_s:
+            self.get_logger().warn(f'[{self.depot}] gave up reaching {stop.location}')
+            return
+        self.depot_retries += 1
+        self.get_logger().warn(f'[{self.depot}] depot leg {state}, retry '
+                               f'{self.depot_retries}/{self.max_depot_retries}')
+        self._send(self.depot, [(stop.location, PlanStop.TRANSFER, f'depot{self.depot_idx}')])
+
+    # ------------------------------------------------------- carrier: rendezvous
+    def _go_to_loading_pose(self, attempt=1):
+        stop = self.schedule[self.plan.tours[self.tour_i].depot_stop]
+        x, y, yaw = self._loading_pose(stop)
+        goal = NavigateToPose.Goal()
+        goal.pose = PoseStamped()
+        goal.pose.header.frame_id = 'map'
+        goal.pose.header.stamp = self.get_clock().now().to_msg()
+        goal.pose.pose.position.x, goal.pose.pose.position.y = x, y
+        goal.pose.pose.orientation.z = math.sin(yaw / 2)
+        goal.pose.pose.orientation.w = math.cos(yaw / 2)
+        self.nav_goal_no += 1
+        no = self.nav_goal_no
+        if not self.nav.wait_for_server(timeout_sec=2.0):
+            self.get_logger().error(f'/{self.carrier}/navigate_to_pose not available')
+            self._set_phase('waiting')
+            return
+        self.get_logger().info(f'[{self.carrier}] -> loading pose ({x:.1f}, {y:.1f}) '
+                               f'beside {stop.location}')
+        fut = self.nav.send_goal_async(goal)
+        fut.add_done_callback(lambda f: self._on_nav_accepted(f, no, attempt))
+
+    def _on_nav_accepted(self, fut, no, attempt):
+        handle = fut.result()
+        if no != self.nav_goal_no:
+            return
+        if handle is None or not handle.accepted:
+            self._on_nav_done(no, attempt, ok=False)
+            return
+        handle.get_result_async().add_done_callback(
+            lambda f: self._on_nav_done(no, attempt,
+                                        ok=f.result().status == GoalStatus.STATUS_SUCCEEDED))
+
+    def _on_nav_done(self, no, attempt, ok):
+        if no != self.nav_goal_no or self.phase != 'to_depot':
+            return
+        if not ok and attempt < 3:
+            self.get_logger().warn(f'[{self.carrier}] loading pose failed, retry {attempt}')
+            self._go_to_loading_pose(attempt + 1)
+            return
+        if not ok:
+            self.get_logger().warn('could not reach the loading pose; waiting where we are')
+        self._set_phase('waiting')
+
+    # --------------------------------------------------------------------- logic
+    def _finish(self):
+        self._set_phase('done')
+        self.get_logger().info(f'mission done at {self._elapsed():.0f} s '
+                               f'(planned {self.plan.finish_s:.0f} s): '
+                               f'delivered {self.delivered}, missed {self.missed}')
+
+    def _start_tour(self):
+        if self.tour_i >= len(self.plan.tours):
+            final = self.plan.final_depot_stop
+            if final is not None and self.phase != 'returning':
+                self._set_phase('returning')
+                loc = self.schedule[final].location
+                self._send(self.carrier, [(loc, PlanStop.TRANSFER, 'return')])
+                return
+            self._finish()
+            return
         self._set_phase('to_depot')
+        self._go_to_loading_pose()
 
     def _replan(self, here: str):
         remaining = [d for t in self.plan.tours[self.tour_i:] for d in t.deliveries]
@@ -182,6 +280,9 @@ class MobileDepotManager(Node):
                                + describe(new))
         self.missed += new.rejected
         self.plan, self.tour_i = new, 0
+        if not new.tours:
+            self._finish()
+            return
         self._start_tour()
 
     def _drive_depot(self, t):
@@ -191,15 +292,26 @@ class MobileDepotManager(Node):
         leave = 0.0 if nxt == 0 else self.schedule[self.depot_idx].depart_s
         if t >= leave:
             loc = self.schedule[nxt].location
+            self.depot_idx, self.depot_retries = nxt, 0
             self._send(self.depot, [(loc, PlanStop.TRANSFER, f'depot{nxt}')])
-            self.depot_idx = nxt
             self.get_logger().info(f'[{self.depot}] depot -> {loc} (stop {nxt})')
             self._publish_state()
+
+    def _resend_unacked(self, t):
+        for sent in self.sent.values():
+            if not sent.acked and t - sent.sent_t > self.resend_after:
+                sent.attempts += 1
+                sent.sent_t = t
+                self.get_logger().warn(f'[{sent.robot}] plan not acknowledged by '
+                                       f'plan_executor, re-sending ({sent.attempts})')
+                self._publish_plan(sent.robot, sent.stops)
 
     def _tick(self):
         if self.t0 is None:
             now = self.get_clock().now().nanoseconds * 1e-9
-            if now <= 0.0:                      # waiting for /clock
+            if now <= 0.0:                                    # waiting for /clock
+                return
+            if self.plan_pub.get_subscription_count() == 0:   # plan_executor not up yet
                 return
             self.t0 = now
             self.planner.cfg.start_time_s = 0.0
@@ -207,14 +319,17 @@ class MobileDepotManager(Node):
             self.get_logger().info('plan:\n' + describe(self.plan))
             if not self.plan.feasible:
                 self.get_logger().error('no feasible plan: the carrier cannot meet the depot')
+            if self.drive_depot:
+                self._drive_depot(0.0)
             self._start_tour()
+            return
         t = self._elapsed()
+        self._resend_unacked(t)
         if self.drive_depot:
             self._drive_depot(t)
         if self.phase == 'waiting':
-            tour = self.plan.tours[self.tour_i]
-            stop = self.schedule[tour.depot_stop]
-            if t >= stop.arrive_s and self._depot_at(stop.location):
+            stop = self.schedule[self.plan.tours[self.tour_i].depot_stop]
+            if t >= stop.arrive_s and self._depot_here(stop):
                 self._set_phase('loading')
             elif t + self.planner.cfg.load_time_s > stop.depart_s:
                 self.get_logger().warn(f'depot not at {stop.location} before it leaves')
@@ -222,11 +337,11 @@ class MobileDepotManager(Node):
         elif self.phase == 'loading':
             if t - self.phase_t >= self.planner.cfg.load_time_s:
                 tour = self.plan.tours[self.tour_i]
-                self.expected = self._send(self.carrier, [
+                self._send(self.carrier, [
                     (d.location, PlanStop.DROPOFF, d.delivery_id) for d in tour.deliveries])
                 self._set_phase('delivering')
-        elif self.phase == 'returning' and self.expected is None:
-            self._set_phase('done')
+        elif self.phase == 'returning' and self.carrier not in self.sent:
+            self._finish()
 
 
 def main():
