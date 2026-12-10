@@ -502,7 +502,7 @@ def load_config(cfg: dict) -> Tuple[List[DepotStop], List[Delivery], dict]:
                           _pose(e.get('loading_pose')), _pose(e.get('depot_pose')))
                 for e in cfg['depot_schedule']]
     deliveries = []
-    for i, e in enumerate(cfg['deliveries']):
+    for i, e in enumerate(cfg.get('deliveries') or []):
         if isinstance(e, str):
             deliveries.append(Delivery(f'D{i + 1}', e))
         else:
@@ -564,6 +564,61 @@ def describe(plan: DepotPlan) -> str:
     lines.append(f'finish {plan.finish_s:.0f}s, {plan.distance_m:.0f} m, '
                  f'wait {plan.wait_s:.0f}s, rejected {plan.rejected or "-"}')
     return '\n'.join(lines)
+
+
+# ------------------------------------------------------------------- dynamic mode
+class ParcelGenerator:
+    """Random parcels ``P1, P2, ...`` with a random delivery point from ``candidates``."""
+
+    def __init__(self, candidates: Sequence[str], seed: Optional[int] = None):
+        import random
+        if not candidates:
+            raise ValueError('no candidate delivery locations')
+        self.candidates = list(candidates)
+        self.rng = random.Random(seed)
+        self.count = 0
+
+    def make(self, n: int = 1) -> List[Delivery]:
+        out = []
+        for _ in range(n):
+            self.count += 1
+            out.append(Delivery(f'P{self.count}', self.rng.choice(self.candidates)))
+        return out
+
+
+def replan_from(planner: MobileDepotPlanner, pending: Sequence[Delivery], here: str,
+                now: float, loading_at: Optional[int] = None) -> DepotPlan:
+    """
+    Plan all ``pending`` parcels from scratch, starting at ``here`` at mission time ``now``.
+
+    Only depot stops still usable after ``now`` are kept.  With ``loading_at`` (index of
+    the depot stop the carrier is loading at right now), the first tour is forced to load
+    there immediately; later tours use the rest of the schedule.  ``Tour.depot_stop``
+    indices in the result refer to ``planner.schedule``.
+    """
+    cfg = planner.cfg
+    idx, sched = [], []
+    if loading_at is not None:
+        idx.append(loading_at)
+        sched.append(DepotStop(planner.schedule[loading_at].location, now,
+                               now + cfg.load_time_s))
+    for i, st in enumerate(planner.schedule):
+        if i == loading_at or st.depart_s < now + cfg.load_time_s:
+            continue
+        if sched and st.arrive_s < sched[-1].depart_s:
+            continue
+        idx.append(i)
+        sched.append(st)
+    if not sched:
+        return DepotPlan(rejected=[d.delivery_id for d in pending], finish_s=INF)
+    sub_cfg = CarrierConfig(**{**cfg.__dict__, 'start_location': here, 'start_time_s': now})
+    sub = MobileDepotPlanner(sched, sub_cfg, planner._d, planner.locations)
+    plan = sub.plan(pending)
+    for t in plan.tours:
+        t.depot_stop = idx[t.depot_stop]
+    if plan.final_depot_stop is not None:
+        plan.final_depot_stop = idx[plan.final_depot_stop]
+    return plan
 
 
 def build_planner(mission: dict, layout: dict, matrix: Optional[dict] = None,

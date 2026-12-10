@@ -42,7 +42,8 @@ from rclpy.qos import DurabilityPolicy, QoSProfile
 from std_msgs.msg import String
 import yaml
 
-from .mobile_depot import build_planner, clear_of_buildings, describe, side_pose
+from .mobile_depot import (build_planner, clear_of_buildings, describe, ParcelGenerator,
+                           replan_from, side_pose)
 
 TERMINAL = ('succeeded', 'failed', 'canceled')
 
@@ -92,6 +93,18 @@ class MobileDepotManager(Node):
         self.schedule = self.planner.schedule
         self.poses_layout = {k: tuple(v['pose']) for k, v in self.layout['locations'].items()}
 
+        # dynamic mode: random parcels keep arriving, route recomputed at every reload
+        dyn = self.mission.get('dynamic') or {}
+        self.dynamic = bool(dyn.get('enabled', False))
+        self.dyn_initial = int(dyn.get('initial_parcels', 5))
+        self.dyn_every = float(dyn.get('every_s', 20.0))
+        self.dyn_max = int(dyn.get('max_parcels', 15))
+        self.gen = ParcelGenerator(dyn.get('candidates') or sorted(self.poses_layout),
+                                   dyn.get('seed'))
+        self.pending = []              # parcels on the depot, not delivered yet
+        self.next_spawn = math.inf
+        self.here = self.planner.cfg.start_location
+
         self.plan_pub = self.create_publisher(DeliveryPlan, '/fleet/plans', 10)
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.state_pub = self.create_publisher(String, '/fleet/depot_mission', latched)
@@ -107,7 +120,7 @@ class MobileDepotManager(Node):
         self.t0 = None
         self.plan = None
         self.tour_i = 0
-        self.phase = 'init'      # to_depot | waiting | loading | delivering | returning | done
+        self.phase = 'init'  # to_depot | waiting | loading | delivering | returning | idle | done
         self.phase_t = 0.0
         self.sent = {}           # robot -> _Sent awaiting a terminal plan_execution
         self.delivered, self.missed = [], []
@@ -173,7 +186,9 @@ class MobileDepotManager(Node):
                 'depot_parked': self.depot_parked,
                 'planned_finish_s': round(self.plan.finish_s, 1) if self.plan else None,
                 'tours': tours, 'delivered': self.delivered, 'missed': self.missed,
-                'rejected': self.plan.rejected if self.plan else []}
+                'rejected': self.plan.rejected if self.plan else [],
+                'pending': [f'{d.delivery_id}@{d.location}' for d in self.pending],
+                'dynamic': self.dynamic}
         self.state_pub.publish(String(data=json.dumps(data)))
 
     def _set_phase(self, phase):
@@ -204,6 +219,10 @@ class MobileDepotManager(Node):
             missed = set(data.get('missed_stops', []))
             for k, d in enumerate(tour.deliveries):
                 (self.missed if k in missed else self.delivered).append(d.delivery_id)
+            done = {d.delivery_id for d in tour.deliveries}
+            self.pending = [d for d in self.pending if d.delivery_id not in done]
+            if tour.deliveries:
+                self.here = tour.deliveries[-1].location
             self.tour_i += 1
             self._start_tour()
 
@@ -284,11 +303,14 @@ class MobileDepotManager(Node):
     # --------------------------------------------------------------------- logic
     def _finish(self):
         self._set_phase('done')
-        self.get_logger().info(f'mission done at {self._elapsed():.0f} s '
-                               f'(planned {self.plan.finish_s:.0f} s): '
+        planned = '' if self.dynamic else f' (planned {self.plan.finish_s:.0f} s)'
+        self.get_logger().info(f'mission done at {self._elapsed():.0f} s{planned}: '
                                f'delivered {self.delivered}, missed {self.missed}')
 
     def _start_tour(self):
+        if self.dynamic:
+            self._start_dynamic_tour()
+            return
         if self.tour_i >= len(self.plan.tours):
             final = self.plan.final_depot_stop
             if final is not None and self.phase != 'returning':
@@ -301,7 +323,54 @@ class MobileDepotManager(Node):
         self._set_phase('to_depot')
         self._go_to_loading_pose()
 
+    def _start_dynamic_tour(self):
+        """Dynamic mode: plan every waiting parcel from scratch, go to the first rendezvous."""
+        t = self._elapsed()
+        if not self.pending:
+            if self.gen.count >= self.dyn_max:
+                self._finish()
+            elif self.phase != 'idle':
+                self._set_phase('idle')                 # wait for the next parcel
+            return
+        self.plan = replan_from(self.planner, self.pending, self.here, t)
+        self.tour_i = 0
+        self.get_logger().info(f'route for {len(self.pending)} waiting parcels from '
+                               f'{self.here} at {t:.0f} s:\n' + describe(self.plan))
+        if not self.plan.tours:
+            self.get_logger().error('no depot stop reachable any more for the waiting parcels')
+            self.missed += [d.delivery_id for d in self.pending]
+            self.pending = []
+            self._finish()
+            return
+        self._set_phase('to_depot')
+        self._go_to_loading_pose()
+
+    def _start_loading(self, t):
+        if self.dynamic:
+            # reload: recompute the route with every parcel that is waiting right now
+            w = self.plan.tours[self.tour_i].depot_stop
+            stop = self.schedule[w]
+            self.here = stop.location
+            self.plan = replan_from(self.planner, self.pending, stop.location, t, loading_at=w)
+            self.tour_i = 0
+            self.get_logger().info(f'reload at {stop.location}, {len(self.pending)} parcels '
+                                   f'waiting, new route:\n' + describe(self.plan))
+        self._set_phase('loading')
+
+    def _spawn_parcels(self, t):
+        while self.gen.count < self.dyn_max and t >= self.next_spawn:
+            new = self.gen.make(1)
+            self.pending += new
+            self.next_spawn += self.dyn_every
+            self.get_logger().info(f'new parcel {new[0].delivery_id} -> {new[0].location} '
+                                   f'({len(self.pending)} waiting)')
+            self._publish_state()
+
     def _replan(self, here: str):
+        if self.dynamic:
+            self.here = here
+            self._start_dynamic_tour()
+            return
         remaining = [d for t in self.plan.tours[self.tour_i:] for d in t.deliveries]
         cfg = self.planner.cfg
         cfg.start_location, cfg.start_time_s = here, self._elapsed()
@@ -367,15 +436,28 @@ class MobileDepotManager(Node):
                 return
             self.t0 = now
             self.planner.cfg.start_time_s = 0.0
-            self.plan = self.planner.plan(self.deliveries)
-            self.get_logger().info('plan:\n' + describe(self.plan))
-            if not self.plan.feasible:
-                self.get_logger().error('no feasible plan: the carrier cannot meet the depot')
+            if self.dynamic:
+                self.pending = self.gen.make(self.dyn_initial)
+                self.next_spawn = self.dyn_every
+                self.get_logger().info(
+                    f'dynamic mode: {self.dyn_initial} parcels now, one every '
+                    f'{self.dyn_every:.0f} s up to {self.dyn_max}: '
+                    + ', '.join(f'{d.delivery_id}@{d.location}' for d in self.pending))
+                self.plan = replan_from(self.planner, self.pending, self.here, 0.0)
+            else:
+                self.plan = self.planner.plan(self.deliveries)
+                self.get_logger().info('plan:\n' + describe(self.plan))
+                if not self.plan.feasible:
+                    self.get_logger().error('no feasible plan: the carrier cannot meet the depot')
             if self.drive_depot:
                 self._drive_depot(0.0)
             self._start_tour()
             return
         t = self._elapsed()
+        if self.dynamic:
+            self._spawn_parcels(t)
+            if self.phase == 'idle' and self.pending:
+                self._start_tour()
         self._resend_unacked(t)
         if self.drive_depot:
             self._drive_depot(t)
@@ -386,9 +468,12 @@ class MobileDepotManager(Node):
                                        'depot leaves')
                 self._replan(stop.location)
             elif t >= stop.arrive_s and self._depot_here(stop):
-                self._set_phase('loading')
+                self._start_loading(t)
         elif self.phase == 'loading':
             if t - self.phase_t >= self.planner.cfg.load_time_s:
+                if self.tour_i >= len(self.plan.tours):
+                    self._start_tour()
+                    return
                 tour = self.plan.tours[self.tour_i]
                 self._send(self.carrier, [
                     (d.location, PlanStop.DROPOFF, d.delivery_id) for d in tour.deliveries])

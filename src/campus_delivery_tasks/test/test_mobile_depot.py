@@ -250,3 +250,68 @@ def test_clear_of_buildings():
     assert clear_of_buildings([2.5, -20.0, 0.0], bld, 2.5) == (2.5, -20.0, 0.0)
     x, y, _ = clear_of_buildings([10.0, -30.0, 0.0], bld, 2.5)  # east side
     assert (x, y) == (11.5, -30.0)
+
+
+def test_parcel_generator_is_seeded():
+    from campus_delivery_tasks.mobile_depot import ParcelGenerator
+    a = ParcelGenerator(['w1', 'e1', 'm1'], seed=3).make(6)
+    b = ParcelGenerator(['w1', 'e1', 'm1'], seed=3).make(6)
+    assert a == b
+    assert [d.delivery_id for d in a] == [f'P{i}' for i in range(1, 7)]
+    assert {d.location for d in a} <= {'w1', 'e1', 'm1'}
+
+
+def test_replan_from_loading_stop():
+    from campus_delivery_tasks.mobile_depot import replan_from
+    sched = [DepotStop('west', 0.0, 300.0), DepotStop('east', 400.0)]
+    planner = MobileDepotPlanner(sched, carrier(), DIST, LOCS)
+    pending = deliveries(['w1', 'w2', 'e1', 'e2', 'e3'])
+    plan = replan_from(planner, pending, 'west', 100.0, loading_at=0)
+    assert all_delivered(plan, pending)
+    assert plan.tours[0].depot_stop == 0
+    assert plan.tours[0].load_start_s == pytest.approx(100.0)
+    # the west stop is closed by now: everything is loaded in the east
+    late = replan_from(planner, pending, 'mid', 350.0)
+    assert {t.depot_stop for t in late.tours} == {1}
+    assert late.tours[0].load_start_s >= 400.0
+
+
+def test_dynamic_loop_delivers_everything():
+    """Offline version of the node's dynamic mode: parcels arrive, replan at each reload."""
+    import os
+    import yaml
+    from campus_delivery_tasks.mobile_depot import build_planner, ParcelGenerator, replan_from
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, '..', 'config', 'mobile_depot_dynamic.yaml')) as f:
+        mission = yaml.safe_load(f)
+    with open(os.path.join(here, '..', '..', 'campus_delivery_gazebo', 'config',
+                           'campus_layout.yaml')) as f:
+        layout = yaml.safe_load(f)
+    dyn = mission['dynamic']
+    planner, _ = build_planner(mission, layout, time_limit_s=0.2)
+    gen = ParcelGenerator(sorted(layout['locations']), dyn['seed'])
+    pending, t, pos, nxt, done = gen.make(dyn['initial_parcels']), 0.0, 'distribution_center', \
+        dyn['every_s'], []
+
+    def spawn():
+        nonlocal nxt, pending
+        while gen.count < dyn['max_parcels'] and t >= nxt:
+            pending += gen.make(1)
+            nxt += dyn['every_s']
+    for _ in range(100):
+        if not pending:
+            if gen.count >= dyn['max_parcels']:
+                break
+            t = nxt
+        spawn()
+        tour = replan_from(planner, pending, pos, t).tours[0]
+        t = tour.load_start_s
+        spawn()
+        tour = replan_from(planner, pending, tour.depot_location, t,
+                           loading_at=tour.depot_stop).tours[0]
+        assert len(tour.deliveries) <= planner.cfg.capacity
+        t, pos = tour.end_s, tour.deliveries[-1].location
+        ids = {d.delivery_id for d in tour.deliveries}
+        pending = [d for d in pending if d.delivery_id not in ids]
+        done += ids
+    assert sorted(done) == sorted(f'P{i}' for i in range(1, dyn['max_parcels'] + 1))

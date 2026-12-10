@@ -217,3 +217,8 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
 - **Sim denemeleri (2026-12-10, headless):** 1. koşu: ilk planlar plan_executor bağlanmadan kayboldu; 2. koşu: agile depo
   durağında bekleyip heavy'yi tıkadı; 3. koşu: 7 teslimattan 6'sı 14 dk içinde, D5 depo park halindeyken aynı noktaya gitmeye
   çalışıp sıkıştı, depo yükleme sürerken kalktı. Hepsi düzeltildi; turlar plandan ~%30–40 uzun sürdüğü için `speed_mps` 0.6'ya indi.
+- **v1** (sabit teslimat listesi, simde 7/7) dalı: `gorev4-gorev-atama/hareketli-depo-v1`.
+- **Dinamik mod** (`config/mobile_depot_dynamic.yaml`, `dynamic.enabled: true`): başta 5 rastgele koli, her 20 s'de bir yeni koli
+  (rastgele teslimat noktası, `seed` ile tekrarlanabilir, en fazla `max_parcels`). Agile her yeni sefere çıkarken ve her yeniden
+  yüklemede bekleyen tüm kolilerin rotasını baştan hesaplar (`replan_from`), ilk turu alır. Koli yoksa `idle` bekler.
+  `ros2 launch campus_delivery_tasks mobile_depot.launch.py mission_file:=$(ros2 pkg prefix campus_delivery_tasks)/share/campus_delivery_tasks/config/mobile_depot_dynamic.yaml`
