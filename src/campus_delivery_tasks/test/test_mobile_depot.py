@@ -2,8 +2,8 @@ import itertools
 import math
 
 from campus_delivery_tasks.mobile_depot import (
-    CarrierConfig, Delivery, DepotStop, load_config, loading_pose, matrix_distance,
-    MobileDepotPlanner, parse_time)
+    CarrierConfig, Delivery, DepotStop, load_config, matrix_distance, MobileDepotPlanner,
+    parse_time, side_pose)
 from campus_delivery_tasks.planning import euclidean, Location
 import pytest
 
@@ -231,12 +231,14 @@ def test_narrow_only_depot_stop_rejected():
         build_planner(mission, layout)
 
 
-def test_loading_pose_is_beside_the_depot():
-    x, y, yaw = loading_pose([-10.0, -10.5, math.pi / 2], 2.5)
+def test_side_poses():
+    x, y, yaw = side_pose([-10.0, -10.5, math.pi / 2], 2.5)
     assert (x, y) == (pytest.approx(-12.5), pytest.approx(-10.5))
     assert yaw == pytest.approx(math.pi / 2)
-    x, y, _ = loading_pose([0.0, 0.0, 0.0], 2.0)
+    x, y, _ = side_pose([0.0, 0.0, 0.0], 2.0)
     assert (x, y) == (pytest.approx(0.0), pytest.approx(2.0))
     sched, _, _ = load_config({'depot_schedule': [
-        {'location': 'a', 'arrive': 0, 'loading_pose': [1, 2, 0]}], 'deliveries': []})
-    assert sched[0].loading_pose == (1.0, 2.0, 0.0)
+        {'location': 'a', 'arrive': 0, 'loading_pose': [1, 2, 0], 'depot_pose': [3, 4, 0]},
+        {'location': 'b', 'arrive': 9}], 'deliveries': []})
+    assert sched[0].loading_pose == (1.0, 2.0, 0.0) and sched[0].depot_pose == (3.0, 4.0, 0.0)
+    assert sched[1].loading_pose is None and sched[1].depot_pose is None

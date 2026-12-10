@@ -27,6 +27,7 @@ def generate_launch_description():
         'carrier_robot': ('agile', str),
         'rendezvous_radius_m': ('3.0', float),
         'loading_offset_m': ('-2.5', float),
+        'depot_offset_m': ('2.5', float),
     }
     decls = [DeclareLaunchArgument(k, default_value=v) for k, (v, _) in args.items()]
     params = {k: ParameterValue(LaunchConfiguration(k), value_type=t)

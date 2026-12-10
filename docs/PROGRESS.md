@@ -208,9 +208,12 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
   (tur, depo durağı, son nokta) → en erken bitiş; tur içi sıra Held-Karp ile tam (≤ 9 nokta, üstü NN + 2-opt);
   üstte yerel arama (nokta taşı, iki nokta değiştir, iki turun sırasını değiştir). Amaç: son teslimatın zamanı, eşitlikte mesafe.
   17 birim testi (kaba kuvvetle karşılaştırma dahil).
-- **Düğümler:** `mobile_depot_manager` (heavy'yi çizelgeye göre sürer, agile'ı tur tur `plan_executor` üzerinden yürütür,
-  depo `/fleet/robot_status`'ta buluşma noktasına `rendezvous_radius_m` yakın değilse bekler, kaçırılırsa yeniden planlar),
+- **Düğümler:** `mobile_depot_manager` (heavy'yi çizelgeye göre `navigate_to_pose` ile sürer ve durağın 2.5 m soluna park ettirir;
+  agile durağın 2.5 m sağındaki yükleme pozunda bekler, teslimatları `plan_executor` üzerinden yapar; durak pozu teslimata boş kalır.
+  Agile yüklerken depo kalkmaz; yükleme süresi kalmadıysa kalan teslimatlar yeniden planlanır),
   `plan_depot` (ROS'suz plan çıktısı), `distance_matrix` (Nav2 `compute_path_to_pose` ile yol uzunluğu matrisi).
 - **Varsayımlar:** zamanlar görev başlangıcından saniye (sim zamanı); buluşma yalnızca deponun park ettiği duraklarda;
   depo durakları `campus_layout.yaml` konumları ve `narrow_only` olamaz; her nokta varsayılan 1 koli.
-- Henüz simülasyonda uçtan uca denenmedi.
+- **Sim denemeleri (2026-12-10, headless):** 1. koşu: ilk planlar plan_executor bağlanmadan kayboldu; 2. koşu: agile depo
+  durağında bekleyip heavy'yi tıkadı; 3. koşu: 7 teslimattan 6'sı 14 dk içinde, D5 depo park halindeyken aynı noktaya gitmeye
+  çalışıp sıkıştı, depo yükleme sürerken kalktı. Hepsi düzeltildi; turlar plandan ~%30–40 uzun sürdüğü için `speed_mps` 0.6'ya indi.

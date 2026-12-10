@@ -54,6 +54,7 @@ class DepotStop:
     arrive_s: float
     depart_s: float = INF
     loading_pose: Optional[Tuple[float, float, float]] = None   # where the carrier waits
+    depot_pose: Optional[Tuple[float, float, float]] = None     # where the depot parks
 
 
 @dataclass(frozen=True)
@@ -486,6 +487,10 @@ def parse_time(v) -> float:
     return float(s)
 
 
+def _pose(v) -> Optional[Tuple[float, float, float]]:
+    return tuple(float(x) for x in v) if v else None
+
+
 def load_config(cfg: dict) -> Tuple[List[DepotStop], List[Delivery], dict]:
     """
     Read the ``depot_schedule`` / ``deliveries`` / ``carrier`` sections of a mission YAML.
@@ -494,8 +499,7 @@ def load_config(cfg: dict) -> Tuple[List[DepotStop], List[Delivery], dict]:
     """
     schedule = [DepotStop(str(e['location']), parse_time(e.get('arrive', 0)),
                           parse_time(e.get('depart')),
-                          tuple(float(v) for v in e['loading_pose'])
-                          if e.get('loading_pose') else None)
+                          _pose(e.get('loading_pose')), _pose(e.get('depot_pose')))
                 for e in cfg['depot_schedule']]
     deliveries = []
     for i, e in enumerate(cfg['deliveries']):
@@ -508,14 +512,16 @@ def load_config(cfg: dict) -> Tuple[List[DepotStop], List[Delivery], dict]:
     return schedule, deliveries, carrier
 
 
-def loading_pose(depot_pose: Sequence[float], offset_m: float) -> Tuple[float, float, float]:
+def side_pose(pose: Sequence[float], offset_m: float) -> Tuple[float, float, float]:
     """
-    Where the carrier waits for the depot: ``offset_m`` to the left of the depot pose.
+    ``offset_m`` to the left (negative: right) of ``pose``, same heading.
 
-    The carrier must not be sent to the depot's own pose: it would get there first and
-    block the depot (it is an obstacle in the depot's costmap).  Same heading as the depot.
+    Used to keep the depot's parking pose, the carrier's loading pose and the stop's
+    delivery pose apart: two robots sent to the same pose block each other (each is an
+    obstacle in the other's costmap), and a delivery at a stop where the depot is parked
+    would drive the carrier into the depot.
     """
-    x, y, yaw = (float(v) for v in depot_pose[:3])
+    x, y, yaw = (float(v) for v in pose[:3])
     return (x - offset_m * math.sin(yaw), y + offset_m * math.cos(yaw), yaw)
 
 
