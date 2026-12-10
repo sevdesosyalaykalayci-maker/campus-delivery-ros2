@@ -31,7 +31,7 @@ carrier:
   capacity: 3                   # Y: parcels per trip
   speed_mps: 0.6                # measured in sim: ~30-40 % slower than 0.8 (Euclidean)
   start_location: distribution_center
-  load_time_s: 30.0
+  load_time_s: 10.0             # short for the demo (real loading would be ~30 s)
   unload_time_s: 10.0
   return_to_depot: false
   time_limit_s: 2.0
