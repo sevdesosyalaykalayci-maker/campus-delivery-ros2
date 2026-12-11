@@ -18,15 +18,12 @@ per robot or for all robots, e.g. for parameter experiments:
 import os
 
 from ament_index_python.packages import get_package_share_directory
+from campus_delivery_slam import robot_specs
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import LifecycleNode, Node
 import yaml
-
-LASER_RANGE = {'heavy': 20.0, 'agile': 12.0}
-# body size + 0.1 m margin per side: used to cut the other robots out of each robot's scan
-FOOTPRINT = {'heavy': (1.2, 0.95), 'agile': (0.62, 0.52)}
 
 
 def _setup(context):
@@ -61,7 +58,7 @@ def _setup(context):
                  parameters=[{'use_sim_time': use_sim_time, 'robot': ns,
                               'others': [o for o in robots if o != ns],
                               'footprints': [v for o in robots if o != ns
-                                             for v in FOOTPRINT[o]]}]),
+                                             for v in robot_specs.scan_filter_box(o)]}]),
             LifecycleNode(
                 package='slam_toolbox', executable='async_slam_toolbox_node',
                 name='slam_toolbox', namespace=ns, output='screen',
@@ -76,7 +73,7 @@ def _setup(context):
                     'base_frame': f'{ns}/base_footprint',
                     'scan_topic': f'/{ns}/scan_filtered',
                     'map_name': f'/{ns}/map',
-                    'max_laser_range': LASER_RANGE.get(ns, 12.0),
+                    'max_laser_range': robot_specs.laser_range(ns),
                 }]),
             Node(package='nav2_lifecycle_manager', executable='lifecycle_manager',
                  name='lifecycle_manager_slam', namespace=ns, output='screen',
@@ -88,7 +85,8 @@ def _setup(context):
         output='screen',
         parameters=[{'use_sim_time': use_sim_time, 'robots': robots,
                      'clear_robot_footprints': False,
-                     'robot_footprints': [v for r in robots for v in FOOTPRINT[r]]}]))
+                     'robot_footprints': [v for r in robots
+                                          for v in robot_specs.scan_filter_box(r)]}]))
     return actions
 
 

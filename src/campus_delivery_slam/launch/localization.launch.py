@@ -19,14 +19,12 @@ the filtered scan (deadlock).  Nothing else uses <ns>/map in this mode.
 import os
 
 from ament_index_python.packages import get_package_share_directory
+from campus_delivery_slam import robot_specs
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 import yaml
-
-LASER_RANGE = {'heavy': 20.0, 'agile': 12.0}
-FOOTPRINT = {'heavy': (1.2, 0.95), 'agile': (0.62, 0.52)}   # same as slam.launch.py
 
 
 def _setup(context):
@@ -59,7 +57,7 @@ def _setup(context):
                  parameters=[{'use_sim_time': use_sim_time, 'robot': ns,
                               'others': [o for o in robots if o != ns],
                               'footprints': [v for o in robots if o != ns
-                                             for v in FOOTPRINT[o]]}]),
+                                             for v in robot_specs.scan_filter_box(o)]}]),
             Node(package='nav2_amcl', executable='amcl', name='amcl', namespace=ns,
                  output='screen',
                  parameters=[{
@@ -68,7 +66,7 @@ def _setup(context):
                      'base_frame_id': f'{ns}/base_footprint',
                      'odom_frame_id': f'{ns}/odom',
                      'scan_topic': f'/{ns}/scan_filtered',
-                     'laser_max_range': LASER_RANGE.get(ns, 12.0),
+                     'laser_max_range': robot_specs.laser_range(ns),
                      'initial_pose.x': float(x),
                      'initial_pose.y': float(y),
                      'initial_pose.z': 0.0,
