@@ -14,11 +14,11 @@ Başka bir görevde aynı konuya farklı yaklaşıldıysa (ör. harita, TF, spaw
 | 3 | Otomatik haritalama turu (`mapping_tour`), tek komutla harita kaydı (`save_maps.sh`, KT1) | ✅ `main` | PR #7 |
 | 4 | Harita doğruluğu: plana göre toleranslı IoU (`map_quality`) | ✅ `main` | PR #7 |
 | 5 | SLAM parametre deneyleri (`slam_params:=`, `run_slam_experiment.sh`) | ✅ `main` | PR #7 |
-| 6 | Kayıtlı haritada lokalizasyon: map_server + AMCL, `bringup localization:=true` (H3) | ⏳ açık | PR #9 |
-| 7 | Tur noktalarını dünya planından otomatik üretme (`make_tour`) | ⏳ açık | PR #9 |
-| 8 | Plandan kusursuz harita (`map_quality --export-plan`) | ⏳ açık | PR #9 |
-| 9 | m-explore `multirobot_map_merge` karşılaştırması (H5) | ⏳ dal hazır, PR #9'dan sonra | `gorev2-slam/map-merge-karsilastirma` |
-| 10 | Başlangıç pozu bilinmeyen birleştirme + harita paylaşım gecikmesi (H6, KT3) | ⏳ dal hazır, PR #9'dan sonra | `gorev2-slam/map-merge-karsilastirma` |
+| 6 | Kayıtlı haritada lokalizasyon: map_server + AMCL, `bringup localization:=true` (H3) | ✅ `main` | PR #9 |
+| 7 | Tur noktalarını dünya planından otomatik üretme (`make_tour`) | ✅ `main` | PR #9 |
+| 8 | Plandan kusursuz harita (`map_quality --export-plan`) | ✅ `main` | PR #9 |
+| 9 | m-explore `multirobot_map_merge` karşılaştırması (H5) | ⏳ açık | PR #10 |
+| 10 | Başlangıç pozu bilinmeyen birleştirme + harita paylaşım gecikmesi (H6, KT3) | ⏳ açık | PR #10 |
 | — | Teslimat haritası (yeni dünyada) | ⏸ Görev 1'in gerçek ölçekli dünyasını bekliyor | — |
 
 ## 2. Kararlar
