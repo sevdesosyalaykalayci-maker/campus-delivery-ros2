@@ -84,7 +84,7 @@ cevaplar; yeni bir karar alınınca buraya bir satır eklenir.
 ### K12. Robot başına yükleme noktası (PR #8)
 - **Seçilen:** konumun `bays.<robot>` pozu varsa o kullanılır, yoksa `pose`.
 - **Neden:** uçtan uca test 2'de iki robotun ilk durağı aynı noktaydı (dağıtım merkezi), agile heavy'yi bekledi ve ilk denemesi başarısız oldu.
-- **Güncelleme (sevde, 2026-12-11):** Görev 3'ün kendi `config/bays.yaml` dosyası eklendi: dağıtım merkezinde heavy (−12.0, −10.3), agile (−8.0, −10.5), küçük büyüğün yanında, 4 m arayla. `campus_layout.yaml`'da `bays` tanımlanırsa (Görev 1) o geçerli.
+- **Güncelleme (sevde, 2026-12-11):** Görev 3'ün kendi `config/bays.yaml` dosyası eklendi: dağıtım merkezinde heavy (−11.0, −10.2), agile (−8.0, −10.5), küçük büyüğün yanında, 3 m arayla (heavy ilk denemede (−12.0, −10.3)'teydi, bina köşesinde takıldı). `campus_layout.yaml`'da `bays` tanımlanırsa (Görev 1) o geçerli.
 
 ### K13. Metrikler
 - **Seçilen:** `nav_metrics`, hedef başına bir CSV satırı: süre, sonuç, yol, yeniden planlama, kurtarma, yol verme süresi, en küçük boşluk, çarpışma (< 0.03 m) ve ramak kala (< 0.20 m).

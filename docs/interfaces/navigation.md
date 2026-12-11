@@ -131,7 +131,7 @@ gerçek engelleri silmez. `robot_awareness:=false` ile kapatılır.
    noktası (robotun bulunduğu yerden başlayan planlar; Görev 4'ün mesafe sorguları sayılmaz). Bekleyen robot hedefe
    6 m'den uzaksa yürümeye devam eder.
 
-**Yükleme noktaları (`config/bays.yaml`):** dağıtım merkezinde heavy (−12.0, −10.3), agile (−8.0, −10.5), yan yana, 4 m
+**Yükleme noktaları (`config/bays.yaml`):** dağıtım merkezinde heavy (−11.0, −10.2), agile (−8.0, −10.5), yan yana, 3 m
 arayla. `campus_layout.yaml`'da `bays` varsa o geçerli (Görev 1).
 
 Bekleme Nav2 hedefini iptal etmez; robot sadece durur. Bu yüzden `progress_checker.movement_time_allowance`
