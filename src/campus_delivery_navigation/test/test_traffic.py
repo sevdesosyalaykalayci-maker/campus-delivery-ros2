@@ -95,3 +95,40 @@ def test_deadlock_breaker_swaps_roles():
     t += 4.0                                             # swap expired -> back to normal
     h.path_stamp = a.path_stamp = t
     assert rules.step([h, a], now=t)['agile'] is True
+
+
+# ---- same goal (two robots sent to the same stop) -------------------------------------
+def test_same_goal_low_priority_waits_and_never_swaps():
+    goal = (0.0, -2.5)
+    h = heavy((-2.5, 0.0, 0.0), line(-2.5, 0, 0, -2.5))
+    a = agile((2.0, 0.0, 3.14), line(2, 0, 0, -2.5))
+    h.goal, a.goal = goal, goal
+    rules = TrafficRules()
+    for t in np.arange(0.0, 60.0, 0.5):        # far beyond max_wait (20 s)
+        for r in (h, a):
+            r.path_stamp = t
+        out = rules.step([h, a], now=t)
+        assert out == {'heavy': False, 'agile': True}, t
+
+
+def test_same_goal_robot_already_at_the_stop_keeps_it():
+    goal = (0.0, -2.5)
+    h = heavy((-4.0, 0.0, 0.0), line(-4, 0, 0, -2.5))
+    a = agile((0.3, -2.0, -1.57), line(0.3, -2.0, 0, -2.5))   # agile is almost there
+    h.goal, a.goal = goal, goal
+    assert TrafficRules().step([h, a], now=0.5) == {'heavy': True, 'agile': False}
+
+
+def test_same_goal_far_away_robot_may_still_drive():
+    goal = (0.0, -2.5)
+    h = heavy((-1.0, 0.0, 0.0), line(-1, 0, 0, -2.5))
+    a = agile((15.0, 0.0, 3.14), line(15, 0, 0, -2.5))
+    h.goal, a.goal = goal, goal
+    assert TrafficRules().step([h, a], now=0.5) == {'heavy': False, 'agile': False}
+
+
+def test_different_goals_are_not_the_same_stop():
+    h = heavy((-2.5, 0.0, 0.0), line(-2.5, 0, -12, -10.3))
+    a = agile((2.0, 0.0, 3.14), line(2, 0, -8, -10.5))
+    h.goal, a.goal = (-12.0, -10.3), (-8.0, -10.5)
+    assert not TrafficRules().same_goal(h, a)

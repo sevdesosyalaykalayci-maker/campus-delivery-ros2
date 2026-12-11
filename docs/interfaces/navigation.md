@@ -98,7 +98,7 @@ yürütücüsünü yazarsa `executor:=false` ile kapatılır; aksiyon arayüzü 
 | `robot_radius` | 0.67 / 0.31 (footprint'in çevrel yarıçapı) | `traffic_manager`, footprint boşsa costmap |
 | `footprint` | dikdörtgen poligon, gövde + 3 cm (heavy 1.06×0.81, agile 0.48×0.38) | costmap'ler, collision_monitor |
 | `body` | `[1.00, 0.75]` / `[0.42, 0.32]` | `robot_obstacle_scan` (diğer robotlara çizilen kutu, pay hariç) |
-| `priority` | 2 / 1 | `traffic_manager`: çakışmada **küçük sayı bekler** |
+| `priority` | 1 / 2 | `traffic_manager`: çakışmada **küçük sayı bekler** (heavy, agile'a yol verir) |
 | `inflation_radius`, `cost_scaling_factor` | 1.10 / 0.70 | costmap |
 | `max_vel_x`, `max_vel_theta`, `max_accel_x`, `max_accel_theta`, `lookahead_dist` | | RPP, velocity_smoother |
 | `local_costmap_size`, `obstacle_max_range` | | local costmap |
@@ -122,10 +122,17 @@ gerçek engelleri silmez. `robot_awareness:=false` ile kapatılır.
 
 1. İki robot 6 m'den yakın ve planları `r1 + r2 + 0.3 m`'den yakın geçiyorsa çakışma var.
 2. Robotlardan biri **zaten** diğerinin yolundaysa o önce geçer (yolu boşaltır), diğeri bekler.
-3. Değilse `priority` küçük olan bekler (agile, heavy'ye yol verir).
+3. Değilse `priority` küçük olan bekler (heavy, agile'a yol verir; 2026-12-11'e kadar tersiydi).
 4. Çakışma 1 s boyunca kalkınca bekleyen robot devam eder.
 5. Kilitlenme kırıcı: 20 s bekleyen robot için roller 10 s boyunca değişir.
 6. Hedefi bitmiş (park etmiş) robot kimseyi bekletmez; diğer robot onun etrafından plan yapar.
+7. **Aynı hedef:** iki robotun hedefi 1.5 m'den yakınsa (aynı durak) hedefe zaten 2 m yakın olan durağı tutar, değilse
+   düşük öncelikli bekler ve **roller hiç değişmez** (kilitlenme kırıcı bu durumda çalışmaz). Hedef = `/<ns>/plan`'ın son
+   noktası (robotun bulunduğu yerden başlayan planlar; Görev 4'ün mesafe sorguları sayılmaz). Bekleyen robot hedefe
+   6 m'den uzaksa yürümeye devam eder.
+
+**Yükleme noktaları (`config/bays.yaml`):** dağıtım merkezinde heavy (−12.0, −10.3), agile (−8.0, −10.5), yan yana, 4 m
+arayla. `campus_layout.yaml`'da `bays` varsa o geçerli (Görev 1).
 
 Bekleme Nav2 hedefini iptal etmez; robot sadece durur. Bu yüzden `progress_checker.movement_time_allowance`
 25 s'dir (> 20 s bekleme). Parametreler: `traffic_manager` ROS parametreleri (`trigger_distance`,
