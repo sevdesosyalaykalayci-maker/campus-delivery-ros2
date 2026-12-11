@@ -18,3 +18,10 @@ def test_bad_event_is_rejected(tmp_path):
     f.write_text('events:\n  - {t: 1, close: a, open: b}\n')
     with pytest.raises(ValueError):
         load_events(str(f))
+
+
+def test_depot_scenario_needs_no_fleet_manager():
+    from campus_delivery_navigation.scenario_runner import needs_fleet
+    depot = os.path.join(os.path.dirname(__file__), '..', 'config', 'scenarios', 'depot.yaml')
+    assert not needs_fleet(load_events(depot))
+    assert needs_fleet(load_events(DEMO))

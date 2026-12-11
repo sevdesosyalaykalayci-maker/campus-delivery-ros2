@@ -5,7 +5,9 @@ scenario_runner: replay a timed test scenario on the running system.
         -p scenario:=<share>/config/scenarios/demo.yaml -p use_sim_time:=true
 
 Scenario file (times in seconds of SIM time, counted from the moment the fleet manager's
-/fleet/submit_requests service is available):
+/fleet/submit_requests service is available; a scenario WITHOUT submit events, e.g.
+config/scenarios/depot.yaml for Task 4's depot mode that runs with fleet:=false, starts as
+soon as the sim clock runs):
 
     events:
       - {t: 0,   submit: [[REQ-1, 25.0, distribution_center, engineering, 2], ...]}
@@ -38,6 +40,11 @@ def load_events(path: str) -> List[dict]:
     return sorted(events, key=lambda e: float(e['t']))
 
 
+def needs_fleet(events: List[dict]) -> bool:
+    """Whether a scenario sends cargo requests (and so must wait for fleet_manager)."""
+    return any('submit' in e for e in events)
+
+
 def to_requests(rows) -> List[CargoRequest]:
     return [CargoRequest(id=str(i), weight_kg=float(w), pickup_location=str(p),
                          dropoff_location=str(d), priority=int(pr))
@@ -55,7 +62,9 @@ class ScenarioRunner(Node):
         self.client = self.create_client(SubmitCargoRequests, '/fleet/submit_requests')
         self.block_pub = self.create_publisher(String, '/fleet/blocked_paths', 10)
         self.t0 = None
-        self.get_logger().info(f'{len(self.events)} events from {path}')
+        self.needs_fleet = needs_fleet(self.events)
+        self.get_logger().info(f'{len(self.events)} events from {path}'
+                               + ('' if self.needs_fleet else ' (no fleet_manager needed)'))
         self.create_timer(0.5, self._tick)
 
     def _now(self) -> float:
@@ -63,7 +72,10 @@ class ScenarioRunner(Node):
 
     def _tick(self):
         if self.t0 is None:
-            if not self.client.service_is_ready():
+            if not self.needs_fleet:
+                if self._now() <= 0.0:        # /clock not running yet
+                    return
+            elif not self.client.service_is_ready():
                 self.get_logger().info('waiting for /fleet/submit_requests...',
                                        throttle_duration_sec=10.0)
                 return

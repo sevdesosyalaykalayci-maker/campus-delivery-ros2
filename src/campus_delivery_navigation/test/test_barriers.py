@@ -67,3 +67,11 @@ def test_bays_yaml_distribution_center_side_by_side():
     assert math.hypot(hx - ax, hy - ay) > 0.67 + 0.31 + 1.0
     # both in front of the building's north wall (y = -12) with room for the body
     assert hy - 0.53 > -12.0 + 0.8 and ay - 0.24 > -12.0 + 0.8
+
+
+def test_nav_goal_active():
+    from campus_delivery_navigation.plan_executor import nav_goal_active
+    # action_msgs/GoalStatus: 1 accepted, 2 executing, 3 canceling, 4 succeeded, 6 aborted
+    assert nav_goal_active([4, 2])
+    assert not nav_goal_active([4, 6, 5])
+    assert not nav_goal_active([])

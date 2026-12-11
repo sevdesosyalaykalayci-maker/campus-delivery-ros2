@@ -22,6 +22,8 @@ cevaplar; yeni bir karar alınınca buraya bir satır eklenir.
 | 11 | Robot başına yükleme noktası (`bays`) desteği | ✅ `main` | PR #8 |
 | 12 | Senaryo çalıştırıcı (`scenario_runner`, `scenario.launch.py`) | ✅ `main` | PR #8 |
 | 13 | Büyük küçüğe yol verir, aynı hedef kuralı, dağıtım merkezinde yan yana yükleme (`config/bays.yaml`) | ⏳ açık | `gorev3-nav/yol-verme-yukleme` |
+| 14 | Depo modu uyumu: `plan_execution`/`robot_status` sözleşmesi, plan dışı hedeflerde durum, istek göndermeyen senaryo (`depot.yaml`) | ⏳ açık | `gorev3-nav/yol-verme-yukleme` |
+| 15 | Kayıtlı harita (AMCL, `localization:=true`) modunda ölçüm | ⏳ sürüyor | — |
 | — | Rapor işleri: RPP/MPPI ve planlayıcı karşılaştırması, metrik grafikleri | ⏸ ertelendi (sevde: sistem birleşince) | — |
 
 ## 2. Kararlar
@@ -79,7 +81,8 @@ cevaplar; yeni bir karar alınınca buraya bir satır eklenir.
 ### K11. Çok duraklı yürütme: `follow_waypoints`
 - **Seçilen:** `plan_executor` Görev 4'ün `DeliveryPlan`'ını `/<ns>/follow_waypoints`'e çevirir; aynı yerdeki ardışık duraklar birleşir; `stop_on_failure: true` + başarısız durağı 3 s arayla 3 kez dene, sonra atla. Yeni plan eskisini iptal eder.
 - **Alternatif:** `navigate_through_poses` (durakta beklemiyor), her durak için ayrı `navigate_to_pose`.
-- **Neden:** durakta bekleme (yükleme) Nav2'de hazır (`WaitAtWaypoint`); hangi durağın kaçtığı sonuçta geliyor, Görev 4 yeniden atayabiliyor. Görev 4 kendi yürütücüsünü yazarsa `executor:=false`.
+- **Neden:** durakta bekleme (yükleme) Nav2'de hazır (`WaitAtWaypoint`); hangi durağın kaçtığı sonuçta geliyor, Görev 4 yeniden atayabiliyor.
+- **Güncelleme (2026-12-11):** Görev 4'ün hareketli depo modu taşıyıcının turlarını `plan_executor` ile yürütüyor (`executor:=false` ile çalışmaz), `/<ns>/plan_execution` JSON'unu ve `/fleet/robot_status`'u okuyor. Bu ikisi artık sabit sözleşme ([navigation.md §3](interfaces/navigation.md)). `robot_status` artık plan dışı Nav2 hedeflerini de (depo heavy'si, RViz) `NAVIGATING` gösteriyor; önce depo hareket ederken `IDLE` görünüyordu.
 
 ### K12. Robot başına yükleme noktası (PR #8)
 - **Seçilen:** konumun `bays.<robot>` pozu varsa o kullanılır, yoksa `pose`.

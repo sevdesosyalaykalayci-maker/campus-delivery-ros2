@@ -1,0 +1,13 @@
+# Closed-path events for Task 4's moving-depot mode (mobile_depot_manager makes the plans,
+# bringup runs with fleet:=false, so there are no submit events and the scenario starts as
+# soon as the sim clock runs).  Run:
+#   ros2 launch campus_delivery_bringup bringup.launch.py fleet:=false
+#   ros2 launch campus_delivery_tasks mobile_depot.launch.py
+#   ros2 launch campus_delivery_navigation scenario.launch.py \
+#       scenario:=$(ros2 pkg prefix campus_delivery_navigation)/share/campus_delivery_navigation/config/scenarios/depot.yaml
+# Times: seconds of sim time.  The depot leaves the distribution center at 3 min.
+events:
+  - {t: 120, close: square_center}
+  - {t: 420, open: square_center}
+  - {t: 540, close: east_walkway}        # in front of engineering (depot stop at 9:30)
+  - {t: 780, open: east_walkway}

@@ -11,8 +11,8 @@ Buradaki bir isim, tip veya format değişecekse önce bu dosyada PR açılır v
 | `/clock` | rosgraph_msgs/Clock | Görev 1 (köprü) | tüm düğümler `use_sim_time: true` |
 | `/tf`, `/tf_static` | tek global ağaç | Görev 1/2 | `map → <ns>/map → <ns>/odom → <ns>/base_footprint` her an çözülebilmeli |
 | `<ns>/odom → <ns>/base_footprint` | TF, ≥ 20 Hz | Görev 2 (EKF) | **tek** yayıncı; local costmap'in `global_frame`'i |
-| `map → <ns>/base_footprint` | TF zinciri | Görev 2 | global costmap, `robot_obstacle_scan`, `traffic_manager` bunu kullanır |
-| `/map` | nav_msgs/OccupancyGrid | Görev 2 (`map_merger` ya da `map_server`) | çerçeve `map`, 0.05 m, **transient local**, değerler −1/0/100. Diğer robotlar haritada **olmamalı** (`robot_scan_filter`) |
+| `map → <ns>/base_footprint` | TF zinciri | Görev 2 | global costmap, `robot_obstacle_scan`, `traffic_manager` bunu kullanır. İki mod: **SLAM** (varsayılan) `map → <ns>/map` (statik, spawn) `→ <ns>/odom` (slam_toolbox); **kayıtlı harita** (`localization:=true`) `map → <ns>/odom` doğrudan AMCL'den (`map → <ns>/map` statik TF'i yine yayınlanır, `robot_scan_filter` için). Navigasyon iki modda da aynı çalışır, sadece `map → … → base_footprint` zincirine bakar |
+| `/map` | nav_msgs/OccupancyGrid | Görev 2 (`map_merger` ya da `map_server`) | çerçeve `map`, 0.05 m, **transient local**, değerler −1/0/100. Diğer robotlar haritada **olmamalı** (`robot_scan_filter`). Kayıtlı harita modunda varsayılan harita (`maps/campus.yaml`, Deney A) doğu yarısında ~1 m doğuya kaymış: dar bahçe kapısı ve doğu binaları için global plan bu kadar yanlış olabilir, local costmap LiDAR'la düzeltir |
 | `/<ns>/scan` | sensor_msgs/LaserScan | Görev 1 | çerçeve `<ns>/lidar_link`, sensor-data QoS, ham (filtrelenmemiş) tarama: costmap'ler yayaları ve diğer robotu buradan görür |
 | `/<ns>/odometry/filtered` | nav_msgs/Odometry | Görev 2 | Nav2 `odom_topic` |
 | `/<ns>/cmd_vel` (abone) | geometry_msgs/**Twist** | Görev 1 (köprü) | Stamped değil |
@@ -86,8 +86,28 @@ Yürütücü (Görev 4, H6) bunu şöyle Nav2'ye çevirir:
 5. Durakta yükleme/boşaltma süresi şimdilik `waypoint_pause_duration: 2000` ms (Nav2 parametresi); farklı süre gerekiyorsa yürütücü waypoint başına ayrı `navigate_to_pose` kullanır.
 
 Bunu `plan_executor` (Görev 3) yapar: `/fleet/plans`'ı dinler, robot başına yeni plan eskisini iptal eder,
-boş plan sadece iptal eder. İlerleme `/<ns>/plan_execution` ve `/fleet/robot_status`'ta. Görev 4 kendi
-yürütücüsünü yazarsa `executor:=false` ile kapatılır; aksiyon arayüzü aynı kalır.
+boş plan sadece iptal eder. İlerleme `/<ns>/plan_execution` ve `/fleet/robot_status`'ta.
+
+**Görev 4'ün hareketli depo modu `plan_executor`'a dayanır** (`executor:=false` ile ÇALIŞMAZ): taşıyıcının (agile)
+teslimat turları `/fleet/plans` → `plan_executor` ile yürür, depo (heavy) ise `mobile_depot_manager`'dan doğrudan
+`/heavy/navigate_to_pose` ile sürülür. Bu yüzden aşağıdaki iki çıktı **sabit sözleşmedir**; değişecekse önce bu dosyada
+PR açılır ve Görev 4 etiketlenir.
+
+`/<ns>/plan_execution` (std_msgs/String, JSON, her değişiklikte):
+
+| Alan | Tip | Anlamı |
+|------|-----|--------|
+| `plan` | int | yürütücünün plan sayacı (1, 2, …) |
+| `state` | `"running"` \| `"succeeded"` \| `"failed"` \| `"canceled"` | `failed` = en az bir durak atlandı ya da aksiyon reddedildi |
+| `current_stop` | int \| null | şu anki durağın plan içindeki indeksi; `running` değilse `null` |
+| `stops` | string[] | planın durakları **aynen** `"P:<request_id>@<location>"` / `"D:<request_id>@<location>"` (PICKUP = P, diğer her eylem D) |
+| `missed_stops` | int[] | 3 denemeden sonra atlanan durakların indeksleri |
+| `elapsed_s` | float | plan başlangıcından beri sim saniyesi |
+
+`/fleet/robot_status` (RobotStatus, robot başına 2 Hz): `pose` (TF'ten, `map`), `state` = `NAVIGATING` (bir plan
+yürüyor **ya da** robotun `navigate_to_pose` aksiyonunda çalışan bir hedef var, ör. depo hedefi veya RViz),
+`BLOCKED` (aynısı + yol veriyor), aksi hâlde `IDLE`; `current_target_location` ve `onboard_request_ids` sadece plan
+yürürken dolu. Yük alanları 0 (ağırlık plan mesajında yok).
 
 ## 4. `robots.yaml` (Görev 3, tek doğruluk kaynağı)
 
@@ -132,7 +152,11 @@ gerçek engelleri silmez. `robot_awareness:=false` ile kapatılır.
    6 m'den uzaksa yürümeye devam eder.
 
 **Yükleme noktaları (`config/bays.yaml`):** dağıtım merkezinde heavy (−11.0, −10.2), agile (−8.0, −10.5), yan yana, 3 m
-arayla. `campus_layout.yaml`'da `bays` varsa o geçerli (Görev 1).
+arayla. `campus_layout.yaml`'da `bays` varsa o geçerli (Görev 1). Sadece `plan_executor`'dan geçen duraklar için.
+Görev 4'ün depo modu kendi pozlarını doğrudan `navigate_to_pose` ile kullanır: depo (heavy) durağın 2.5 m soluna,
+binadan ≥2.5 m (dağıtım merkezinde ≈(−12.5, −9.5)), taşıyıcı (agile) 2.5 m sağına (≈(−7.5, −10.5)). İki düzen aynı
+fikirde (heavy solda, agile sağda); agile'ın `plan_executor` ile dağıtım merkezine dönüşü (−8.0, −10.5)'e gider, yükleme
+pozuna 0.5 m, park etmiş depoya 4.6 m uzakta; çakışma yok.
 
 Bekleme Nav2 hedefini iptal etmez; robot sadece durur. Bu yüzden `progress_checker.movement_time_allowance`
 25 s'dir (> 20 s bekleme). Parametreler: `traffic_manager` ROS parametreleri (`trigger_distance`,
@@ -180,6 +204,8 @@ noktaya giden iki robot birbirini beklemez. `campus_layout.yaml`'a `bays` ekleme
 **Senaryo (`scenario_runner`):** `config/scenarios/demo.yaml` sim zamanında olayları sırayla gönderir (`submit` kargo
 istekleri, `close` / `open` yol). `ros2 launch campus_delivery_navigation scenario.launch.py [scenario:=...] [pedestrians:=false]`,
 bringup çalışırken. Her koşu aynı olayları aynı zamanda gönderdiği için metrikler karşılaştırılabilir.
+`submit` olayı olmayan senaryo (ör. `config/scenarios/depot.yaml`, depo modu `fleet:=false` ile çalışır) fleet_manager'ı
+beklemez, sim saati başlar başlamaz sayar.
 
 ## 9b. Yavaş bölgeler (speed filter)
 
