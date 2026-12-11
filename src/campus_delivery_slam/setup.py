@@ -15,6 +15,7 @@ setup(
         ('share/' + package_name + '/config', glob('config/*.yaml')),
         ('share/' + package_name + '/config/experiments', glob('config/experiments/*.yaml')),
         ('share/' + package_name + '/launch', glob('launch/*')),
+        ('share/' + package_name + '/maps', glob('maps/*')),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -34,6 +35,7 @@ setup(
             'localization_error = campus_delivery_slam.localization_error:main',
             'mapping_tour = campus_delivery_slam.mapping_tour:main',
             'map_quality = campus_delivery_slam.map_quality:main',
+            'make_tour = campus_delivery_slam.make_tour:main',
         ],
     },
 )

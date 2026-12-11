@@ -234,6 +234,26 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
   `slam_toolbox.yaml` değiştirilmedi. heavy (20 m LiDAR) harita çıkarmada tutarlı biçimde daha iyi → teslimat haritası için öneri:
   kampüsü heavy ile haritala, bahçeyi agile ile tamamla. Robotlar teslimatta **kayıtlı haritada lokalizasyon** yapacak (H3).
 
+### 2026-12-11 — Görev 2: kayıtlı haritada lokalizasyon (H3), tur noktalarının otomatik üretimi (dal `gorev2-slam/lokalizasyon`)
+- **`localization.launch.py` (H3):** `nav2_map_server` kayıtlı haritayı `/map`'te yayınlar, robot başına `nav2_amcl`
+  `map → <ns>/odom` üretir (başlangıç pozu = spawn, `config/amcl.yaml`). `map → <ns>/map` statik TF'i korunuyor
+  (`robot_scan_filter` açılışta bunu bekliyor). Bringup: `ros2 launch campus_delivery_bringup bringup.launch.py localization:=true [map:=<yaml>]`
+  (varsayılan `false` = eski davranış). Varsayılan harita: `maps/campus.yaml` (Deney A).
+  slam_toolbox lokalizasyon modu yerine AMCL: tek ortak harita, iki robot da tüm kampüste; Nav2'nin `map` çerçevesi değişmez.
+- **Harita hatası mı, lokalizasyon hatası mı?** Aynı tur, AMCL ile:
+
+| Harita | heavy RMSE | agile RMSE |
+|---|---|---|
+| Deney A SLAM haritası (doğu ~1 m kaymış) | 0.22 m | 0.65 m |
+| Plandan üretilen kusursuz harita (`map_quality --export-plan`) | 0.31 m | 0.31 m |
+
+  agile'ın hatasının yarısı harita kaymasından; AMCL taban hatası ~0.3 m. İki robot da tüm turu çarpmadan bitirdi.
+- **`make_tour`:** tur noktalarını `campus_layout.yaml`'dan üretir (yeni dünyada elle nokta seçmeye gerek yok). Robot başına
+  ulaşılabilir alan (BFS, gövde yarı genişliği), engelden ≥1.5 m adaylar, LiDAR menzilinden yüzeylerin %90'ını gören en az nokta
+  (açgözlü küme örtüsü), jeodezik sıralama (en yakın komşu + 2-opt). Bahçe yalnızca agile'a düşer.
+  `ros2 run campus_delivery_slam make_tour -o tour.yaml --png tour.png`; deney: `TOUR=tour.yaml scripts/run_slam_experiment.sh <ad>`.
+  Otomatik tur (heavy 6, agile 11 nokta): 0 kaçırılan nokta; heavy IoU 0.76 / RMSE 0.13 m, agile 0.49 / 0.65 m (elle seçilen turla aynı seviye).
+
 ### 2026-12-11 — Görev 3: fiziksel çit, yükleme noktası, senaryo; entegrasyon testi (dal `gorev3-nav/fiziksel-bariyer`, PR #8)
 - Kararlar ve durum tek yerde: [gorev3_kararlar.md](gorev3_kararlar.md).
 - `closure_manager` kapanan bölgeye Gazebo'da turuncu çit koyar (`closure_mode:=keepout|physical|both`, varsayılan `both`),
@@ -268,7 +288,7 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
 
 1. ✅ GitHub reposu açıldı (özel): https://github.com/sevdesosyalaykalayci-maker/campus-delivery-ros2 — ekip arkadaşlarını Settings → Collaborators'tan repo sahibi ekler.
 2. KT0 (H1): herkes klonlar, derler, `bringup.launch.py` açar.
-3. Görev 2: ✅ gerçek poz + lokalizasyon hatası ölçümü (`gorev2-slam/lokalizasyon-hatasi`), ✅ otomatik haritalama turu, harita kaydı (KT1), IoU, parametre deneyleri (`gorev2-slam/haritalama`). Sıradaki: kayıtlı haritada lokalizasyon (`localization.launch.py`, H3 → Görev 3 bekliyor), heavy ile teslimat haritası.
+3. Görev 2: ✅ gerçek poz + lokalizasyon hatası ölçümü (`gorev2-slam/lokalizasyon-hatasi`), ✅ otomatik haritalama turu, harita kaydı (KT1), IoU, parametre deneyleri (`gorev2-slam/haritalama`). ✅ kayıtlı haritada lokalizasyon (`localization.launch.py`, H3) ve `make_tour` (`gorev2-slam/lokalizasyon`). Sıradaki: H5 m-explore karşılaştırması, yeni dünyada heavy ile teslimat haritası.
 4. ✅ Görev 3: 7 maddenin hepsi `gorev3-nav/robot-awareness` dalında (PR bekliyor). Sıradaki Görev 3 işi: kayıtlı haritada tekrar ölçüm, RPP / MPPI karşılaştırması (H5).
 5. Görev 4: Nav2 `ComputePathToPose` ile robot başına mesafe matrisi.
 
