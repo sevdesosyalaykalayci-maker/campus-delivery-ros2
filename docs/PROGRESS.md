@@ -336,9 +336,12 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
   (bilinen sorun 11), gerçek ölçekli kampüs (bilinen sorun 5, H2).
 
 ### 2026-12-11 — Görev 1: dağıtım merkezinde robot başına yükleme noktası (dal `gorev1-dunya/yukleme-noktalari`)
-- **`campus_layout.yaml`:** `distribution_center` için `bays`: heavy (−11.75, −10.5), agile (−8.25, −10.5), ikisi de
-  kuzeye bakıyor, her biri kendi spawn noktasının hemen güneyinde, aralarında 3.5 m (trafik kuralının çakışma mesafesi
-  0.67 + 0.31 + 0.30 = 1.28 m). `plan_executor` bunları zaten okuyor (Görev 3, K12). `pose` (−10, −10.5) yerinde kaldı:
+- **`campus_layout.yaml`:** `distribution_center` için `bays`: heavy (−11.0, −10.2), agile (−8.0, −10.5), ikisi de
+  kuzeye bakıyor, aralarında 3.0 m (trafik kuralının çakışma mesafesi 0.67 + 0.31 + 0.30 = 1.28 m). Değerler
+  Sevde'nin #13'te (`config/bays.yaml`) Ubuntu'da test ettiği noktalar: heavy'nin arkası duvardan 1.27 m, binanın
+  kuzeybatı köşesinden 2 m doğuda (ilk denenen (−12.0, −10.3)'te heavy köşede takılmıştı). Layout'taki `bays`
+  `bays.yaml`'dan öncelikli, değerler aynı olduğu için iki PR birlikte davranışı değiştirmiyor.
+  `plan_executor` bunları zaten okuyor (Görev 3, K12). `pose` (−10, −10.5) yerinde kaldı:
   Görev 4'ün planlayıcısı mesafeleri ondan hesaplıyor, `mobile_depot_manager` kendi sağ/sol ofsetlerini kullanıyor.
 - **Dünya:** her yükleme noktası Gazebo'da renkli bir disk (heavy turuncu, agile mavi; sadece görsel, çarpışma yok).
   `south_campus.sdf` yeniden üretildi.
@@ -346,7 +349,8 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
   yükleme noktası ve spawn noktası binalara, duvarlara, ağaçlara, banklara ve sınıra robotun çevre çemberi + 0.5 m
   uzakta; aynı yerin yükleme noktaları çakışma mesafesinden uzak; `south_campus.sdf` layout'tan üretilenle aynı
   (layout değişip dünya yeniden üretilmezse test kırılır). `colcon test`: 122 testten 121 (tek hata yine E302).
-- **A/B sim denemesi** (Hüseyin'in makinesi, headless, yaya yok, her biri 1 koşu). Aynı anda iki istek:
+- **A/B sim denemesi** (Hüseyin'in makinesi, headless, yaya yok, her biri 1 koşu; bu ve aşağıdaki tam demo koşusu
+  ilk sürümdeki noktalarla yapıldı: heavy (−11.75, −10.5), agile (−8.25, −10.5)). Aynı anda iki istek:
   20 kg → dining_hall (sadece heavy taşır), 2 kg → garden_cafe (sadece agile girer); iki plan da dağıtım merkezinde
   yüklemeyle başlıyor.
 

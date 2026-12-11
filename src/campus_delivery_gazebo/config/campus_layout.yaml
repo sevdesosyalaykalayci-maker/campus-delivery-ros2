@@ -56,11 +56,13 @@ benches:              # [x, y, yaw]
 locations:
   distribution_center:
     pose: [-10.0, -10.5, 1.5708]
-    # one loading bay per robot on the north side, each just south of its spawn point;
-    # 3.5 m apart = well over the traffic rule's conflict distance (0.67 + 0.31 + 0.30 m)
+    # one loading bay per robot on the north side (poses tested by Task 3 in PR #13):
+    # heavy 2 m east of the building's north-west corner with 1.27 m between its rear and the
+    # wall (at (-12.0, -10.3) it got stuck next to the corner); agile 3 m east of heavy,
+    # well over the traffic rule's conflict distance (0.67 + 0.31 + 0.30 m)
     bays:
-      heavy: [-11.75, -10.5, 1.5708]
-      agile: [-8.25, -10.5, 1.5708]
+      heavy: [-11.0, -10.2, 1.5708]
+      agile: [-8.0, -10.5, 1.5708]
   kare_blok:           {pose: [-27.0, 11.5, -1.5708]}
   library:             {pose: [27.0, 11.5, -1.5708]}
   albert_long_hall:    {pose: [0.0, 24.5, 1.5708]}
