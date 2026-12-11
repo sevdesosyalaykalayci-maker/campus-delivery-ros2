@@ -1,0 +1,37 @@
+# Mission for the moving-depot delivery mode (mobile_depot_manager / plan_depot).
+#
+# The heavy robot is the depot: it follows depot_schedule.  The agile robot (carrier) takes
+# at most carrier.capacity parcels, delivers them, and reloads wherever the depot is parked.
+# Times are seconds from mission start (number, "90s", "5m", "mm:ss" or "h:mm:ss").
+# All location names come from campus_delivery_gazebo/config/campus_layout.yaml (locations).
+# A depot stop must not be narrow_only (the heavy robot does not fit there).
+# Three poses per stop are kept apart so the robots never block each other:
+#   depot parks       `depot_offset_m`   (node param, default +2.5 = left of the stop's heading)
+#                     and at least `depot_clearance_m` (2.5) from building facades
+#   carrier loads     `loading_offset_m` (node param, default -2.5 = right)
+#   stop pose itself  stays free for a delivery to that location
+# or give `depot_pose: [x, y, yaw]` / `loading_pose: [x, y, yaw]` per stop.
+
+depot_schedule:                 # depot is parked at `location` during [arrive, depart]
+  - {location: distribution_center, arrive: 0,      depart: "3m"}
+  - {location: student_center,      arrive: "4m",   depart: "8m"}
+  - {location: engineering,         arrive: "9:30",  depart: "14m"}
+  - {location: library,             arrive: "15:30"}                 # no depart = stays
+
+deliveries:                     # one parcel each unless `parcels` is given
+  - {id: D1, location: kare_blok}
+  - {id: D2, location: dining_hall}
+  - {id: D3, location: albert_long_hall}
+  - {id: D4, location: garden_cafe}
+  - {id: D5, location: student_center, parcels: 2}
+  - {id: D6, location: engineering}
+  - {id: D7, location: library}
+
+carrier:
+  capacity: 3                   # Y: parcels per trip
+  speed_mps: 0.6                # measured in sim: ~30-40 % slower than 0.8 (Euclidean)
+  start_location: distribution_center
+  load_time_s: 10.0             # short for the demo (real loading would be ~30 s)
+  unload_time_s: 10.0
+  return_to_depot: false
+  time_limit_s: 2.0
