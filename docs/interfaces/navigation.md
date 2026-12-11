@@ -48,6 +48,9 @@ Hedef pozları **her zaman** `header.frame_id: "map"` ile gönderilir.
 
 | `/fleet/closed_paths` | std_msgs/String (transient local) | şu an kapalı yol id'leri, `"square_center,garden_gate"` |
 | `/keepout_filter_mask`, `/costmap_filter_info` | OccupancyGrid / CostmapFilterInfo | closure_manager → global costmap KeepoutFilter |
+| `/speed_filter_mask`, `/speed_filter_info` | OccupancyGrid / CostmapFilterInfo | speed_zone_manager → global costmap SpeedFilter (hücre = max hızın %'si, 0 = sınır yok) |
+| `/<ns>/speed_limit` | nav2_msgs/SpeedLimit | SpeedFilter → controller_server; robot yavaş bölgedeyken yüzde |
+| `/fleet/active_speed_zones` | std_msgs/String (transient local) | şu an etkin yavaş bölgeler |
 | `/fleet/robot_status` | campus_delivery_interfaces/RobotStatus | plan_executor, 2 Hz/robot (yük alanları 0: ağırlık plan mesajında yok) |
 | `/<ns>/plan_execution` | std_msgs/String (JSON) | plan_executor: `{"plan","state","current_stop","stops","missed_stops","elapsed_s"}` |
 | `/fleet/nav_metrics` | std_msgs/String (JSON) | nav_metrics: hedef başına bir satır (§10) |
@@ -58,6 +61,7 @@ Hedef pozları **her zaman** `header.frame_id: "map"` ile gönderilir.
 | Topic | Tip | Kim | Format |
 |-------|-----|-----|--------|
 | `/fleet/plans` | DeliveryPlan | Görev 4 fleet_manager | §3 |
+| `/fleet/speed_zones` | std_msgs/String | senaryo scripti, elle | `"enable:<id>"`, `"disable:<id>"`; id'ler `config/speed_zones.yaml` |
 | `/fleet/blocked_paths` | std_msgs/String | Görev 1 senaryo scripti, elle | `"close:<id>"`, `"open:<id>"`, sadece `"<id>"` = kapat; id'ler `config/closures.yaml` |
 
 ### Hız zinciri
@@ -99,6 +103,7 @@ yürütücüsünü yazarsa `executor:=false` ile kapatılır; aksiyon arayüzü 
 | `max_vel_x`, `max_vel_theta`, `max_accel_x`, `max_accel_theta`, `lookahead_dist` | | RPP, velocity_smoother |
 | `local_costmap_size`, `obstacle_max_range` | | local costmap |
 | `collision_time` | 1.0 / 0.6 s | collision_monitor: temastan bu kadar önce durur |
+| `slowdown_radius` | 1.3 / 0.7 m | collision_monitor: bu yarıçapta bir şey varsa yarı hız |
 
 Robot boyutu değişirse (Görev 1, URDF) `body`, `robot_radius` ve `footprint` birlikte güncellenir;
 `campus_delivery_slam/launch/slam.launch.py` içindeki `FOOTPRINT` de aynı ölçüye bakar (Görev 2).
@@ -138,7 +143,8 @@ plan yok ⇒ `math.inf`. Inflation: heavy 1.10 m (geniş yollar tercih), agile 0
 - Robotlar yayaları **sadece LiDAR ile** görür (local + global costmap obstacle_layer, 1 Hz yeniden planlama, RPP çarpışma kontrolü).
 - `collision_monitor` (Nav2) son güvenlik katmanı: footprint'i mevcut hızla ileri simüle eder, temasa `collision_time` kala yavaşlatır/durdurur (LiDAR + `robots_scan`).
 - Test aracı: `ros2 launch campus_delivery_navigation pedestrians.launch.py` → `config/pedestrians.yaml`'daki 6 öğrenci
-  (r 0.25 m, 1.7 m silindir, 0.7–1.2 m/s, gidip gelir). Gazebo servisleri `/world/south_campus/{create,set_pose}` köprülenir.
+  (r 0.25 m, 1.7 m silindir, 0.7–1.2 m/s, gidip gelir). `attentive: false` olanlar (ped_2, ped_3, ped_6) robotu fark etmez,
+  sadece gövdesine girmeden durur; kaçmak robotun işi. Gazebo servisleri `/world/south_campus/{create,set_pose}` köprülenir.
   Görev 1'in `<actor>` yayaları gelince bu araç kapatılır.
 
 ## 9. Kapanan yollar (madde 5)
@@ -146,8 +152,37 @@ plan yok ⇒ `math.inf`. Inflation: heavy 1.10 m (geniş yollar tercih), agile 0
 `closure_manager`, `config/closures.yaml`'daki kapalı bölgeleri `/keepout_filter_mask` olarak yayınlar; her robotun global
 costmap'indeki Nav2 `KeepoutFilter` bunları engel sayar ve robot bir sonraki yeniden planlamada (≤ 1 s) alternatif yola geçer.
 Alternatif yoksa hedef kurtarma denemelerinden sonra başarısız olur (`plan_executor` → `missed_stops`).
-Fiziksel bariyer (Görev 1) ayrıca LiDAR ile de görülür; keepout bunu beklemeden haritada kapatır.
 Tanımlı id'ler: `square_center`, `garden_gate`, `east_walkway`, `albert_lawn` (hepsi başta açık).
+
+**Fiziksel bariyer (`closure_mode`, varsayılan `both`):** bölge kapanınca Gazebo'ya turuncu inşaat çiti konur
+(`/world/<world>/create`, açılınca `set_pose` ile yerin altına alınır). Çit yerleri `closures.yaml`'da `barriers:
+[[x1, y1, x2, y2], ...]`, yoksa bölgenin dış çizgisi. Bir robot (TF) ya da yaya (`/pedestrians/poses`) çite
+`barrier_clearance` (1 m) kadar yakınsa çit konmaz, saniyede bir yeniden denenir (kimse kutunun içinde kalmasın).
+
+| `closure_mode` | Ne olur | Ne test eder |
+|---|---|---|
+| `keepout` | sadece maske (eski davranış) | filoya **bildirilen** kapanma |
+| `physical` | sadece çit, maske yok | robotun çiti LiDAR ile **kendisinin fark etmesi** ve costmap'ten yeniden planlaması |
+| `both` | çit + maske | gerçekçi: yol fiziksel olarak kapalı ve filo da biliyor |
+
+Bilinen sınır: test yayaları (`pedestrian_sim`) çitleri bilmiyor, kapalı meydanın içinden geçebilirler.
+
+**Yükleme noktaları:** `plan_executor` bir konumun `bays.<robot>` pozunu (varsa) `pose` yerine kullanır. Böylece aynı
+noktaya giden iki robot birbirini beklemez. `campus_layout.yaml`'a `bays` eklemek Görev 1'in kararı; ekli değilse davranış aynı.
+
+**Senaryo (`scenario_runner`):** `config/scenarios/demo.yaml` sim zamanında olayları sırayla gönderir (`submit` kargo
+istekleri, `close` / `open` yol). `ros2 launch campus_delivery_navigation scenario.launch.py [scenario:=...] [pedestrians:=false]`,
+bringup çalışırken. Her koşu aynı olayları aynı zamanda gönderdiği için metrikler karşılaştırılabilir.
+
+## 9b. Yavaş bölgeler (speed filter)
+
+`speed_zone_manager`, `config/speed_zones.yaml`'daki etkin bölgeleri `/speed_filter_mask` olarak yayınlar (hücre değeri =
+`max_vel_x`'in yüzdesi). Global costmap'teki Nav2 `SpeedFilter` robot bölgedeyken `/<ns>/speed_limit` yayınlar, RPP hızını sınırlar.
+Örtüşen bölgelerde düşük olan geçerli. Bölgeler: `campus_square` %60, `distribution_center` %40, `student_center_entrance` %50,
+`dining_hall_entrance` %50, `library_entrance` %50 (başta kapalı). Çalışırken `/fleet/speed_zones` ile `enable:<id>` / `disable:<id>`.
+
+Ek olarak `collision_monitor` içindeki `SlowNear` dairesi (heavy 1.3 m, agile 0.7 m; `robots.yaml` `slowdown_radius`) içinde
+en az 4 nokta varsa (yaya, diğer robot, dar geçitte duvar) hız yarıya düşer.
 
 ## 10. Metrikler (madde 7)
 
@@ -169,7 +204,9 @@ Tanımlı id'ler: `square_center`, `garden_gate`, `east_walkway`, `albert_lawn` 
 ros2 launch campus_delivery_navigation navigation.launch.py                         # heavy + agile, hepsi açık
 ros2 launch campus_delivery_navigation navigation.launch.py robots:=agile
 ros2 launch campus_delivery_navigation navigation.launch.py robot_awareness:=false traffic:=false \
-    collision_monitor:=false keepout:=false executor:=false metrics:=false        # sade Nav2
+    collision_monitor:=false keepout:=false speed_zones:=false executor:=false metrics:=false  # sade Nav2
 ros2 launch campus_delivery_navigation pedestrians.launch.py                        # yürüyen öğrenciler
 ros2 topic pub --once /fleet/blocked_paths std_msgs/msg/String "{data: 'close:square_center'}"
+ros2 launch campus_delivery_navigation navigation.launch.py closure_mode:=physical   # robot çiti kendisi görsün
+ros2 launch campus_delivery_navigation scenario.launch.py                           # demo senaryosu
 ```

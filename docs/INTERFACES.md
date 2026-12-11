@@ -61,6 +61,8 @@ Kurallar
 | `/<ns>/cmd_vel_smoothed` | geometry_msgs/Twist | velocity_smoother | collision_monitor | `collision_monitor:=false` → smoother doğrudan `cmd_vel` |
 | `/<ns>/plan_execution` | std_msgs/String (JSON) | plan_executor (Görev 3) | Görev 4, metrikler | çok duraklı plan ilerlemesi |
 | `/fleet/closed_paths` | std_msgs/String | closure_manager (Görev 3) | Görev 4 | kapalı yol id'leri, virgülle, transient local |
+| `/fleet/speed_zones` | std_msgs/String | senaryo scripti, elle | speed_zone_manager (Görev 3) | `enable:<id>` / `disable:<id>` yavaş bölge |
+| `/<ns>/speed_limit` | nav2_msgs/SpeedLimit | global costmap SpeedFilter | controller_server | yavaş bölgede max hız yüzdesi |
 | `/fleet/nav_metrics` | std_msgs/String (JSON) | nav_metrics (Görev 3) | rapor | hedef başına satır, CSV ile aynı |
 | `/pedestrians/poses` | geometry_msgs/PoseArray | pedestrian_sim (test) / ileride Görev 1 | nav_metrics, RViz | yaya konumları, `map` |
 | `/<ns>/map` | nav_msgs/OccupancyGrid | slam_toolbox | map_merger | çerçeve `<ns>/map`, transient local |
@@ -73,6 +75,7 @@ Kurallar
 | `/<ns>/local_costmap/costmap`, `/<ns>/global_costmap/costmap` | nav_msgs/OccupancyGrid | Nav2 | RViz | |
 | `/fleet/robot_status` | campus_delivery_interfaces/RobotStatus | plan_executor (Görev 3; Görev 4 kendi yürütücüsünü yazarsa o) | fleet_manager, diğer robot | 2 Hz, robot başına bir mesaj |
 | `/fleet/plans` | campus_delivery_interfaces/DeliveryPlan | fleet_manager | yürütücüler, RViz | |
+| `/fleet/depot_mission` | std_msgs/String (JSON) | mobile_depot_manager (Görev 4) | rapor, RViz | hareketli depo görevi: turlar, ETA'lar, teslim edilen/kaçan; transient local |
 | `/fleet/blocked_paths` | std_msgs/String | senaryo scripti (Görev 1), elle | closure_manager, fleet_manager | `close:<id>` / `open:<id>`; id'ler `campus_delivery_navigation/config/closures.yaml` |
 
 ## 4. Servisler ve aksiyonlar
@@ -142,6 +145,24 @@ Sözleşme: **robot başına mesafe** gerektiğinde (heavy ve agile farklı yoll
 `DistanceFn`'i `Callable[[robot_id, str, str], float]` olarak genişletecek; Nav2 tabanlı uygulama
 `/<ns>/compute_path_to_pose` sonucunun yol uzunluğunu döndürür, plan yoksa `math.inf`.
 
+`campus_delivery_tasks.mobile_depot` (ROS'tan bağımsız) — **hareketli depo** modu: depo = heavy,
+zaman çizelgesine göre durak durak gezer; taşıyıcı = agile, en fazla `capacity` koli alır ve
+deponun o an park ettiği yerde yeniden yüklenir:
+
+```python
+DepotStop(location, arrive_s, depart_s=inf)          # depo [arrive_s, depart_s] arası orada
+Delivery(delivery_id, location, parcels=1)
+CarrierConfig(capacity, speed_mps, start_location, start_time_s=0, load_time_s=30,
+              unload_time_s=10, return_to_depot=False, time_limit_s=2.0)
+MobileDepotPlanner(schedule, carrier, distance: DistanceFn, locations).plan(deliveries)
+    -> DepotPlan(tours: [Tour(depot_stop, depot_location, arrive_s, load_start_s, depart_s,
+                              deliveries, delivery_times_s, end_s, distance_m)],
+                 rejected, finish_s, distance_m)
+matrix_distance({a: {b: m}}, fallback) -> DistanceFn  # Nav2 yol uzunluğu matrisi (distance_matrix düğümü)
+```
+
+Görev dosyası: `campus_delivery_tasks/config/mobile_depot.yaml` (`depot_schedule`, `deliveries`, `carrier`).
+
 `campus_delivery_slam.grid_merge` (ROS'tan bağımsız):
 
 ```python
@@ -179,6 +200,9 @@ compare(grid, ref_outline, res, tol=0.15, region=None) -> MapScore(iou, precisio
 | `ros2 run campus_delivery_slam map_quality <klasör\|yaml> [--tol 0.15] [--png <klasör>]` | haritayı `campus_layout.yaml` referansıyla karşılaştırır (IoU) |
 | `ros2 launch campus_delivery_navigation navigation.launch.py [robots:=heavy,agile]` | Nav2 ×N |
 | `ros2 run campus_delivery_tasks fleet_manager` / `demo_requests` | atama servisi / örnek istekler |
+| `ros2 launch campus_delivery_tasks mobile_depot.launch.py [mission_file:=...] [distance_matrix_file:=...]` | hareketli depo görevi (heavy = depo, agile = taşıyıcı; plan_executor gerekir) |
+| `ros2 run campus_delivery_tasks plan_depot [mission.yaml] [--matrix m.yaml] [--capacity Y]` | aynı planı ROS'suz hesaplayıp yazdırır |
+| `ros2 run campus_delivery_tasks distance_matrix --ros-args -p robot:=agile -p use_sim_time:=true` | Nav2 ile konumlar arası yol uzunluğu matrisi (YAML) |
 
 ## 9. Ortak kurallar
 

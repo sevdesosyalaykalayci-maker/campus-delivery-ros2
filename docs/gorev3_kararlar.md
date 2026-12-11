@@ -1,0 +1,98 @@
+# Görev 3 (Nav2 + engelden kaçınma): kararlar ve yapılanlar
+
+Sahibi: sevde. Paket: `campus_delivery_navigation`. Ayrıntılı arayüz: [interfaces/navigation.md](interfaces/navigation.md).
+Günlük ve deney sonuçları: [PROGRESS.md](PROGRESS.md). Bu dosya madde madde **ne seçildi, alternatifi neydi, neden** sorusunu
+cevaplar; yeni bir karar alınınca buraya bir satır eklenir.
+
+## 1. Yapılanlar (durum)
+
+| # | İş | Durum | PR / dal |
+|---|----|-------|----------|
+| 0 | Robot başına Nav2, tek şablondan (`nav2_template.yaml` + `robots.yaml`) | ✅ `main` | ilk iskelet |
+| 1 | Robotlar birbirini görüyor (`robot_obstacle_scan` → `robots_layer`) | ✅ `main` | PR #2 |
+| 2 | Yol verme kuralı (`traffic_manager`) | ✅ `main` | PR #2 |
+| 3 | Boyuta göre planlama (dikdörtgen footprint; heavy 0.70 m kapıdan geçemez) | ✅ `main` | PR #2 |
+| 4 | Yürüyen öğrenciler (`pedestrian_sim`) + `collision_monitor` | ✅ `main` | PR #2 |
+| 5 | Kapanan yollar (`closure_manager` → KeepoutFilter) | ✅ `main` | PR #2 |
+| 6 | Çok duraklı yürütme (`plan_executor` → `follow_waypoints`) | ✅ `main` | PR #2 |
+| 7 | Metrikler (`nav_metrics` CSV) | ✅ `main` | PR #2 |
+| 8 | Kod tamamen İngilizce | ⏳ açık | PR #3 (PR #4'ün içinde de var) |
+| 9 | Yavaş bölgeler (SpeedFilter) + `SlowNear` + dikkatsiz yayalar | ⏳ açık | PR #4 |
+| 10 | Kapanan yolda Gazebo'da fiziksel çit (`closure_mode`) | ⏳ açık | PR #8 |
+| 11 | Robot başına yükleme noktası (`bays`) desteği | ⏳ açık | PR #8 |
+| 12 | Senaryo çalıştırıcı (`scenario_runner`, `scenario.launch.py`) | ⏳ açık | PR #8 |
+| — | Rapor işleri: RPP/MPPI ve planlayıcı karşılaştırması, metrik grafikleri | ⏸ ertelendi (sevde: sistem birleşince) | — |
+
+## 2. Kararlar
+
+### K1. Robot başına tek şablon
+- **Seçilen:** tek `nav2_template.yaml`, robota özel değerler `robots.yaml`'dan launch sırasında yerleştirilir.
+- **Alternatif:** her robot için ayrı Nav2 params dosyası.
+- **Neden:** iki dosya zamanla birbirinden kopuyor; yeni robot = `robots.yaml`'a bir blok. Şablon testi (`test_template.py`) her robotun parametre dosyasının geçerli olduğunu kontrol ediyor.
+
+### K2. Kontrolcü: Regulated Pure Pursuit (RPP)
+- **Seçilen:** iki robotta da RPP.
+- **Alternatif:** MPPI, DWB.
+- **Neden:** az parametre, CPU'da ucuz (sim yükte controller ~12 Hz'e düşüyordu), yol takibi kararlı; engelden kaçınmayı zaten costmap + yeniden planlama + collision_monitor yapıyor. MPPI ile karşılaştırma rapor için ertelendi.
+
+### K3. Planlayıcı: SmacPlanner2D
+- **Seçilen:** `SmacPlanner2D`, `allow_unknown: true`, tolerans 0.125 m.
+- **Alternatif:** NavFn, SmacHybrid/Lattice.
+- **Neden:** footprint'i (dikdörtgen) planlarken hesaba katıyor, bu yüzden heavy dar kapıdan **plan üretmiyor** (Görev 4 için "yol yok" bilgisi). Hybrid/Lattice diferansiyel ve skid-steer robot için gereksiz pahalı. `allow_unknown` haritalama sırasında gerekli (bilinen sorun 3: kayıtlı haritada kapatılabilir).
+
+### K4. Footprint: dikdörtgen, gövde + 3 cm
+- **Seçilen:** poligon footprint (heavy 1.06×0.81 m, agile 0.48×0.38 m); `robot_radius` = çevrel yarıçap (0.67 / 0.31).
+- **Alternatif:** dairesel `robot_radius`.
+- **Neden:** ilk sürümde heavy dairesel (r 0.62) idi; daire 1.24 m genişlik varsayar, gerçek gövde 0.81 m. Dikdörtgen gerçeğe uygun, dar yolları gereksiz kapatmaz ve 0.70 m kapı farkını doğru verir. Inflation: heavy 1.10 m (geniş yolları tercih etsin), agile 0.70 m (dar yollar ucuz kalsın).
+
+### K5. Costmap katmanları
+- **Seçilen:** local: `obstacle_layer` (LiDAR) + `robots_layer` + `inflation`; global: `static_layer` (`/map`) + `obstacle_layer` + `robots_layer` + `inflation` + `KeepoutFilter` (+ PR #4'te `SpeedFilter`).
+- **Neden:** diğer robot ayrı katmanda çünkü her güncellemede tamamen temizlenebilmeli (eski konumu iz bırakmasın) ama LiDAR'ın gördüğü gerçek engeller silinmemeli.
+
+### K6. Robotların birbirini görmesi: TF'ten sanal tarama
+- **Seçilen:** `robot_obstacle_scan`, diğer robotların TF pozundan gövde kutusunu çizen sanal LaserScan (`/<ns>/robots_scan`).
+- **Alternatif:** LiDAR yüksekliğini değiştirmek (Görev 1), 3B sensör, sadece paylaşılan poz ile ayrı bir katman eklentisi (C++).
+- **Neden:** heavy'nin LiDAR'ı 0.68 m'de, agile ~0.28 m yüksekliğinde, yani heavy agile'ı **göremiyordu** (testte çarptı: maliyet 0, min 0.44 m). Robotlar zaten pozlarını paylaşıyor (görev tanımı: iletişim); Python düğümü + standart ObstacleLayer yeterli, eklenti yazmaya gerek yok. Sonra: maliyet 100, min 1.35 m, çarpışma yok.
+
+### K7. Yol verme kuralı
+- **Seçilen:** filo için tek `traffic_manager`, hız zincirine girer (`cmd_vel_nav → cmd_vel_gated`). Önündeki 4 m planlar çakışırsa: zaten yolda olan geçer, değilse `priority` küçük olan (agile) bekler; 20 s'de kilitlenme kırıcı.
+- **Alternatif:** merkezi çok robotlu planlama (zaman pencereli), sadece costmap'e güvenmek.
+- **Neden:** sadece costmap ile iki robot dar yerde karşı karşıya kilitleniyordu. Kural basit, açıklanabilir ve Nav2 hedefini iptal etmeden sadece durduruyor. agile bekler çünkü küçük ve çevik, yeniden hızlanması ucuz. `movement_time_allowance` 25 s (> 20 s bekleme) yapıldı ki bekleyen robot "ilerlemiyor" diye hata vermesin.
+
+### K8. Yayalar ve son güvenlik katmanı
+- **Seçilen:** yayalar sadece LiDAR ile görülür (Nav2'ye konumları verilmez); `collision_monitor` (`approach`, heavy 1.0 s / agile 0.6 s) hız zincirinin sonunda.
+- **Alternatif:** yaya konumlarını doğrudan costmap'e vermek, sosyal navigasyon (HuNavSim).
+- **Neden:** gerçek robotta yaya konumu bilinmez; gerçekçi test. Test yayaları `pedestrian_sim` ile ışınlanan silindirler (Görev 1'in `<actor>`'ü gelene kadar). Robotun içinden geçmesinler diye önünde duruyorlar; PR #4'te "dikkatsiz" yayalar da var (robotu fark etmezler, sadece gövdeye girmeden dururlar).
+
+### K9. Kapanan yollar: bildirim + fiziksel çit
+- **Seçilen:** `closure_manager` bölgeyi `KeepoutFilter` maskesine yazar; PR #8 ile ayrıca Gazebo'ya turuncu çit koyar. `closure_mode`: `keepout` (sadece bildirim), `physical` (sadece çit: robot kendisi görmeli), `both` (varsayılan).
+- **Alternatif:** sadece maske (önceki hali), sadece fiziksel engel.
+- **Neden:** görev tanımı "yol geçici olarak kapanır, robot planını günceller" diyor. Maske tek başına "filoya söylendi" senaryosu, çit tek başına "robot kendisi fark eder" senaryosu; ikisini ayrı ölçebilmek rapor için değerli. Çit bir kez oluşturulur, açılınca `set_pose` ile yerin altına alınır (silme servisine gerek yok). Robot/yaya 1 m yakınsa çit konmaz, saniyede bir denenir (kimse kutunun içinde kalmasın).
+- **Bilinen sınır:** test yayaları çitleri bilmiyor, kapalı meydanın içinden geçebilir.
+
+### K10. Yavaş bölgeler (PR #4)
+- **Seçilen:** `speed_zone_manager` → `SpeedFilter` → `/<ns>/speed_limit` → RPP. Meydan %60, dağıtım merkezi %40, giriş önleri %50; `collision_monitor`'da `SlowNear` (yakında bir şey varsa yarı hız).
+- **Neden:** kalabalık alanda daha yavaş gitmek gerçekçi ve güvenli. Ölçülen: dağıtım merkezinde 0.28 m/s, meydanda 0.42 m/s, dışarıda 0.70 m/s.
+
+### K11. Çok duraklı yürütme: `follow_waypoints`
+- **Seçilen:** `plan_executor` Görev 4'ün `DeliveryPlan`'ını `/<ns>/follow_waypoints`'e çevirir; aynı yerdeki ardışık duraklar birleşir; `stop_on_failure: true` + başarısız durağı 3 s arayla 3 kez dene, sonra atla. Yeni plan eskisini iptal eder.
+- **Alternatif:** `navigate_through_poses` (durakta beklemiyor), her durak için ayrı `navigate_to_pose`.
+- **Neden:** durakta bekleme (yükleme) Nav2'de hazır (`WaitAtWaypoint`); hangi durağın kaçtığı sonuçta geliyor, Görev 4 yeniden atayabiliyor. Görev 4 kendi yürütücüsünü yazarsa `executor:=false`.
+
+### K12. Robot başına yükleme noktası (PR #8)
+- **Seçilen:** konumun `bays.<robot>` pozu varsa o kullanılır, yoksa `pose`.
+- **Neden:** uçtan uca test 2'de iki robotun ilk durağı aynı noktaydı (dağıtım merkezi), agile heavy'yi bekledi ve ilk denemesi başarısız oldu. `campus_layout.yaml`'a `bays` eklemek Görev 1'in kararı; eklenmezse davranış aynı.
+
+### K13. Metrikler
+- **Seçilen:** `nav_metrics`, hedef başına bir CSV satırı: süre, sonuç, yol, yeniden planlama, kurtarma, yol verme süresi, en küçük boşluk, çarpışma (< 0.03 m) ve ramak kala (< 0.20 m).
+- **Neden:** rapordaki karşılaştırmalar (RPP/MPPI vb.) aynı tabloyla yapılacak. Gerçek gövde Gazebo pozundan değil TF'ten alınıyor; ileride Görev 2'nin gerçek pozu (`/<ns>/ground_truth/odom`) kullanılabilir.
+
+### K14. Tekrarlanabilir senaryo (PR #8)
+- **Seçilen:** `scenario_runner` + `config/scenarios/demo.yaml`: sim zamanına göre kargo istekleri ve yol kapatma/açma.
+- **Neden:** elle `ros2 topic pub` ile yapılan testler her seferinde farklı zamanda oluyordu; aynı senaryo + `nav_metrics` = karşılaştırılabilir koşu (rapor deneyleri bunun üstüne kurulacak).
+
+## 3. Açık konular
+
+- Bilinen sorun 2: heavy hedefini bitirip agile'ın dar yolunda park ederse agile dolaşamaz → park/yükleme noktaları yol dışında olmalı (Görev 1/4).
+- Bilinen sorun 3 ve 9: bilinmeyen alanda plan ve SLAM kayması; Görev 2'nin kayıtlı harita + AMCL modu birleşince tekrar ölçülecek.
+- Rapor deneyleri (RPP/MPPI, planlayıcı, grafikler) sistem birleşince.
