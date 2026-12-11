@@ -12,7 +12,8 @@ import argparse
 import os
 
 from ament_index_python.packages import get_package_share_directory
-from campus_delivery_slam.tour_planner import LASER_RANGE, plan_tours
+from campus_delivery_slam import robot_specs
+from campus_delivery_slam.tour_planner import plan_tours
 import numpy as np
 import yaml
 
@@ -23,7 +24,7 @@ def write_tour(plan, layout_path, path, args):
              f"coverage target {args.coverage:.0%}; seen share of each robot's surfaces:"]
     for ns, cov in plan.coverage.items():
         lines.append(f'#   {ns}: {cov:.1%} ({len(plan.points[ns])} waypoints, '
-                     f'{LASER_RANGE.get(ns, 12.0):.0f} m LiDAR)')
+                     f'{robot_specs.laser_range(ns):.0f} m LiDAR)')
     for ns, pts in plan.points.items():
         lines.append(f'{ns}:')
         lines += [f'  - [{x:.1f}, {y:.1f}]' for x, y in pts]

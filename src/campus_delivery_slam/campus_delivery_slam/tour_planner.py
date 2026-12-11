@@ -6,7 +6,7 @@ config/mapping_tour.yaml.
 
 Steps, on a 0.1 m grid of the walled area:
 1. Reachability per robot: a cell is passable if its distance to the nearest obstacle is larger
-   than the robot's half width (robots.yaml footprints).  Flood fill from the spawn point gives
+   than the robot's half width (Nav2 footprint in robots.yaml). Flood fill from the spawn gives
    the cells the robot can reach; heavy (0.405 m) does not fit through the 0.70 m garden gate,
    agile (0.19 m) does.
 2. Candidates: cells on a ``spacing`` m lattice with >= ``clearance`` m to every obstacle (safe
@@ -29,10 +29,6 @@ import math
 from campus_delivery_slam.map_metrics import GridInfo, outline, reference_occupancy
 import numpy as np
 from scipy import ndimage
-
-# half widths of the robots' footprints [m] (campus_delivery_navigation/config/robots.yaml)
-HALF_WIDTH = {'heavy': 0.405, 'agile': 0.19}
-LASER_RANGE = {'heavy': 20.0, 'agile': 12.0}
 
 
 @dataclass
@@ -132,8 +128,18 @@ def _coarse(passable, f):
 
 
 def plan_tours(layout, robots=('heavy', 'agile'), res=0.1, spacing=3.0, clearance=1.5,
-               coverage=0.9, split_x=None, max_points=20, order_cell=0.5):
-    """Return one planned mapping tour per robot (see module docstring)."""
+               coverage=0.9, split_x=None, max_points=20, order_cell=0.5,
+               half_width=None, laser_range=None):
+    """
+    Return one planned mapping tour per robot (see module docstring).
+
+    ``half_width`` / ``laser_range``: {ns: m}; by default read with robot_specs (Nav2 footprint
+    in robots.yaml, LiDAR range in the URDF).
+    """
+    if half_width is None or laser_range is None:
+        from campus_delivery_slam import robot_specs
+        half_width = half_width or {ns: robot_specs.footprint_half_width(ns) for ns in robots}
+        laser_range = laser_range or {ns: robot_specs.laser_range(ns) for ns in robots}
     info, occ = _walled_grid(layout, res)
     edge = outline(occ)
     d_obs = ndimage.distance_transform_edt(~occ) * res
@@ -145,7 +151,7 @@ def plan_tours(layout, robots=('heavy', 'agile'), res=0.1, spacing=3.0, clearanc
     for ns in robots:
         sx, sy, _ = layout['robots'][ns]['spawn']
         start = _cell(info, sx, sy)
-        reach[ns] = _bfs(d_obs > HALF_WIDTH.get(ns, 0.4), start) >= 0
+        reach[ns] = _bfs(d_obs > half_width[ns], start) >= 0
     # an outline cell belongs to the robots that can get within 1 m of it
     near = {ns: ndimage.binary_dilation(reach[ns], iterations=int(1.0 / res)) for ns in robots}
     target = {}
@@ -164,7 +170,7 @@ def plan_tours(layout, robots=('heavy', 'agile'), res=0.1, spacing=3.0, clearanc
     plan_points, plan_cov, plan_seen = {}, {}, {}
     for ns in robots:
         cand = np.argwhere(lattice & reach[ns] & (d_obs >= clearance))
-        views = [_visible(occ, edge, tuple(c), LASER_RANGE.get(ns, 12.0), res) & target[ns]
+        views = [_visible(occ, edge, tuple(c), laser_range[ns], res) & target[ns]
                  for c in cand]
         total = int(target[ns].sum())
         seen = np.zeros(occ.shape, bool)
