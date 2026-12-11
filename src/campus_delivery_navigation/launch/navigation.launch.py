@@ -12,6 +12,7 @@ Plus, once for the fleet (each can be switched off with <arg>:=false):
   robot_obstacle_scan  robot_awareness  other robots -> /<ns>/robots_scan -> costmaps
   traffic_manager      traffic          give-way rule, /<ns>/yielding
   closure_manager (+ costmap_filter_info_server)  keepout   closed paths -> KeepoutFilter
+                       and Gazebo fences (closure_mode:=keepout|physical|both)
   plan_executor        executor         /fleet/plans -> /<ns>/follow_waypoints
   nav_metrics          metrics          CSV in metrics_dir
 Velocity chain: controller/behaviors -> cmd_vel_nav -> traffic_manager -> cmd_vel_gated
@@ -26,6 +27,7 @@ import tempfile
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
+from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 import yaml
@@ -108,9 +110,20 @@ def _setup(context):
                          'radii': [float(robot_values[r]['robot_radius']) for r in robots],
                          'priorities': [int(robot_values[r]['priority']) for r in robots]}]))
     if _flag(context, 'keepout'):
+        closure_mode = LaunchConfiguration('closure_mode').perform(context)
+        world = LaunchConfiguration('world').perform(context)
         actions += [
+            # Gazebo create / set_pose for the construction fences (same services as
+            # pedestrians.launch.py bridges; a duplicate bridge is harmless: a second
+            # create of the same name just fails and set_pose is idempotent)
+            Node(package='ros_gz_bridge', executable='parameter_bridge',
+                 name='closure_service_bridge', output='screen',
+                 arguments=[f'/world/{world}/create@ros_gz_interfaces/srv/SpawnEntity',
+                            f'/world/{world}/set_pose@ros_gz_interfaces/srv/SetEntityPose'],
+                 condition=IfCondition(str(closure_mode != 'keepout'))),
             Node(package='campus_delivery_navigation', executable='closure_manager',
-                 name='closure_manager', output='screen', parameters=[sim]),
+                 name='closure_manager', output='screen',
+                 parameters=[{**sim, 'robots': every, 'mode': closure_mode, 'world': world}]),
             Node(package='nav2_map_server', executable='costmap_filter_info_server',
                  name='costmap_filter_info_server', output='screen',
                  parameters=[{**sim, 'type': 0, 'filter_info_topic': '/costmap_filter_info',
@@ -146,6 +159,11 @@ def generate_launch_description():
                               description='last-moment stop before contact (nav2)'),
         DeclareLaunchArgument('keepout', default_value='true',
                               description='closed paths (closure_manager + KeepoutFilter)'),
+        DeclareLaunchArgument('world', default_value='south_campus',
+                              description='Gazebo world name (for the fence services)'),
+        DeclareLaunchArgument('closure_mode', default_value='both',
+                              description='closed paths: keepout (mask only), physical '
+                                          '(Gazebo fences only, robots must see them) or both'),
         DeclareLaunchArgument('executor', default_value='true',
                               description='run /fleet/plans with follow_waypoints'),
         DeclareLaunchArgument('metrics', default_value='true',
