@@ -23,7 +23,7 @@ cevaplar; yeni bir karar alınınca buraya bir satır eklenir.
 | 12 | Senaryo çalıştırıcı (`scenario_runner`, `scenario.launch.py`) | ✅ `main` | PR #8 |
 | 13 | Büyük küçüğe yol verir, aynı hedef kuralı, dağıtım merkezinde yan yana yükleme (`config/bays.yaml`) | ⏳ açık | `gorev3-nav/yol-verme-yukleme` |
 | 14 | Depo modu uyumu: `plan_execution`/`robot_status` sözleşmesi, plan dışı hedeflerde durum, istek göndermeyen senaryo (`depot.yaml`) | ⏳ açık | `gorev3-nav/yol-verme-yukleme` |
-| 15 | Kayıtlı harita (AMCL, `localization:=true`) modunda ölçüm | ⏳ sürüyor | — |
+| 15 | Kayıtlı harita (AMCL, `localization:=true`) modunda ölçüm | ✅ yapıldı (sonuç PROGRESS 2026-12-11) | — |
 | — | Rapor işleri: RPP/MPPI ve planlayıcı karşılaştırması, metrik grafikleri | ⏸ ertelendi (sevde: sistem birleşince) | — |
 
 ## 2. Kararlar

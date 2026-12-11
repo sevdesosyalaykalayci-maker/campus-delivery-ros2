@@ -9,5 +9,9 @@
 events:
   - {t: 120, close: square_center}
   - {t: 420, open: square_center}
-  - {t: 540, close: east_walkway}        # in front of engineering (depot stop at 9:30)
-  - {t: 780, open: east_walkway}
+  # not east_walkway: the depot parks at engineering (9:30) right on that zone's edge, so
+  # its fence could never be placed (closure_manager does not fence a robot in).
+  # The garden gate is the only way to garden_cafe (D4): the carrier's stop fails, is
+  # retried and, while closed, given up -> the depot planner must cope with a missed stop.
+  - {t: 540, close: garden_gate}
+  - {t: 780, open: garden_gate}
