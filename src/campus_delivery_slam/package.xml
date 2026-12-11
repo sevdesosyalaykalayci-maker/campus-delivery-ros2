@@ -26,6 +26,9 @@
   <exec_depend>tf2_ros</exec_depend>
   <exec_depend>nav2_lifecycle_manager</exec_depend>
   <exec_depend>campus_delivery_gazebo</exec_depend>
+  <exec_depend>campus_delivery_navigation</exec_depend>
+  <exec_depend>campus_delivery_description</exec_depend>
+  <exec_depend>xacro</exec_depend>
   <test_depend>ament_copyright</test_depend>
   <test_depend>ament_flake8</test_depend>
   <test_depend>ament_pep257</test_depend>

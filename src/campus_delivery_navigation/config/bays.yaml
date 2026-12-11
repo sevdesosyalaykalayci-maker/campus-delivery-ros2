@@ -1,0 +1,18 @@
+# Per-robot stopping poses at shared places (Task 3), used by plan_executor.
+# Two robots sent to the same place (both plans start with the pickup at the distribution
+# center) would otherwise drive to the SAME point: only one fits, the other waits and its
+# planner fails while the first one stands there (demo run 2026-12-11).
+# Here the small robot stops beside the big one.  A `bays` entry for the place in
+# campus_layout.yaml (Task 1) wins over this file.
+#
+# place: {robot: [x, y, yaw]}  ("map" frame, metres / radians)
+# distribution_center: building box centre (-10, -14), 6 x 4 m -> north wall y = -12,
+#   north-west corner (-13, -12).
+#   heavy: 2 m east of that corner and 1.27 m between its rear and the wall.  At (-12.0, -10.3)
+#   heavy got stuck next to the corner when it came back from the west (RPP stopped it,
+#   demo run 2026-12-11); ped_6 also turns around at (-14, -10).
+#   agile: 3 m east of heavy, 2.4 m free between the two bodies.
+bays:
+  distribution_center:
+    heavy: [-11.0, -10.2, 1.5708]
+    agile: [-8.0, -10.5, 1.5708]
