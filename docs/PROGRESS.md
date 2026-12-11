@@ -228,6 +228,33 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
   `ros2 run campus_delivery_slam make_tour -o tour.yaml --png tour.png`; deney: `TOUR=tour.yaml scripts/run_slam_experiment.sh <ad>`.
   Otomatik tur (heavy 6, agile 11 nokta): 0 kaçırılan nokta; heavy IoU 0.76 / RMSE 0.13 m, agile 0.49 / 0.65 m (elle seçilen turla aynı seviye).
 
+### 2026-12-11 — Görev 2: H5, m-explore `multirobot_map_merge` karşılaştırması (dal `gorev2-slam/map-merge-karsilastirma`)
+- m-explore-ros2 (`robo-friends/m-explore-ros2`, Jazzy binary yok) ayrı çalışma alanında kaynaktan derlendi; komutlar
+  `scripts/compare_map_merge.sh` başında. Karşılaştırma **çevrimdışı**: `scripts/map_replay.py` kayıtlı robot haritalarını
+  (otomatik tur koşusu) `/<ns>/map`'te 1 Hz yayınlar, her birleştirici tek başına 60 s çalışır, CPU = (utime+stime)/süre,
+  çıktı `map_quality` ile plana göre puanlanır. Aynı girdi → fark sadece birleştiriciden.
+  `ROS_DOMAIN_ID=77 bash compare_map_merge.sh <harita klasörü> [çıktı klasörü]` (~5 dk).
+
+| Birleştirici | IoU (τ=0.15) | batı / doğu | mean_d | CPU | RAM |
+|---|---|---|---|---|---|
+| Bizim `map_merger` (Python, bilinen poz, 1 Hz) | **0.63** | 0.79 / 0.47 | 0.18 m | %12 | 153 MB |
+| m-explore, bilinen poz (C++, 4 Hz) | 0.58 | 0.70 / 0.45 | 0.18 m | %12 | 58 MB |
+| m-explore, bilinmeyen poz (özellik eşleme) | eşleşme yok | — | — | %74 | 445 MB |
+
+- **m-explore bilinen poz modunun tuzağı:** `init_pose` metre değil **piksel** olarak ve ters yönde uygulanıyor, harita
+  origin'leri yok sayılıyor, birleşik haritanın origin'i her zaman merkezine konuyor (`merging_pipeline.h` setTransforms,
+  `grid_warper.cpp`, `merging_pipeline.cpp` composeGrids). Spawn'ı metre olarak verince iki harita üst üste biniyor
+  (IoU 0.10, kayma 2.4 m). Doğru kullanım: ızgara köşesi c = origin + spawn için `init_pose = −c / çözünürlük`; çıktı
+  `map`'e geri taşınır (script bunu otomatik yapıyor). Bizim birleştirici `map → <ns>/map` TF'ini doğrudan kullanıyor.
+- Hücre birleştirme kuralı ikisinde aynı (dolu > boş > bilinmeyen, m-explore `cv::max`). Batıdaki küçük fark muhtemelen
+  m-explore'un görüntü bükmesindeki (warpAffine) 1 hücrelik yuvarlama — doğrulanmadı.
+- **Bilinmeyen poz modu** 120 s'de (≈60 tahmin denemesi, güven eşiği 0.6 ve 0.3) agile haritasını heavy'ye **hizalayamadı**;
+  çıktı yalnızca heavy haritası. Muhtemel sebep: iki harita kampüsün farklı yarılarında, ortak bölge az ve şematik dünyada
+  ayırt edici köşe az (hipotez). H6'da daha çok örtüşen haritalarla denenecek.
+- **Sonuç:** bilinen pozlarla bizim birleştirici en az onun kadar doğru ve kullanımı basit; CPU benzer, RAM'i 3 kat fazla
+  (Python + 90×78 m tam ızgara). Teslimat sistemi bizim birleştiriciyle devam ediyor.
+  [m-explore bilinen poz vs referans](results/2026-12-11_gorev2_h5_mexplore_bilinen_poz_vs_referans.png)
+
 ## Bilinen sorunlar
 
 | # | Sorun | Etki | Kimde |
@@ -248,6 +275,6 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
 
 1. ✅ GitHub reposu açıldı (özel): https://github.com/sevdesosyalaykalayci-maker/campus-delivery-ros2 — ekip arkadaşlarını Settings → Collaborators'tan repo sahibi ekler.
 2. KT0 (H1): herkes klonlar, derler, `bringup.launch.py` açar.
-3. Görev 2: ✅ gerçek poz + lokalizasyon hatası ölçümü (`gorev2-slam/lokalizasyon-hatasi`), ✅ otomatik haritalama turu, harita kaydı (KT1), IoU, parametre deneyleri (`gorev2-slam/haritalama`). ✅ kayıtlı haritada lokalizasyon (`localization.launch.py`, H3) ve `make_tour` (`gorev2-slam/lokalizasyon`). Sıradaki: H5 m-explore karşılaştırması, yeni dünyada heavy ile teslimat haritası.
+3. Görev 2: ✅ gerçek poz + lokalizasyon hatası ölçümü (`gorev2-slam/lokalizasyon-hatasi`), ✅ otomatik haritalama turu, harita kaydı (KT1), IoU, parametre deneyleri (`gorev2-slam/haritalama`). ✅ kayıtlı haritada lokalizasyon (`localization.launch.py`, H3) ve `make_tour` (`gorev2-slam/lokalizasyon`). ✅ H5 m-explore karşılaştırması (`gorev2-slam/map-merge-karsilastirma`). Sıradaki: H6 (bilinmeyen poz, gecikme), yeni dünyada heavy ile teslimat haritası.
 4. ✅ Görev 3: 7 maddenin hepsi `gorev3-nav/robot-awareness` dalında (PR bekliyor). Sıradaki Görev 3 işi: kayıtlı haritada tekrar ölçüm, RPP / MPPI karşılaştırması (H5).
 5. Görev 4: Nav2 `ComputePathToPose` ile robot başına mesafe matrisi.
