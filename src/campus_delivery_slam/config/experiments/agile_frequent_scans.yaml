@@ -1,0 +1,2 @@
+# H2: less odometry drift between matched scans -> process scans twice as often
+agile: {minimum_travel_distance: 0.15, minimum_travel_heading: 0.15}

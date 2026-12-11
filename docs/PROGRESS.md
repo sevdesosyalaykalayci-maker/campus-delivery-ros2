@@ -9,7 +9,7 @@ Her anlamlı adımdan sonra bu dosya güncellenir, commit edilir ve push edilir.
 | Görev | Konu | Paketler | Sahibi | Dal öneki |
 |-------|------|----------|--------|-----------|
 | Görev 1 | Dünya + robotlar | `campus_delivery_gazebo`, `campus_delivery_description` | ? | `gorev1-dunya/` |
-| Görev 2 | SLAM + lokalizasyon + harita birleştirme | `campus_delivery_slam` | ? | `gorev2-slam/` |
+| Görev 2 | SLAM + lokalizasyon + harita birleştirme | `campus_delivery_slam` | Sude | `gorev2-slam/` |
 | Görev 3 | Nav2 + engelden kaçınma | `campus_delivery_navigation` | sevde | `gorev3-nav/` |
 | Görev 4 | Görev atama + rota | `campus_delivery_tasks`, `campus_delivery_interfaces` | ? | `gorev4-gorev-atama/` |
 
@@ -20,7 +20,7 @@ cd ~/campus-delivery-ros2                 # repo kökü (sevde'nin makinesinde ~
 # sıfırdan kurulum: docs/SETUP.md
 source /opt/ros/jazzy/setup.bash
 colcon build --symlink-install && source install/setup.bash
-colcon test && colcon test-result --verbose        # 29 test: 25 geçti, 4 atlandı (copyright), 0 hata
+colcon test && colcon test-result --verbose        # tümü 0 hata (copyright testleri atlanıyor)
 
 ros2 launch campus_delivery_bringup bringup.launch.py                      # hepsi + RViz + Gazebo GUI
 ros2 launch campus_delivery_bringup bringup.launch.py gui:=false rviz:=false # headless
@@ -150,10 +150,6 @@ CSV: [results/2026-12-06_gorev3_e2e_nav_metrics.csv](results/2026-12-06_gorev3_e
 - sevde'nin kuralı: kod (isimler, yorumlar, docstring'ler, config yorumları) İngilizce; dokümanlar ve açıklamalar Türkçe kalır.
 - `campus_delivery_navigation` içindeki Türkçe kalıntılar ("madde N", "Görev N") İngilizceye çevrildi ("item N", "Task N").
 
-### 2026-12-06 — Görev 3: kod tamamen İngilizce
-- sevde'nin kuralı: kod (isimler, yorumlar, docstring'ler, config yorumları) İngilizce; dokümanlar ve açıklamalar Türkçe kalır.
-- `campus_delivery_navigation` içindeki Türkçe kalıntılar ("madde N", "Görev N") İngilizceye çevrildi ("item N", "Task N").
-
 ### 2026-12-06 — Görev 3: yavaş bölgeler (speed filter) (dal `gorev3-nav/speed-filter`)
 - `speed_zone_manager` + `config/speed_zones.yaml` → `/speed_filter_mask` → global costmap `SpeedFilter` → `/<ns>/speed_limit` → RPP.
   Bölgeler: meydan %60, dağıtım merkezi %40, öğrenci merkezi ve yemekhane girişi %50, kütüphane girişi %50 (başta kapalı).
@@ -176,6 +172,68 @@ CSV: [results/2026-12-06_gorev3_e2e_nav_metrics.csv](results/2026-12-06_gorev3_e
 - Görev 4'e not: iki robota aynı anda aynı alım noktası verilince ikincisi bekliyor; dağıtım merkezinde iki ayrı yükleme
   noktası (ör. `distribution_center_a/b`) olması daha iyi olur.
 
+### 2026-12-07 — Görev 2: gerçek poz, lokalizasyon hatası ölçümü, ilk deneyler (dal `gorev2-slam/lokalizasyon-hatasi`)
+- **Derleme düzeltmesi:** `main`'in temiz klonu derlenmiyordu: `campus_delivery_description/CMakeLists.txt` git'te olmayan
+  (boş olduğu için hiç commit'lenmemiş) `rviz/` klasörünü kuruyordu. Klasör hiçbir yerde kullanılmıyor, satırdan çıkarıldı.
+- **`robot_scan_filter` + `inf` kontrolü:** slam_toolbox (jazzy) kaynağı okundu. `inf` ışınlar harita çiziminde (`AddScan`,
+  `>= range_max` → yok sayılır), tarama eşlemede (`INVALID_SCAN`) ve nokta üretiminde atlanıyor. Diğer robot haritaya yazılmıyor,
+  arkasındaki duvar da silinmiyor. Değişiklik gerekmedi.
+- **Gerçek poz (ground truth):** robot modellerine Gazebo `OdometryPublisher` eklentisi (`common.xacro`, Görev 1 dosyası,
+  sadece ekleme) → `/<ns>/ground_truth/odom` (çerçeve `map` = Gazebo dünyası, 30 Hz). Köprü ve launch Görev 2 paketinde:
+  `ros2 launch campus_delivery_slam ground_truth.launch.py [log_dir:=...]`. Sadece değerlendirme için; SLAM/Nav2 kullanmıyor.
+- **`localization_error` düğümü:** her gerçek poz örneği için TF'ten `map → <ns>/base_footprint` tahminini **aynı zaman
+  damgasında** alır, `pose_error` (ROS'tan bağımsız, 11 birim testi) ile e_xy, ileri/yanal hata ve açı hatasını hesaplar;
+  `/<ns>/localization_error`, CSV (10 Hz) ve 30 s'de bir özet (ortalama / RMSE / maks). Grafik:
+  `python3 src/campus_delivery_slam/scripts/plot_loc_error.py <csv klasörü> -o grafik.png`.
+- **Deneyler (teleop, `nav:=false`):**
+
+| Deney | Robot | Yol | e_xy RMSE | e_xy maks | Not |
+|-------|-------|-----|-----------|-----------|-----|
+| 1 (çarpışmalı, ~16 dk) | heavy | — | 3.70 m | 12.8 m | t≈615 s dağıtım merkezinin doğu duvarına sürtündü: teker kayması → tahmin 2 m önde; ardından tarama eşleme yanlış eşleşti (açı hatası −29°), SLAM ıraksadı |
+| 1 | agile | — | 11.1 m | 29.4 m | ilk ~10 dk RMSE 4.7 cm; sonra o da ıraksadı |
+| 2 (temiz, ~4.5 dk) | heavy | 126 m | **0.18 m** | 0.46 m | açı RMSE 0.26°; kısa 0.4 m sıçramaları SLAM düzeltmeleri |
+| 2 | agile | 83 m | 0.84 m | 1.34 m | t≈145 s dağıtım merkezinin KD köşesine çarptı; sonra hata **sabit ~1.1 m** (harita çerçevesinde hep batıya): SLAM kaymış odometriyi kabul edip haritayı kaymış çizmeye devam etti |
+
+Grafik: [results/2026-12-07_gorev2_lokalizasyon_hatasi.png](results/2026-12-07_gorev2_lokalizasyon_hatasi.png) ·
+CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [agile](results/2026-12-07_gorev2_deney2_loc_error_agile.csv)
+
+- Sonuç: çarpışma/teker kayması anında odometri tabanlı tahmin sapıyor; SLAM ya sabit bir kaymayla devam ediyor ya da ıraksıyor.
+  Bilinen pozlu `map_merger` için bu doğrudan **çift duvar** demek (bir robotun haritası kayınca diğeriyle hizası bozulur);
+  bilinen sorun 8 ve 9'un olası açıklaması. Sıradaki: SLAM parametre ayarı, harita kaydı, kayıtlı haritada lokalizasyon.
+
+### 2026-12-09 — Görev 2: otomatik haritalama turu, harita kaydı (KT1), harita doğruluğu (IoU), parametre deneyleri (dal `gorev2-slam/haritalama`)
+- **`mapping_tour` düğümü + `config/mapping_tour.yaml`:** iki robotu sabit ara nokta rotasında Nav2 `/<ns>/follow_waypoints`
+  ile **aynı anda** sürer (teleop çarpışmaları yok, tekrarlanabilir). Noktalar binalardan ≥1.5 m uzakta; heavy batı + güneybatı,
+  agile doğu + bahçe (0.70 m kapıdan girip çıkıyor) + güney. Nav2 hedefi reddederse kaldığı noktadan 3 kez yeniden dener.
+  **Dünya değişince noktalar güncellenmeli.** Tur ~7.5 dk, 0 kaçırılan nokta.
+- **`scripts/save_maps.sh` (KT1):** çalışan oturumdan tek komutla birleşik `/map` + robot haritaları (`map_saver_cli`, .pgm/.yaml)
+  + slam_toolbox poz grafikleri (`serialize_map`, lokalizasyon modu için). Örnek: `~/campus_delivery_maps/deneyA`.
+- **Harita doğruluğu, `map_metrics` + `map_quality`:** dünya `campus_layout.yaml`'dan üretildiği için gerçek engeller biliniyor →
+  aynı ızgaraya boyanıp sadece dış çizgisi alınır (2B LiDAR yüzey görür). **Toleranslı IoU** = tp/(tp+fp+fn); tp: τ (0.15 m)
+  içinde gerçek yüzeyi olan dolu hücre; fn: görülmüş ama haritada olmayan yüzey (hiç görülmemiş yüzey sayılmaz, `cover` sütunu).
+  Düz IoU 5 cm kaymada ~0'a düşüyor (testte gösterildi). `mean_d`: dolu hücrelerin en yakın gerçek yüzeye ortalama uzaklığı ≈ kayma.
+  `ros2 run campus_delivery_slam map_quality <harita klasörü> [--tol 0.15] [--png <klasör>]`. 12 yeni test.
+- **Deney A (Sude'nin makinesi, mevcut ayarlar):** heavy RMSE **0.14 m** (152 m), agile **0.77 m** (206 m). Harita: batı yarısı
+  IoU 0.74 (τ=0.30 m'de 0.95), **doğu yarısı 0.35** (0.49), heavy haritası 0.76 / kayma 7 cm. Doğu yarısı (agile) ~1 m doğuya
+  kaymış, bahçe dahil → bilinen sorun 9'un açıklaması. Çarpışma yok; kayma agile'ın doğu kenarındaki uzun düz yolda yavaş birikiyor
+  (12 m LiDAR, az özellik, düz duvar dejenereliği: duvar boyunca konum belirsiz — hipotez).
+  Grafikler: [harita vs referans](results/2026-12-09_gorev2_deneyA_harita_vs_referans.png) ·
+  [lokalizasyon hatası](results/2026-12-09_gorev2_deneyA_lokalizasyon_hatasi.png)
+- **Parametre deneyleri** (`slam.launch.py slam_params:=<yaml>` ile robot başına ayar; `scripts/run_slam_experiment.sh`,
+  `config/experiments/`): sadece agile'ın ayarı değişti, heavy kontrol grubu.
+
+| Deney (agile) | Değişiklik | agile RMSE | agile mean_d | heavy RMSE (değişmedi) |
+|---|---|---|---|---|
+| baseline ×3 | — | 0.46 / 0.56 / 0.77 m | 0.23 m | 0.08–0.19 m |
+| wide_search | `correlation_search_space_dimension` 0.5 → 1.0 | 0.51 m | 0.28 m | 0.11 m |
+| frequent_scans | `minimum_travel_distance/heading` 0.3 → 0.15 | 0.68 m | 0.31 m | 0.10 m |
+| eager_loops ×2 | loop arama 3 → 6 m, zincir 10 → 5, eşik 0.35/0.45 → 0.30/0.40 | 0.33 / 0.71 m | 0.18 / 0.31 m | 0.22 / 0.17 m |
+| combined | hepsi | 0.63 m | 0.27 m | (heavy turu başlamadı) |
+
+  Sonuç: **koşudan koşuya değişkenlik (~0.3 m) parametre etkisinden büyük**; hiçbir ayar tekrarlanabilir iyileşme vermedi →
+  `slam_toolbox.yaml` değiştirilmedi. heavy (20 m LiDAR) harita çıkarmada tutarlı biçimde daha iyi → teslimat haritası için öneri:
+  kampüsü heavy ile haritala, bahçeyi agile ile tamamla. Robotlar teslimatta **kayıtlı haritada lokalizasyon** yapacak (H3).
+
 ## Bilinen sorunlar
 
 | # | Sorun | Etki | Kimde |
@@ -187,14 +245,63 @@ CSV: [results/2026-12-06_gorev3_e2e_nav_metrics.csv](results/2026-12-06_gorev3_e
 | 5 | Dünya şematik; gerçek kampüs ölçüleri yok | — | Görev 1 (H1–H2) |
 | 6 | CPU yükünde controller 20 Hz yerine ~12 Hz (NVIDIA ile tekrar ölçülmeli: `use_nvidia:=true`) | düşük | herkes |
 | 8 | Birleşik `/map`'te sahte çapraz duvar çizgisi (heavy LiDAR'ı yere çarpıyor olabilir: hızlanırken öne yatma) | orta | Görev 2 (+ Görev 1: LiDAR yüksekliği/eğimi) |
-| 9 | Uzun sürüşten sonra SLAM kayması 0.70 m bahçe kapısını haritada kapatıyor; agile garden_cafe'ye gidemiyor (uçtan uca test) | orta | Görev 2 (kayıtlı harita + lokalizasyon) |
+| 9 | Uzun sürüşten sonra SLAM kayması 0.70 m bahçe kapısını haritada kapatıyor; agile garden_cafe'ye gidemiyor (uçtan uca test). 2026-12-09: agile'ın haritası doğu yarıda ~1 m kayıyor (çarpışmasız da) | orta | Görev 2 (kayıtlı harita + lokalizasyon) |
 | 10 | Test yayaları (`pedestrian_sim`) ışınlanan statik modeller; fiziksel çarpışma yok, sadece LiDAR görüyor. Robot önünde durarak "kibar" davranıyorlar | düşük | Görev 1 (`<actor>`) |
+| 11 | Dağıtım merkezi spawn noktalarına çok yakın; teleop'ta iki robot da köşesine çarptı. Çarpışma/teker kayması SLAM haritasını kalıcı kaydırıyor (bkz. 2026-12-07 deneyleri) → bilinen pozlu birleştirmede çift duvar | orta | Görev 2 (+ Görev 1: spawn/bina yerleşimi) |
 | 7 | `planner_server` heavy→bahçe bazen `TIMEOUT (207)` döndürüyor (büyük harita + bilinmeyen alan); "yol yok" ile aynı anlam ama süre 2 s | düşük | Görev 3 |
 
 ## Sıradaki adımlar
 
 1. ✅ GitHub reposu açıldı (özel): https://github.com/sevdesosyalaykalayci-maker/campus-delivery-ros2 — ekip arkadaşlarını Settings → Collaborators'tan repo sahibi ekler.
 2. KT0 (H1): herkes klonlar, derler, `bringup.launch.py` açar.
-3. Görev 2: tüm kampüsü haritala, kaydet, localization modu.
+3. Görev 2: ✅ gerçek poz + lokalizasyon hatası ölçümü (`gorev2-slam/lokalizasyon-hatasi`), ✅ otomatik haritalama turu, harita kaydı (KT1), IoU, parametre deneyleri (`gorev2-slam/haritalama`). Sıradaki: kayıtlı haritada lokalizasyon (`localization.launch.py`, H3 → Görev 3 bekliyor), heavy ile teslimat haritası.
 4. ✅ Görev 3: 7 maddenin hepsi `gorev3-nav/robot-awareness` dalında (PR bekliyor). Sıradaki Görev 3 işi: kayıtlı haritada tekrar ölçüm, RPP / MPPI karşılaştırması (H5).
 5. Görev 4: Nav2 `ComputePathToPose` ile robot başına mesafe matrisi.
+
+### 2026-12-08 — Görev 4: hareketli depo ile teslimat turları (dal `gorev4-gorev-atama/hareketli-depo`)
+- **Problem:** X sabit teslimat noktası, taşıyıcı (agile) bir seferde en fazla Y koli taşır. Depo sabit değil:
+  heavy robot bir zaman çizelgesine göre durak durak gezer (`depot_schedule`: konum + varış/ayrılış zamanı).
+  Agile yeniden yüklemeyi deponun o an park ettiği yerde yapar; erken gelirse bekler, depo ayrılmadan yüklemeyi bitirmelidir.
+  Bu, hareketli/zamana bağlı depolu kapasiteli araç rotalama (CVRP) problemi.
+- **Çözüm (`campus_delivery_tasks/mobile_depot.py`, ROS'suz):** turlar ≤ Y koli; sabit bir tur dizisi için tam DP
+  (tur, depo durağı, son nokta) → en erken bitiş; tur içi sıra Held-Karp ile tam (≤ 9 nokta, üstü NN + 2-opt);
+  üstte yerel arama (nokta taşı, iki nokta değiştir, iki turun sırasını değiştir). Amaç: son teslimatın zamanı, eşitlikte mesafe.
+  17 birim testi (kaba kuvvetle karşılaştırma dahil).
+- **Düğümler:** `mobile_depot_manager` (heavy'yi çizelgeye göre `navigate_to_pose` ile sürer ve durağın 2.5 m soluna park ettirir;
+  agile durağın 2.5 m sağındaki yükleme pozunda bekler, teslimatları `plan_executor` üzerinden yapar; durak pozu teslimata boş kalır.
+  Agile yüklerken depo kalkmaz; yükleme süresi kalmadıysa kalan teslimatlar yeniden planlanır),
+  `plan_depot` (ROS'suz plan çıktısı), `distance_matrix` (Nav2 `compute_path_to_pose` ile yol uzunluğu matrisi).
+- **Varsayımlar:** zamanlar görev başlangıcından saniye (sim zamanı); buluşma yalnızca deponun park ettiği duraklarda;
+  depo durakları `campus_layout.yaml` konumları ve `narrow_only` olamaz; her nokta varsayılan 1 koli.
+- **Sim denemeleri (2026-12-10, headless):** 1. koşu: ilk planlar plan_executor bağlanmadan kayboldu; 2. koşu: agile depo
+  durağında bekleyip heavy'yi tıkadı; 3. koşu: 7 teslimattan 6'sı 14 dk içinde, D5 depo park halindeyken aynı noktaya gitmeye
+  çalışıp sıkıştı, depo yükleme sürerken kalktı. Hepsi düzeltildi; turlar plandan ~%30–40 uzun sürdüğü için `speed_mps` 0.6'ya indi.
+- **v1** (sabit teslimat listesi, simde 7/7) dalı: `gorev4-gorev-atama/hareketli-depo-v1`.
+- **Dinamik mod** (`config/mobile_depot_dynamic.yaml`, `dynamic.enabled: true`): başta 5 rastgele koli, her 20 s'de bir yeni koli
+  (rastgele teslimat noktası, `seed` ile tekrarlanabilir, en fazla `max_parcels`). Agile her yeni sefere çıkarken ve her yeniden
+  yüklemede bekleyen tüm kolilerin rotasını baştan hesaplar (`replan_from`), ilk turu alır. Koli yoksa `idle` bekler.
+  `ros2 launch campus_delivery_tasks mobile_depot.launch.py mission_file:=$(ros2 pkg prefix campus_delivery_tasks)/share/campus_delivery_tasks/config/mobile_depot_dynamic.yaml`
+- **Tasarım belgesi:** neyi neden yaptığımız, kararlar ve alternatifler → [GOREV4_TASARIM.md](GOREV4_TASARIM.md).
+
+### 2026-12-10/11 — Görev 4: son durak düzeltmesi, dinamik mod denemeleri (dal `gorev4-gorev-atama/hareketli-depo`, PR #6)
+- **Hata (bulundu ve düzeltildi, `3fa8d36`):** yükleme anındaki yeniden planda (`replan_from(..., loading_at=w)`)
+  bulunulan durak yalnızca `[şimdi, şimdi + load_time_s]` olarak listeye giriyor, durağın kalan penceresi atılıyordu.
+  Son durakta (`depart` yok = ∞) kapasiteden fazla koli bekliyorsa ikinci tur için durak kalmıyor, hepsi `rejected`
+  oluyor ve manager aynı noktada sürekli "yükle → planla" döngüsüne giriyordu (40 kolilik stres testinde 18. kolide kilit).
+  Diğer duraklarda da agile aynı durağa ikinci kez dönüp yükleyemiyordu.
+  Çözüm: durağın kalan kısmı `[şimdi + load_time_s, depart]` (en az bir yükleme sığıyorsa) sonraki turlar için listede kalıyor.
+  Yeni test: `test_reload_at_last_stop_keeps_the_stop`. `test_mobile_depot.py` 23/23 geçiyor.
+- **Çevrimdışı dinamik mod denemeleri** (manager'ın dinamik mantığının ROS'suz birebir kopyası; Öklid mesafe, 0.6 m/s,
+  depo çizelgeye tam uyuyor varsayımı):
+  | Senaryo | Düzeltmeden önce | Düzeltmeden sonra |
+  |---------|------------------|-------------------|
+  | 15 koli, seed 1–10 | 15/15, ort. 14,7 dk (13,2–18,2) | 15/15, ort. 12,3 dk (10,0–13,5) |
+  | 20 koli, seed 11–15 | — | 5/5 başarılı, 20/20, 13,8–15,3 dk |
+  | 40 koli, seed 7 / 4 | 18/40'ta kilit | 40/40, 25,7 / 29,0 dk |
+  Düzeltme 15 kolide ortalama 2,4 dk kazandırıyor: agile artık yakındaki birkaç koliyi bırakıp aynı durağa dönebiliyor.
+  Koli başına bekleme (geliş → teslim) ortalama ~5,5 dk, en kötü ~13 dk.
+- **Gazebo denemesi (2026-12-11, GUI + RViz, NVIDIA):** `3fa8d36` derlendi, iki Nav2 ilk denemede aktif; dinamik görev
+  başladı, ilk tur (P2, P5) teslim edildi, ~1,5 dk sonra elle durduruldu (tam koşu yapılmadı). Kapanışta agile
+  `collision_monitor` segfault (exit -11) verdi, yalnızca kapanırken; çalışmayı etkilemedi.
+- **Sıradaki:** dinamik modun Gazebo'da baştan sona koşusu (15 koli) ve plan/gerçek süre karşılaştırması;
+  `distance_matrix` ile Nav2 yol uzunluklarını kullanıp `speed_mps` kalibrasyonu.
