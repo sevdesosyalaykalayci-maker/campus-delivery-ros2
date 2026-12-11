@@ -1,5 +1,5 @@
 """
-Walking students for navigation tests (madde 4); start after the simulation is running.
+Walking students for navigation tests (item 4); start after the simulation is running.
 
 ros2 launch campus_delivery_navigation pedestrians.launch.py
 ros2 launch campus_delivery_navigation pedestrians.launch.py config:=/path/to/my_peds.yaml

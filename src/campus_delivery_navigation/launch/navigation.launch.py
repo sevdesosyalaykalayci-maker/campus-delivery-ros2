@@ -12,6 +12,7 @@ Plus, once for the fleet (each can be switched off with <arg>:=false):
   robot_obstacle_scan  robot_awareness  other robots -> /<ns>/robots_scan -> costmaps
   traffic_manager      traffic          give-way rule, /<ns>/yielding
   closure_manager (+ costmap_filter_info_server)  keepout   closed paths -> KeepoutFilter
+  speed_zone_manager (+ speed_filter_info_server) speed_zones slow zones -> SpeedFilter
   plan_executor        executor         /fleet/plans -> /<ns>/follow_waypoints
   nav_metrics          metrics          CSV in metrics_dir
 Velocity chain: controller/behaviors -> cmd_vel_nav -> traffic_manager -> cmd_vel_gated
@@ -107,6 +108,7 @@ def _setup(context):
             parameters=[{**sim, 'robots': robots,
                          'radii': [float(robot_values[r]['robot_radius']) for r in robots],
                          'priorities': [int(robot_values[r]['priority']) for r in robots]}]))
+    filter_nodes = []
     if _flag(context, 'keepout'):
         actions += [
             Node(package='campus_delivery_navigation', executable='closure_manager',
@@ -116,11 +118,24 @@ def _setup(context):
                  parameters=[{**sim, 'type': 0, 'filter_info_topic': '/costmap_filter_info',
                               'mask_topic': '/keepout_filter_mask',
                               'base': 0.0, 'multiplier': 1.0}]),
-            Node(package='nav2_lifecycle_manager', executable='lifecycle_manager',
-                 name='lifecycle_manager_filters', output='screen',
-                 parameters=[{**sim, 'autostart': True,
-                              'node_names': ['costmap_filter_info_server']}]),
         ]
+        filter_nodes.append('costmap_filter_info_server')
+    if _flag(context, 'speed_zones'):
+        actions += [
+            Node(package='campus_delivery_navigation', executable='speed_zone_manager',
+                 name='speed_zone_manager', output='screen', parameters=[sim]),
+            Node(package='nav2_map_server', executable='costmap_filter_info_server',
+                 name='speed_filter_info_server', output='screen',
+                 parameters=[{**sim, 'type': 1, 'filter_info_topic': '/speed_filter_info',
+                              'mask_topic': '/speed_filter_mask',
+                              'base': 0.0, 'multiplier': 1.0}]),
+        ]
+        filter_nodes.append('speed_filter_info_server')
+    if filter_nodes:
+        actions.append(Node(
+            package='nav2_lifecycle_manager', executable='lifecycle_manager',
+            name='lifecycle_manager_filters', output='screen',
+            parameters=[{**sim, 'autostart': True, 'node_names': filter_nodes}]))
     if _flag(context, 'executor'):
         actions.append(Node(
             package='campus_delivery_navigation', executable='plan_executor',
@@ -146,6 +161,8 @@ def generate_launch_description():
                               description='last-moment stop before contact (nav2)'),
         DeclareLaunchArgument('keepout', default_value='true',
                               description='closed paths (closure_manager + KeepoutFilter)'),
+        DeclareLaunchArgument('speed_zones', default_value='true',
+                              description='slow zones (speed_zone_manager + SpeedFilter)'),
         DeclareLaunchArgument('executor', default_value='true',
                               description='run /fleet/plans with follow_waypoints'),
         DeclareLaunchArgument('metrics', default_value='true',

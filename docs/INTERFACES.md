@@ -61,6 +61,8 @@ Kurallar
 | `/<ns>/cmd_vel_smoothed` | geometry_msgs/Twist | velocity_smoother | collision_monitor | `collision_monitor:=false` → smoother doğrudan `cmd_vel` |
 | `/<ns>/plan_execution` | std_msgs/String (JSON) | plan_executor (Görev 3) | Görev 4, metrikler | çok duraklı plan ilerlemesi |
 | `/fleet/closed_paths` | std_msgs/String | closure_manager (Görev 3) | Görev 4 | kapalı yol id'leri, virgülle, transient local |
+| `/fleet/speed_zones` | std_msgs/String | senaryo scripti, elle | speed_zone_manager (Görev 3) | `enable:<id>` / `disable:<id>` yavaş bölge |
+| `/<ns>/speed_limit` | nav2_msgs/SpeedLimit | global costmap SpeedFilter | controller_server | yavaş bölgede max hız yüzdesi |
 | `/fleet/nav_metrics` | std_msgs/String (JSON) | nav_metrics (Görev 3) | rapor | hedef başına satır, CSV ile aynı |
 | `/pedestrians/poses` | geometry_msgs/PoseArray | pedestrian_sim (test) / ileride Görev 1 | nav_metrics, RViz | yaya konumları, `map` |
 | `/<ns>/map` | nav_msgs/OccupancyGrid | slam_toolbox | map_merger | çerçeve `<ns>/map`, transient local |
