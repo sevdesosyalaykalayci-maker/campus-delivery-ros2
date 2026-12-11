@@ -50,8 +50,17 @@ benches:              # [x, y, yaw]
 
 # Named places used by delivery requests. pose = [x, y, yaw]
 # narrow_only: true -> reachable only through passages narrower than the heavy robot
+# bays: {<robot>: [x, y, yaw]} -> that robot stops here instead of at `pose`
+#       (plan_executor), so two robots at the same place do not wait for each other.
+#       `pose` stays the place's reference point (task planner distances).
 locations:
-  distribution_center: {pose: [-10.0, -10.5, 1.5708]}
+  distribution_center:
+    pose: [-10.0, -10.5, 1.5708]
+    # one loading bay per robot on the north side, each just south of its spawn point;
+    # 3.5 m apart = well over the traffic rule's conflict distance (0.67 + 0.31 + 0.30 m)
+    bays:
+      heavy: [-11.75, -10.5, 1.5708]
+      agile: [-8.25, -10.5, 1.5708]
   kare_blok:           {pose: [-27.0, 11.5, -1.5708]}
   library:             {pose: [27.0, 11.5, -1.5708]}
   albert_long_hall:    {pose: [0.0, 24.5, 1.5708]}
