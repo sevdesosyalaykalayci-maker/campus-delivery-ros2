@@ -235,6 +235,7 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
   kampüsü heavy ile haritala, bahçeyi agile ile tamamla. Robotlar teslimatta **kayıtlı haritada lokalizasyon** yapacak (H3).
 
 ### 2026-12-11 — Görev 2: kayıtlı haritada lokalizasyon (H3), tur noktalarının otomatik üretimi (dal `gorev2-slam/lokalizasyon`)
+- Kararlar ve gerekçeleri tek yerde: [gorev2_kararlar.md](gorev2_kararlar.md).
 - **`localization.launch.py` (H3):** `nav2_map_server` kayıtlı haritayı `/map`'te yayınlar, robot başına `nav2_amcl`
   `map → <ns>/odom` üretir (başlangıç pozu = spawn, `config/amcl.yaml`). `map → <ns>/map` statik TF'i korunuyor
   (`robot_scan_filter` açılışta bunu bekliyor). Bringup: `ros2 launch campus_delivery_bringup bringup.launch.py localization:=true [map:=<yaml>]`
