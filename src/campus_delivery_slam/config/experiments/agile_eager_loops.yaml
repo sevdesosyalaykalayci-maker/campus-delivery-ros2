@@ -1,0 +1,3 @@
+# H3: drift is corrected too late -> look for loop closures farther away, accept shorter chains
+agile: {loop_search_maximum_distance: 6.0, loop_match_minimum_chain_size: 5,
+        loop_match_minimum_response_coarse: 0.30, loop_match_minimum_response_fine: 0.40}

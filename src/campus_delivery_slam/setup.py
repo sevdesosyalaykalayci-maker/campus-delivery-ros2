@@ -12,7 +12,8 @@ setup(
         ('share/ament_index/resource_index/packages',
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
-        ('share/' + package_name + '/config', glob('config/*')),
+        ('share/' + package_name + '/config', glob('config/*.yaml')),
+        ('share/' + package_name + '/config/experiments', glob('config/experiments/*.yaml')),
         ('share/' + package_name + '/launch', glob('launch/*')),
     ],
     install_requires=['setuptools'],
@@ -31,6 +32,8 @@ setup(
             'map_merger = campus_delivery_slam.map_merger:main',
             'robot_scan_filter = campus_delivery_slam.robot_scan_filter:main',
             'localization_error = campus_delivery_slam.localization_error:main',
+            'mapping_tour = campus_delivery_slam.mapping_tour:main',
+            'map_quality = campus_delivery_slam.map_quality:main',
         ],
     },
 )

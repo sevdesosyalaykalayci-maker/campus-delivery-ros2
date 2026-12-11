@@ -1,5 +1,5 @@
 """
-closure_manager: temporarily closed paths -> Nav2 keepout mask (madde 5).
+closure_manager: temporarily closed paths -> Nav2 keepout mask (item 5).
 
     /fleet/blocked_paths (std_msgs/String)  "close:<id>" | "open:<id>" | "<id>" (= close)
         -> [closure_manager] -> /keepout_filter_mask (OccupancyGrid, "map", transient local)
@@ -75,14 +75,24 @@ def points_in_polygon(px: np.ndarray, py: np.ndarray, poly: Polygon) -> np.ndarr
 
 
 def rasterize(polygons: Iterable[Polygon], origin: Tuple[float, float], width: int,
-              height: int, resolution: float) -> np.ndarray:
-    """int8 grid (height, width): 100 inside any polygon, 0 elsewhere (cell centres)."""
+              height: int, resolution: float, values: Iterable[int] = ()) -> np.ndarray:
+    """
+    int8 grid (height, width) sampled at cell centres: 0 outside every polygon.
+
+    Inside a polygon the cell gets its entry of ``values`` (default 100); where polygons
+    overlap the LOWEST value wins (the stricter speed limit).
+    """
     xs = origin[0] + (np.arange(width) + 0.5) * resolution
     ys = origin[1] + (np.arange(height) + 0.5) * resolution
     px, py = np.meshgrid(xs, ys)
     grid = np.zeros((height, width), dtype=np.int8)
-    for poly in polygons:
-        grid[points_in_polygon(px, py, poly)] = 100
+    polygons, values = list(polygons), list(values)
+    values += [100] * (len(polygons) - len(values))
+    for poly, value in zip(polygons, values):
+        inside = points_in_polygon(px, py, poly)
+        free = inside & (grid == 0)
+        grid[free] = value
+        grid[inside] = np.minimum(grid[inside], value)
     return grid
 
 

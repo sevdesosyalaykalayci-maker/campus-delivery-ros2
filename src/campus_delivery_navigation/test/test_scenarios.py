@@ -4,8 +4,9 @@ from campus_delivery_interfaces.msg import PlanStop
 from campus_delivery_navigation.closure_manager import parse_command, rasterize
 from campus_delivery_navigation.nav_metrics import (box_outline, EventCounter, path_deviation,
                                                     rect_distance)
-from campus_delivery_navigation.pedestrian_sim import walk
+from campus_delivery_navigation.pedestrian_sim import may_step, walk
 from campus_delivery_navigation.plan_executor import onboard_after, plan_to_waypoints
+from campus_delivery_navigation.speed_zone_manager import parse_zone_command
 import numpy as np
 import pytest
 
@@ -78,3 +79,40 @@ def test_event_counter_counts_each_approach_once():
     for v in [0.5, 0.02, 0.01, 0.05, 0.02, 0.2, 0.01]:
         c.update(v)
     assert c.count == 2
+
+
+# ---- speed zones ---------------------------------------------------------------------
+def test_rasterize_values_lowest_wins_on_overlap():
+    big = [(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)]
+    small = [(1.0, 1.0), (2.0, 1.0), (2.0, 2.0), (1.0, 2.0)]
+    for order in ((big, 60, small, 40), (small, 40, big, 60)):
+        g = rasterize([order[0], order[2]], (0.0, 0.0), 50, 50, 0.1, [order[1], order[3]])
+        assert g[35, 35] == 60 and g[15, 15] == 40 and g[45, 45] == 0
+
+
+def test_parse_zone_command():
+    zones = {'campus_square': {}}
+    assert parse_zone_command('enable:campus_square', zones) == ('enable', 'campus_square')
+    assert parse_zone_command('disable: campus_square', zones) == ('disable', 'campus_square')
+    for bad in ('campus_square', 'close:campus_square', 'enable:nope'):
+        with pytest.raises(ValueError):
+            parse_zone_command(bad, zones)
+
+
+def test_speed_zones_config_is_valid():
+    import pathlib
+    import yaml
+    cfg = yaml.safe_load((pathlib.Path(__file__).resolve().parent.parent / 'config' /
+                          'speed_zones.yaml').read_text())
+    for z in cfg['zones'].values():
+        assert 1 <= z['percent'] <= 99 and len(z['polygon']) >= 3
+
+
+def test_pedestrian_attention():
+    robot = [(0.0, 0.0, 0.0, 1.0, 0.75)]           # heavy body at the origin
+    # 1.5 m away, looking at the robot: attentive waits, inattentive walks on
+    assert not may_step((-1.4, 0.0), (-0.7, 0.0), True, robot, 0.25, 1.2)
+    assert may_step((-1.4, 0.0), (-0.7, 0.0), False, robot, 0.25, 1.2)
+    # next step would be inside the body: nobody walks through a robot
+    assert not may_step((-0.6, 0.0), (0.2, 0.0), False, robot, 0.25, 1.2)
+    assert may_step((5.0, 5.0), (5.5, 5.0), True, robot, 0.25, 1.2)

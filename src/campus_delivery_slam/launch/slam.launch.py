@@ -8,6 +8,12 @@ Scans: /<ns>/scan -> robot_scan_filter (other robots removed) -> /<ns>/scan_filt
 Topics: /heavy/map, /agile/map  ->  map_merger  ->  /map  (frame "map")
 
 ros2 launch campus_delivery_slam slam.launch.py
+ros2 launch campus_delivery_bringup bringup.launch.py slam_params:=my_overrides.yaml
+
+slam_params (optional): YAML with parameter overrides on top of config/slam_toolbox.yaml,
+per robot or for all robots, e.g. for parameter experiments:
+    all:   {minimum_travel_distance: 0.2}
+    agile: {correlation_search_space_dimension: 1.0}
 """
 import os
 
@@ -34,6 +40,11 @@ def _setup(context):
     # pass the shared values as a dict instead
     with open(os.path.join(slam_share, 'config', 'slam_toolbox.yaml')) as f:
         base_params = yaml.safe_load(f)['slam_toolbox']['ros__parameters']
+    overrides = {}
+    override_file = LaunchConfiguration('slam_params').perform(context)
+    if override_file:
+        with open(os.path.expanduser(override_file)) as f:
+            overrides = yaml.safe_load(f) or {}
 
     actions = []
     for ns in robots:
@@ -56,6 +67,8 @@ def _setup(context):
                 name='slam_toolbox', namespace=ns, output='screen',
                 parameters=[{
                     **base_params,
+                    **overrides.get('all', {}),
+                    **overrides.get(ns, {}),
                     'use_sim_time': use_sim_time,
                     'use_lifecycle_manager': True,
                     'map_frame': f'{ns}/map',
@@ -83,5 +96,7 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('use_sim_time', default_value='true'),
         DeclareLaunchArgument('robots', default_value='heavy,agile'),
+        DeclareLaunchArgument('slam_params', default_value='',
+                              description='YAML of parameter overrides (all: / <ns>:)'),
         OpaqueFunction(function=_setup),
     ])

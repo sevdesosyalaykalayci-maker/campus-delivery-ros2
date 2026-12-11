@@ -1,0 +1,2 @@
+# H1: odometry slip > search half-width (0.25 m) -> widen the correlation window
+agile: {correlation_search_space_dimension: 1.0}

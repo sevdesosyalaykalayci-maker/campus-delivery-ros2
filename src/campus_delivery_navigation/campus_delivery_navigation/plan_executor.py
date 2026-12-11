@@ -1,5 +1,5 @@
 """
-plan_executor: run Görev 4's multi-stop plans with Nav2 (madde 6).
+plan_executor: run Task 4's multi-stop plans with Nav2 (item 6).
 
     /fleet/plans (campus_delivery_interfaces/DeliveryPlan, one per robot)
         -> stop names -> poses (campus_layout.yaml locations; a location's ``bays.<robot>``
@@ -15,8 +15,8 @@ Outputs:
   /<robot_id>/plan_execution (std_msgs/String, JSON) on every change:
       {"plan": n, "state": "running|succeeded|failed|canceled", "current_stop": i,
        "stops": [...], "missed_stops": [...], "elapsed_s": t}
-current_load_kg / capacity_kg stay 0: weights are not in DeliveryPlan (Görev 4 can fill).
-Turn off with navigation.launch.py executor:=false if Görev 4 runs its own executor.
+current_load_kg / capacity_kg stay 0: weights are not in DeliveryPlan (Task 4 can fill).
+Turn off with navigation.launch.py executor:=false if Task 4 runs its own executor.
 """
 from dataclasses import dataclass, field
 import json

@@ -32,6 +32,7 @@ setup(
             'robot_obstacle_scan = campus_delivery_navigation.robot_obstacle_scan:main',
             'traffic_manager = campus_delivery_navigation.traffic_manager:main',
             'closure_manager = campus_delivery_navigation.closure_manager:main',
+            'speed_zone_manager = campus_delivery_navigation.speed_zone_manager:main',
             'pedestrian_sim = campus_delivery_navigation.pedestrian_sim:main',
             'plan_executor = campus_delivery_navigation.plan_executor:main',
             'nav_metrics = campus_delivery_navigation.nav_metrics:main',
