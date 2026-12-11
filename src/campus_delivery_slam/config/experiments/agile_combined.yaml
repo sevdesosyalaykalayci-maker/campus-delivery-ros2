@@ -1,0 +1,5 @@
+# H1 + H2 + H3 together
+agile: {correlation_search_space_dimension: 1.0,
+        minimum_travel_distance: 0.15, minimum_travel_heading: 0.15,
+        loop_search_maximum_distance: 6.0, loop_match_minimum_chain_size: 5,
+        loop_match_minimum_response_coarse: 0.30, loop_match_minimum_response_fine: 0.40}

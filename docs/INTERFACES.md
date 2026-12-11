@@ -157,6 +157,14 @@ pose_error(est: (x, y, yaw), true: (x, y, yaw)) -> PoseError(dx, dy, along, cros
 wrap_angle(a) -> [-pi, pi)      ErrorStats().add(e); .mean .rmse .max
 ```
 
+`campus_delivery_slam.map_metrics` (ROS'tan bağımsız, harita doğruluğu):
+
+```python
+load_map(yaml_path, offset=(0, 0), pad=1.0) -> (grid int8 [-1/0/100], GridInfo)   # map_server .yaml/.pgm
+reference_outline(layout: dict, info: GridInfo) -> bool (H, W)    # campus_layout.yaml engellerinin dış çizgisi
+compare(grid, ref_outline, res, tol=0.15, region=None) -> MapScore(iou, precision, recall, coverage, mean_dist, ...)
+```
+
 ## 8. Launch giriş noktaları
 
 | Komut | Ne açar |
@@ -164,8 +172,11 @@ wrap_angle(a) -> [-pi, pi)      ErrorStats().add(e); .mean .rmse .max
 | `ros2 launch campus_delivery_bringup bringup.launch.py [gui:=false] [rviz:=false] [nav:=false] [fleet:=false]` | hepsi |
 | `ros2 launch campus_delivery_gazebo sim.launch.py [gui:=false]` | Gazebo + 2 robot + köprüler |
 | `ros2 launch campus_delivery_slam odometry.launch.py [robots:=heavy,agile]` | EKF ×N |
-| `ros2 launch campus_delivery_slam slam.launch.py [robots:=heavy,agile]` | robot_scan_filter + slam_toolbox ×N + map_merger |
+| `ros2 launch campus_delivery_slam slam.launch.py [robots:=heavy,agile] [slam_params:=<yaml>]` | robot_scan_filter + slam_toolbox ×N + map_merger; `slam_params`: `all:` / `<ns>:` altında parametre değişiklikleri (bringup'a da verilebilir) |
 | `ros2 launch campus_delivery_slam ground_truth.launch.py [log_dir:=~/campus_delivery_logs] [error:=true]` | değerlendirme: gerçek poz köprüsü + localization_error (CSV) |
+| `ros2 run campus_delivery_slam mapping_tour [--ros-args -p robots:="['agile']"]` | Nav2 `/<ns>/follow_waypoints` ile `config/mapping_tour.yaml` haritalama turu |
+| `bash src/campus_delivery_slam/scripts/save_maps.sh [klasör]` | `/map` + `/<ns>/map` (.pgm/.yaml) + poz grafikleri (`serialize_map`) |
+| `ros2 run campus_delivery_slam map_quality <klasör\|yaml> [--tol 0.15] [--png <klasör>]` | haritayı `campus_layout.yaml` referansıyla karşılaştırır (IoU) |
 | `ros2 launch campus_delivery_navigation navigation.launch.py [robots:=heavy,agile]` | Nav2 ×N |
 | `ros2 run campus_delivery_tasks fleet_manager` / `demo_requests` | atama servisi / örnek istekler |
 

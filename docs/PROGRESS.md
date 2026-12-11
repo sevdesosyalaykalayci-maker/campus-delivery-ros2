@@ -20,7 +20,7 @@ cd ~/campus-delivery-ros2                 # repo kökü (sevde'nin makinesinde ~
 # sıfırdan kurulum: docs/SETUP.md
 source /opt/ros/jazzy/setup.bash
 colcon build --symlink-install && source install/setup.bash
-colcon test && colcon test-result --verbose        # 29 test: 25 geçti, 4 atlandı (copyright), 0 hata
+colcon test && colcon test-result --verbose        # tümü 0 hata (copyright testleri atlanıyor)
 
 ros2 launch campus_delivery_bringup bringup.launch.py                      # hepsi + RViz + Gazebo GUI
 ros2 launch campus_delivery_bringup bringup.launch.py gui:=false rviz:=false # headless
@@ -175,6 +175,39 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
   Bilinen pozlu `map_merger` için bu doğrudan **çift duvar** demek (bir robotun haritası kayınca diğeriyle hizası bozulur);
   bilinen sorun 8 ve 9'un olası açıklaması. Sıradaki: SLAM parametre ayarı, harita kaydı, kayıtlı haritada lokalizasyon.
 
+### 2026-12-09 — Görev 2: otomatik haritalama turu, harita kaydı (KT1), harita doğruluğu (IoU), parametre deneyleri (dal `gorev2-slam/haritalama`)
+- **`mapping_tour` düğümü + `config/mapping_tour.yaml`:** iki robotu sabit ara nokta rotasında Nav2 `/<ns>/follow_waypoints`
+  ile **aynı anda** sürer (teleop çarpışmaları yok, tekrarlanabilir). Noktalar binalardan ≥1.5 m uzakta; heavy batı + güneybatı,
+  agile doğu + bahçe (0.70 m kapıdan girip çıkıyor) + güney. Nav2 hedefi reddederse kaldığı noktadan 3 kez yeniden dener.
+  **Dünya değişince noktalar güncellenmeli.** Tur ~7.5 dk, 0 kaçırılan nokta.
+- **`scripts/save_maps.sh` (KT1):** çalışan oturumdan tek komutla birleşik `/map` + robot haritaları (`map_saver_cli`, .pgm/.yaml)
+  + slam_toolbox poz grafikleri (`serialize_map`, lokalizasyon modu için). Örnek: `~/campus_delivery_maps/deneyA`.
+- **Harita doğruluğu, `map_metrics` + `map_quality`:** dünya `campus_layout.yaml`'dan üretildiği için gerçek engeller biliniyor →
+  aynı ızgaraya boyanıp sadece dış çizgisi alınır (2B LiDAR yüzey görür). **Toleranslı IoU** = tp/(tp+fp+fn); tp: τ (0.15 m)
+  içinde gerçek yüzeyi olan dolu hücre; fn: görülmüş ama haritada olmayan yüzey (hiç görülmemiş yüzey sayılmaz, `cover` sütunu).
+  Düz IoU 5 cm kaymada ~0'a düşüyor (testte gösterildi). `mean_d`: dolu hücrelerin en yakın gerçek yüzeye ortalama uzaklığı ≈ kayma.
+  `ros2 run campus_delivery_slam map_quality <harita klasörü> [--tol 0.15] [--png <klasör>]`. 12 yeni test.
+- **Deney A (Sude'nin makinesi, mevcut ayarlar):** heavy RMSE **0.14 m** (152 m), agile **0.77 m** (206 m). Harita: batı yarısı
+  IoU 0.74 (τ=0.30 m'de 0.95), **doğu yarısı 0.35** (0.49), heavy haritası 0.76 / kayma 7 cm. Doğu yarısı (agile) ~1 m doğuya
+  kaymış, bahçe dahil → bilinen sorun 9'un açıklaması. Çarpışma yok; kayma agile'ın doğu kenarındaki uzun düz yolda yavaş birikiyor
+  (12 m LiDAR, az özellik, düz duvar dejenereliği: duvar boyunca konum belirsiz — hipotez).
+  Grafikler: [harita vs referans](results/2026-12-09_gorev2_deneyA_harita_vs_referans.png) ·
+  [lokalizasyon hatası](results/2026-12-09_gorev2_deneyA_lokalizasyon_hatasi.png)
+- **Parametre deneyleri** (`slam.launch.py slam_params:=<yaml>` ile robot başına ayar; `scripts/run_slam_experiment.sh`,
+  `config/experiments/`): sadece agile'ın ayarı değişti, heavy kontrol grubu.
+
+| Deney (agile) | Değişiklik | agile RMSE | agile mean_d | heavy RMSE (değişmedi) |
+|---|---|---|---|---|
+| baseline ×3 | — | 0.46 / 0.56 / 0.77 m | 0.23 m | 0.08–0.19 m |
+| wide_search | `correlation_search_space_dimension` 0.5 → 1.0 | 0.51 m | 0.28 m | 0.11 m |
+| frequent_scans | `minimum_travel_distance/heading` 0.3 → 0.15 | 0.68 m | 0.31 m | 0.10 m |
+| eager_loops ×2 | loop arama 3 → 6 m, zincir 10 → 5, eşik 0.35/0.45 → 0.30/0.40 | 0.33 / 0.71 m | 0.18 / 0.31 m | 0.22 / 0.17 m |
+| combined | hepsi | 0.63 m | 0.27 m | (heavy turu başlamadı) |
+
+  Sonuç: **koşudan koşuya değişkenlik (~0.3 m) parametre etkisinden büyük**; hiçbir ayar tekrarlanabilir iyileşme vermedi →
+  `slam_toolbox.yaml` değiştirilmedi. heavy (20 m LiDAR) harita çıkarmada tutarlı biçimde daha iyi → teslimat haritası için öneri:
+  kampüsü heavy ile haritala, bahçeyi agile ile tamamla. Robotlar teslimatta **kayıtlı haritada lokalizasyon** yapacak (H3).
+
 ## Bilinen sorunlar
 
 | # | Sorun | Etki | Kimde |
@@ -186,7 +219,7 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
 | 5 | Dünya şematik; gerçek kampüs ölçüleri yok | — | Görev 1 (H1–H2) |
 | 6 | CPU yükünde controller 20 Hz yerine ~12 Hz (NVIDIA ile tekrar ölçülmeli: `use_nvidia:=true`) | düşük | herkes |
 | 8 | Birleşik `/map`'te sahte çapraz duvar çizgisi (heavy LiDAR'ı yere çarpıyor olabilir: hızlanırken öne yatma) | orta | Görev 2 (+ Görev 1: LiDAR yüksekliği/eğimi) |
-| 9 | Uzun sürüşten sonra SLAM kayması 0.70 m bahçe kapısını haritada kapatıyor; agile garden_cafe'ye gidemiyor (uçtan uca test) | orta | Görev 2 (kayıtlı harita + lokalizasyon) |
+| 9 | Uzun sürüşten sonra SLAM kayması 0.70 m bahçe kapısını haritada kapatıyor; agile garden_cafe'ye gidemiyor (uçtan uca test). 2026-12-09: agile'ın haritası doğu yarıda ~1 m kayıyor (çarpışmasız da) | orta | Görev 2 (kayıtlı harita + lokalizasyon) |
 | 10 | Test yayaları (`pedestrian_sim`) ışınlanan statik modeller; fiziksel çarpışma yok, sadece LiDAR görüyor. Robot önünde durarak "kibar" davranıyorlar | düşük | Görev 1 (`<actor>`) |
 | 11 | Dağıtım merkezi spawn noktalarına çok yakın; teleop'ta iki robot da köşesine çarptı. Çarpışma/teker kayması SLAM haritasını kalıcı kaydırıyor (bkz. 2026-12-07 deneyleri) → bilinen pozlu birleştirmede çift duvar | orta | Görev 2 (+ Görev 1: spawn/bina yerleşimi) |
 | 7 | `planner_server` heavy→bahçe bazen `TIMEOUT (207)` döndürüyor (büyük harita + bilinmeyen alan); "yol yok" ile aynı anlam ama süre 2 s | düşük | Görev 3 |
@@ -195,6 +228,6 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
 
 1. ✅ GitHub reposu açıldı (özel): https://github.com/sevdesosyalaykalayci-maker/campus-delivery-ros2 — ekip arkadaşlarını Settings → Collaborators'tan repo sahibi ekler.
 2. KT0 (H1): herkes klonlar, derler, `bringup.launch.py` açar.
-3. Görev 2: ✅ gerçek poz + lokalizasyon hatası ölçümü (`gorev2-slam/lokalizasyon-hatasi`). Sıradaki: SLAM parametre ayarı, tüm kampüsü haritala, kaydet (KT1), harita doğruluğu (IoU), localization modu.
+3. Görev 2: ✅ gerçek poz + lokalizasyon hatası ölçümü (`gorev2-slam/lokalizasyon-hatasi`), ✅ otomatik haritalama turu, harita kaydı (KT1), IoU, parametre deneyleri (`gorev2-slam/haritalama`). Sıradaki: kayıtlı haritada lokalizasyon (`localization.launch.py`, H3 → Görev 3 bekliyor), heavy ile teslimat haritası.
 4. ✅ Görev 3: 7 maddenin hepsi `gorev3-nav/robot-awareness` dalında (PR bekliyor). Sıradaki Görev 3 işi: kayıtlı haritada tekrar ölçüm, RPP / MPPI karşılaştırması (H5).
 5. Görev 4: Nav2 `ComputePathToPose` ile robot başına mesafe matrisi.
