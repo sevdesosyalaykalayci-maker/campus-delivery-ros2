@@ -338,6 +338,23 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
   depo sürerken heavy `NAVIGATING`, park hâlinde `IDLE`. `east_walkway` çiti depo engineering'de tam bölgenin kenarına park ettiği
   için hiç konamadı (güvenlik kuralı) → senaryoda `garden_gate` ile değiştirildi. agile'da 1 çarpışma (min 0.017 m, 475 s), açık.
 
+### 2026-12-11 — Görev 1: Güney Kampüs ölçekli planı, H1 (dal `gorev1-dunya/kampus-plani`)
+- **Kaynaklar:** OpenStreetMap (bina çokgenleri, yollar, merdivenler) + Boğaziçi oryantiring haritası (1:4000; haritacı
+  Büşra Nur Kulakoğlu, 2017; güncelleme Mehmet Akif Öğrenir, Mart 2026; oryantiringci arkadaşlarımızın desteğiyle).
+  Atıflar [KAMPUS_PLANI.md](KAMPUS_PLANI.md) §1'de.
+- **Çerçeve:** x doğu, y kuzey; orijin Güney Meydan'ın merkezi (beş yaya yolunun buluştuğu OSM düğümü). Simülasyon alanı
+  **330 × 315 m** (x −240…90, y −215…100): meydan, Perkins / Anderson, Rektörlük yanından inen yol, Güney Yemekhane,
+  virajlı yol. `src/campus_delivery_gazebo/data/campus_frame.yaml`.
+- **Oryantiring haritası OSM'ye oturtuldu** (kontrol noktası seçmeden: kaba ölçek/dönme araması + OpenCV ECC): ölçek
+  1:4008, harita kuzeyden 2.1° dönük, birebir eşleşen 22 binada merkez farkı medyan 1.9 m; Dodge Hall, Rektörlük Konutu,
+  Natuk Birkan'da 10–13 m (H2'de uydudan kontrol). Karar: binalar OSM'den, ağaç / duvar / zemin türü haritadan.
+- **Çıktılar:** plan görseli `docs/img/kampus_plani.jpg`; 33 binanın köşe koordinatları `docs/kampus_binalari.csv` ve
+  tablosu KAMPUS_PLANI.md §5'te; pencerede 2.3 km araç yolu, 1.5 km yaya yolu, 509 m merdiven.
+- **Araçlar** `src/campus_delivery_gazebo/tools/` (çalışma zamanında kullanılmaz, kurulmaz): `osm_fetch.py`,
+  `georef_orienteering.py`, `campus_plan.py`, ortak `campus_geo.py` ve `orienteering_map.py`. Test `test_campus_geo.py` (4).
+- Dünya (`campus_layout.yaml`) **henüz değişmedi**. H2 kararları (döndürülmüş bina formatı, kampüs sınırı, virajlı yolun
+  yumuşatılması, sürülebilir alan, zemin dokuları, konumlar) ve Görev 2/3'e etkisi KAMPUS_PLANI.md §6'da.
+
 ## Bilinen sorunlar
 
 | # | Sorun | Etki | Kimde |
@@ -346,7 +363,7 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
 | 2 | ~~İki robot aynı anda gidince yol verme yok~~ ✅ `traffic_manager`. Kalan: heavy'nin agile'ın **tam yolunda park etmesi** (heavy hedefini bitirmiş) durumunda agile etrafından dolaşmalı, dar geçitte dolaşamaz → Görev 4 park noktalarını yol dışına koymalı | düşük | Görev 3/4 |
 | 3 | Bilinmeyen alanda plan (`allow_unknown`) → robot önce duvar arkasına plan yapıp sonra düzeltiyor; bahçe tam haritalanmadan heavy'ye "yol yok" cevabı garanti değil | orta | Görev 2/3 (önce haritala, sonra kayıtlı haritada çalış) |
 | 4 | heavy skid-steer kayması: kalibrasyon yaklaşık; EKF IMU ile düzeltiyor | düşük | Görev 1/2 |
-| 5 | Dünya şematik; gerçek kampüs ölçüleri yok | — | Görev 1 (H1–H2) |
+| 5 | Dünya şematik; gerçek kampüs ölçüleri yok. Ölçekli plan hazır ([KAMPUS_PLANI.md](KAMPUS_PLANI.md)), layout H2'de | — | Görev 1 (H1–H2) |
 | 6 | CPU yükünde controller 20 Hz yerine ~12 Hz (NVIDIA ile tekrar ölçülmeli: `use_nvidia:=true`) | düşük | herkes |
 | 8 | Birleşik `/map`'te sahte çapraz duvar çizgisi (heavy LiDAR'ı yere çarpıyor olabilir: hızlanırken öne yatma) | orta | Görev 2 (+ Görev 1: LiDAR yüksekliği/eğimi) |
 | 9 | Uzun sürüşten sonra SLAM kayması 0.70 m bahçe kapısını haritada kapatıyor; agile garden_cafe'ye gidemiyor (uçtan uca test). 2026-12-09: agile'ın haritası doğu yarıda ~1 m kayıyor (çarpışmasız da) | orta | Görev 2 (kayıtlı harita + lokalizasyon) |

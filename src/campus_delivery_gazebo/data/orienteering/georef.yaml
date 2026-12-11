@@ -1,0 +1,27 @@
+# Orienteering map pixels (u right, v down, 300 dpi render) -> campus metres:
+#   x = a*u + b*v + c,  y = d*u + e*v + f   with [[a, b, c], [d, e, f]] below.
+# Made by tools/georef_orienteering.py; see docs/KAMPUS_PLANI.md.
+source:
+  file: bogazici_guney_oryantiring.pdf
+  render_dpi: 300
+  render: gs -sDEVICE=png16m -r300 (see tools/orienteering_map.py)
+pixel_to_campus:
+- - 0.338510335
+  - -0.012481385
+  - -667.353786227
+- - -0.009041217
+  - -0.339824419
+  - 888.885694324
+map_scale: 1:4008
+rotation_deg: -1.817
+shear_deg: 0.574
+map_up_from_true_north_deg: 2.103
+fit:
+  iou: 0.669
+  buildings_matched: 22
+  centroid_error_m:
+    median: 1.91
+    p90: 9.64
+    max: 13.2
+  osm_buildings_not_on_map: 9
+made: '2026-12-11'

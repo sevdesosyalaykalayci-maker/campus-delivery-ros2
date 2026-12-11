@@ -64,9 +64,9 @@ Durum işaretleri: ✅ bitti · 🟡 devam ediyor · ⬜ başlanmadı
 | # | İş | Durum |
 |---|----|-------|
 | 2.1 | Şematik ilk dünya: meydan, binalar, yollar, dar geçit, dağıtım merkezi | ✅ ilk sürüm |
-| 2.2 | Gerçek yerleşimi oturt: OpenStreetMap / Google Earth'ten ölçekli plan → bina konumları (Kuzey/Güney Kampüs meydanı, Kare Blok, Albert Long Hall, Kütüphane, Yemekhane, M Blok vb.) | ⬜ |
+| 2.2 | Gerçek yerleşimi oturt: OpenStreetMap / Google Earth'ten ölçekli plan → bina konumları (Kuzey/Güney Kampüs meydanı, Kare Blok, Albert Long Hall, Kütüphane, Yemekhane, M Blok vb.) | 🟡 ölçekli plan + bina tablosu hazır ([KAMPUS_PLANI.md](docs/KAMPUS_PLANI.md)); layout H2 |
 | 2.3 | Statik engeller: banklar, ağaçlar, duvarlar, saksılar | 🟡 birkaç tane var |
-| 2.4 | Teslimat noktaları (≥6) + dağıtım merkezi → `config/locations.yaml` ile tek kaynak | ✅ ilk sürüm |
+| 2.4 | Teslimat noktaları (≥6) + dağıtım merkezi → `campus_layout.yaml` (`locations`) tek kaynak | ✅ ilk sürüm |
 | 2.5 | Dar geçitler (≤0.7 m): sadece agile robotun sığacağı en az 2 kısa yol | ✅ 1 tane |
 | 2.6 | Yollar farklı genişlikte; kapanabilir yol (bariyer modeli, servis ile ekle/kaldır) | ⬜ |
 
