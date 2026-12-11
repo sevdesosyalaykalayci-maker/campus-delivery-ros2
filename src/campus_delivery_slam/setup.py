@@ -35,6 +35,7 @@ setup(
             'localization_error = campus_delivery_slam.localization_error:main',
             'mapping_tour = campus_delivery_slam.mapping_tour:main',
             'map_quality = campus_delivery_slam.map_quality:main',
+            'make_tour = campus_delivery_slam.make_tour:main',
         ],
     },
 )
