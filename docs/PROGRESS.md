@@ -376,6 +376,43 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
   her konuma ulaşabilirliği, viraj yarıçapı, kapı genişliği, kayıtlı SDF'nin güncelliği).
 - Taşınmayan dosyalar (eski koordinatlar): `closures.yaml`, `speed_zones.yaml`,
   `pedestrians.yaml`, `bays.yaml` (Görev 3), `mapping_tour.yaml`, `maps/campus.pgm` (Görev 2).
+  → 2026-12-12'de taşındı (aşağıda).
+
+### 2026-12-12 — Görev 1: ekip dosyaları yeni dünyaya taşındı, ilk uçtan uca deneme (dal `gorev1-dunya/kampus-plani`)
+
+- **Yedek:** değişen ekip dosyalarının şematik dünyadaki hâlleri `legacy/schematic_world/`
+  altında, depodaki yollarıyla birebir (`COLCON_IGNORE`: derlenmez). Geri dönüş komutu oradaki
+  README'de; aynı içerik git'te `202c921`. Ekip kararına göre biri silinir.
+- **Görev 3 (kimlikler aynı, yalnız koordinatlar):** `closures.yaml`, `speed_zones.yaml`,
+  `pedestrians.yaml`, `bays.yaml`; `test_barriers.py` depo duvarını artık
+  `campus_layout.yaml`'dan okuyor. Yeni yerler ve denetim: [KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.5.
+- **Görev 2:** `make_tour` büyük dünyada bitmiyordu → `tour_planner` görünürlüğü yalnız ışınların
+  çevresinde, erişilebilirliği `ndimage.label` ile hesaplıyor (eski dünyada birebir aynı sonuç,
+  22 s → 6 s); `make_tour --max-points`. `mapping_tour.yaml` yeniden üretildi: robot başına 60
+  nokta, heavy yüzeylerin %65'ini, agile %46'sını görüyor (4.5 dk, 1.5 GB). `map_quality
+  --plan-resolution`; `maps/campus.*` 0.10 m plan haritası (SLAM koşusu değil).
+- **Testler:** navigation 47, slam 39, gazebo 11 geçti; `ament_flake8` temiz.
+- **Uçtan uca, kayıtlı harita + AMCL** (`localization:=true`, demo senaryosu, headless, bu dizüstü,
+  RTF 0.2–0.65): agile **6/6** durak (0.70 m kapıdan kafe bahçesi dahil), heavy **5/6**
+  (mühendislik ve kütüphane teslim; yemekhaneye planlayıcı yol bulamadı). 15 hedef, ~1 km yol,
+  0 çarpışma, 3 ramak kala (agile, en yakın 0.04 m). CSV: [results/2026-12-12_gorev1_e2e_kayitli_harita_nav_metrics.csv](results/2026-12-12_gorev1_e2e_kayitli_harita_nav_metrics.csv).
+- **Bulunan sorunlar** (aşağıda bilinen sorunlar 12–15):
+  - heavy → yemekhane: SmacPlanner2D `max_iterations` 1 M'de duruyor (yamaçtaki sürülemeyen alan
+    doğrudan hattı kesiyor, A* geniş alan tarıyor). Simülasyonsuz ölçüm, aynı harita ve costmap:
+    4 M ile kütüphane → yemekhane 249.7 m 1.4 s'de, depo → yemekhane 287.7 m 1.35 s'de bulunuyor.
+    Simülasyon yükünde önce 2 s süre sınırına takılıp "no valid path found" diyor. Öneri
+    (Görev 3, `nav2_template.yaml`): `max_iterations: 4000000`, `max_planning_time: 5.0`.
+  - İlk AMCL denemesinde `robot_obstacle_scan` açılışta takıldı (süreç canlı, yayın yok) →
+    `collision_monitor` "invalid source" ile iki robotu depoda durdurdu. Aynı düğümün ikinci
+    kopyası başlatılınca robotlar yürüdü. Tekrar denemede açılış kopyası, yayıncı bazında kontrol
+    edilen ilk 25 dk boyunca yayın yaptı (yedek kopya yine açıktı). Aralıklı, nedeni bulunamadı.
+  - agile Kare Blok yolunda (7.3, −130.3) çit ucu ile merdiven arasındaki ~1.0–1.3 m boşlukta U
+    dönüşü yapamadı (RPP "collision ahead"); üçüncü denemede 14 kurtarma ile geçti. Dünyada çit
+    ile bina/merdiven arasında 1.3 m'den dar 90 nokta var → üreteçte dar boşlukları kapatmak (Görev 1).
+  - SLAM modu (haritalanmamış dünya, birleşik harita 0.05 m'de 42 M hücre): ~6 GB bellek, iki
+    planlayıcı da %100 CPU; heavy yalnız ilk hedefini (9.4 m) yaptı, agile depoda kaldı; uzak
+    hedeflerde "no valid path", `clear_entirely_global_costmap` zaman aşımı. CSV:
+    [results/2026-12-12_gorev1_e2e_slam_nav_metrics.csv](results/2026-12-12_gorev1_e2e_slam_nav_metrics.csv). Bu dizüstünde önce haritalama, sonra kayıtlı haritada teslimat.
 
 ## Bilinen sorunlar
 
@@ -385,13 +422,17 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
 | 2 | ~~İki robot aynı anda gidince yol verme yok~~ ✅ `traffic_manager`. Kalan: heavy'nin agile'ın **tam yolunda park etmesi** (heavy hedefini bitirmiş) durumunda agile etrafından dolaşmalı, dar geçitte dolaşamaz → Görev 4 park noktalarını yol dışına koymalı | düşük | Görev 3/4 |
 | 3 | Bilinmeyen alanda plan (`allow_unknown`) → robot önce duvar arkasına plan yapıp sonra düzeltiyor; bahçe tam haritalanmadan heavy'ye "yol yok" cevabı garanti değil | orta | Görev 2/3 (önce haritala, sonra kayıtlı haritada çalış) |
 | 4 | heavy skid-steer kayması: kalibrasyon yaklaşık; EKF IMU ile düzeltiyor | düşük | Görev 1/2 |
-| 5 | Dünya şematikti. Gerçek ölçekli dünya hazır ([KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6); diğer görevlerin koordinat dosyaları taşınacak | — | Görev 1 (H1–H2) |
+| 5 | ~~Dünya şematikti~~ ✅ Gerçek ölçekli dünya ([KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6) ve ekip dosyaları taşındı (§6.5); eski hâller `legacy/schematic_world/`. Kalan: yeni dünyanın gerçek SLAM haritası | — | Görev 1 (+ Görev 2: harita) |
 | 6 | CPU yükünde controller 20 Hz yerine ~12 Hz (NVIDIA ile tekrar ölçülmeli: `use_nvidia:=true`) | düşük | herkes |
 | 8 | Birleşik `/map`'te sahte çapraz duvar çizgisi (heavy LiDAR'ı yere çarpıyor olabilir: hızlanırken öne yatma) | orta | Görev 2 (+ Görev 1: LiDAR yüksekliği/eğimi) |
 | 9 | Uzun sürüşten sonra SLAM kayması 0.70 m bahçe kapısını haritada kapatıyor; agile garden_cafe'ye gidemiyor (uçtan uca test). 2026-12-09: agile'ın haritası doğu yarıda ~1 m kayıyor (çarpışmasız da) | orta | Görev 2 (kayıtlı harita + lokalizasyon) |
 | 10 | Test yayaları (`pedestrian_sim`) ışınlanan statik modeller; fiziksel çarpışma yok, sadece LiDAR görüyor. Robot önünde durarak "kibar" davranıyorlar | düşük | Görev 1 (`<actor>`) |
 | 11 | Dağıtım merkezi spawn noktalarına çok yakın; teleop'ta iki robot da köşesine çarptı. Çarpışma/teker kayması SLAM haritasını kalıcı kaydırıyor (bkz. 2026-12-07 deneyleri) → bilinen pozlu birleştirmede çift duvar. Gerçek ölçekli dünyada başlangıç noktaları depo köşelerinden ≥ 9 m uzakta (Görev 1, H2) | orta | Görev 2 (+ Görev 1: spawn/bina yerleşimi) |
 | 7 | `planner_server` heavy→bahçe bazen `TIMEOUT (207)` döndürüyor (büyük harita + bilinmeyen alan); "yol yok" ile aynı anlam ama süre 2 s | düşük | Görev 3 |
+| 12 | Gerçek ölçekli dünyada heavy yemekhaneye yol bulamıyor: SmacPlanner2D `max_iterations` (1 M) ve `max_planning_time` (2 s) yetmiyor; 4 M ile 1.4 s'de buluyor (2026-12-12) | yüksek | Görev 3 (`nav2_template.yaml`) |
+| 13 | `robot_obstacle_scan` bir denemede açılışta takıldı → `collision_monitor` "invalid source" ile robotları durdurdu; aralıklı, nedeni bilinmiyor (2026-12-12) | yüksek | Görev 3 |
+| 14 | Çit ile bina/merdiven arasında 1.3 m'den dar 90 boşluk; agile Kare Blok yolunda böyle bir boşlukta U dönüşünde takıldı (3. denemede geçti) | orta | Görev 1 (üreteçte dar boşlukları kapat) |
+| 15 | SLAM modunda birleşik harita 0.05 m'de 42 M hücre: bu dizüstünde planlayıcılar uzak hedefe yol bulamıyor, ~6 GB bellek | orta | Görev 2/3 (birleştirici 0.10 m ya da önce haritalama) |
 
 ## Sıradaki adımlar
 

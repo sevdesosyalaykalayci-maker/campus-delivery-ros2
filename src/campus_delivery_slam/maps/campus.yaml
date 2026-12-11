@@ -1,7 +1,11 @@
+# Plan map of the real-scale South Campus world (Görev 1, H2): the map a perfect SLAM
+# would build, from campus_layout.yaml at 0.10 m (map_quality --export-plan
+# --plan-resolution 0.1).  Not a SLAM run: replace it with a saved map (save_maps.sh)
+# once the new world is mapped.  Schematic-world map (Deney A): legacy/schematic_world/.
 image: campus.pgm
 mode: trinary
-resolution: 0.050
-origin: [-46.000, -39.000, 0]
+resolution: 0.1
+origin: [-241.0, -216.0, 0.0]
 negate: 0
 occupied_thresh: 0.65
 free_thresh: 0.196

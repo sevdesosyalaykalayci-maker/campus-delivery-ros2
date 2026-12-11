@@ -207,17 +207,49 @@ yüzü binaya dönük olarak hesaplanır (`near` / `toward` / `shift`).
   çevresindeki hücrelerde hesaplayacak şekilde güncellendi (42 M hücrelik ızgarada 0.6 s).
   Görev 4'ün `mobile_depot.clear_of_buildings` fonksiyonu yaw'ı yok sayıyor (binaları eksene
   hizalı varsayıyor); çalışıyor ama döndürülmüş binalarda depo kaçırma payı kaba kalır.
-- Eski şema dünyanın koordinatlarını taşıyan dosyalar yeni dünyaya taşınmadı: Görev 3'ün
-  `closures.yaml`, `speed_zones.yaml`, `pedestrians.yaml`, `bays.yaml`; Görev 2'nin
-  `mapping_tour.yaml` ve kayıtlı `maps/campus.pgm`.
+- Eski şema dünyanın koordinatlarını taşıyan ekip dosyaları yeni dünyaya taşındı (§6.5);
+  eski hâlleri `legacy/schematic_world/` altında duruyor.
 - Alan ~15 kat büyüdü: 0.05 m çözünürlükte tüm sınır 6640 × 6340 ≈ 42 M hücre. Denemede
   (başsız Gazebo + iki robotun SLAM'i + `map_merger`, 2026-12-11) birleşik `/map` 6640 × 6340
   hücre (saniyede bir ~42 MB) çıktı ve gerçek zaman oranı ~0.95'ten 0.5–0.75'e düştü. `map_merger`
   ızgarası ve Nav2 global costmap için 0.10 m önerilir (4 kat az hücre; Görev 2 / 3 kararı).
   `map_merger`'ın `resolution` parametresi `slam.launch.py`'de dışarı açık değil.
-- Görev 2'nin `make_tour` aracı (haritalama turu planı) yeni dünyada varsayılan ayarlarla
-  15 dakikada bitmedi; daha seyrek aday aralığı ya da kaba ızgara gerekiyor.
+- Görev 2'nin `make_tour` aracı yeni dünyada bitmiyordu: her aday nokta için tüm kampüs
+  boyutunda bir görünürlük ızgarası tutuyordu (binlerce aday × 10 M hücre). `tour_planner`
+  artık görünürlüğü adayın çevresindeki pencerede hesaplayıp yalnız hücre indekslerini
+  saklıyor; algoritma aynı, şema dünyada çıktı birebir aynı (§6.5).
 - Dünya düz; gerçek eğim yok. Yokuşlar çitlerle temsil ediliyor.
+
+### 6.5 Taşınan ekip dosyaları
+
+Kimlikler (bölge, yaya ve konum adları) ve senaryolar değişmedi; yalnız koordinatlar yeni
+dünyadaki karşılıklarına taşındı. Eski hâller `legacy/schematic_world/` altında, depodaki
+yollarıyla birebir; geri dönüş komutu oradaki README'de.
+
+![Yeni dünyada kapatılabilir yollar, yavaş bölgeler, yaya yolları ve depo duruş noktaları](img/dunya_ekip_bolgeleri.jpg)
+
+| Dosya (sahibi) | Yeni dünyada |
+|---|---|
+| `closures.yaml` (Görev 3) | `square_center`: meydan parkının ortasındaki yol kavşağı · `garden_gate`: kafe bahçesinin 0.70 m kapısı (çit kapının 0.6 m dışında) · `east_walkway`: Perkins girişinin güneyindeki yürüme yolu (asfalt açık kalır) · `albert_lawn`: Albert Long Hall önündeki çim |
+| `speed_zones.yaml` (Görev 3) | `campus_square`: meydan parkının ortası (50 × 45 m) · `distribution_center`: depo önü, iki duruş noktası içinde · giriş bölgeleri konum pozunun çevresinde 7 m derin × 12 m cephe boyunca: Social Hall, Güney Yemekhane, Washburn (kapalı başlar) |
+| `pedestrians.yaml` (Görev 3) | aynı altı rol: depo çıkış şeridini kesen, meydanda kuzey–güney ve çapraz yürüyen (dikkatsiz), kafe kapısının önünden geçen, Social Hall ve yemekhane girişlerinden 2 m uzaktan geçen |
+| `bays.yaml` (Görev 3) | `campus_layout.yaml`'daki depo duruş noktalarıyla aynı (layout'taki kazanır); `test_barriers.py` depo duvarını artık layout'tan okuyor |
+| `mapping_tour.yaml` (Görev 2) | `make_tour` ile üretildi (aşağıda) |
+| `maps/campus.pgm/.yaml` (Görev 2) | plan haritası: kusursuz bir SLAM'in çıkaracağı harita, 0.10 m (`map_quality --export-plan --plan-resolution 0.1`); SLAM koşusu değil, yeni dünya haritalanınca kayıtlı haritayla değiştirilmeli |
+
+Denetim (`legacy` dışı her şey için): yaya yollarının engellere en yakın mesafesi 2.0 m, kafe
+kapısına 3.9 m; her kapatılabilir yol tek tek kapatıldığında iki robot da bütün konumlarına
+ulaşıyor (`garden_gate` kapalıyken çevik robot kafeye ulaşamıyor; beklenen).
+
+Kayıtlı harita neden 0.10 m: AMCL haritanın her hücresi için bir mesafe tablosu kurar
+(~16 bayt/hücre). 0.05 m'de 42 M hücre robot başına ~670 MB eder; 0.10 m'de 10.5 M hücre
+~170 MB. Dosya 10.5 MB, git'te sıkıştırılmış ~0.14 MB. SLAM 0.05 m'de çalışmaya devam ediyor.
+
+İlk uçtan uca deneme (kayıtlı harita + AMCL, demo senaryosu, 2026-12-12): agile 6/6 durak
+(kafe bahçesi dahil), heavy 5/6, 0 çarpışma. Taşınan bölgeler, yayalar ve duruş noktaları
+senaryoda çalıştı. heavy'nin yemekhane yolu planlayıcının arama sınırına takıldı; agile Kare
+Blok yakınında çit ile merdiven arasındaki dar boşlukta zorlandı. Ayrıntılar ve öneriler:
+[PROGRESS.md](PROGRESS.md) 2026-12-12 ve bilinen sorunlar 12–15.
 
 ## 7. Yeniden üretme
 

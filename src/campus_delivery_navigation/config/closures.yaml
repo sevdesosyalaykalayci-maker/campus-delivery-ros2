@@ -11,18 +11,21 @@
 # closed:   state at start-up (true = permanent keepout, e.g. lawns / stairs).
 # barriers: construction fences [[x1, y1, x2, y2], ...] placed in Gazebo while the zone is
 #           closed (closure_manager mode physical|both); default = the polygon outline.
+#
+# Real-scale South Campus world (Görev 1, H2 - docs/KAMPUS_PLANI.md §6): same ids, new places.
+# The schematic-world version is kept in legacy/schematic_world/.
 resolution: 0.10          # mask resolution (m); extent = campus_layout.yaml boundary
 zones:
-  square_center:          # middle of the square, between the benches
-    polygon: [[-2.0, -11.0], [2.0, -11.0], [2.0, -3.0], [-2.0, -3.0]]
+  square_center:          # junction of the paths in the middle of the South Square park
+    polygon: [[-3.0, -6.0], [7.0, -6.0], [7.0, 2.0], [-3.0, 2.0]]
     closed: false
   garden_gate:            # the 0.70 m gate of the walled garden (agile-only path)
-    polygon: [[13.2, 2.2], [14.8, 2.2], [14.8, 3.8], [13.2, 3.8]]
-    barriers: [[13.3, 2.4, 14.7, 2.4]]
+    polygon: [[68.87, -28.27], [70.05, -27.17], [68.95, -26.0], [67.78, -27.09]]
+    barriers: [[68.95, -28.06, 68.0, -27.03]]     # 0.6 m outside the gate, along the wall
     closed: false
-  east_walkway:           # walkway in front of engineering
-    polygon: [[18.0, -15.0], [24.0, -15.0], [24.0, -9.0], [18.0, -9.0]]
+  east_walkway:           # walkway south of the engineering (Perkins Hall) entrance;
+    polygon: [[-186.0, 17.0], [-176.5, 17.0], [-176.5, 22.0], [-186.0, 22.0]]   # road open
     closed: false
-  albert_lawn:            # lawn in front of Albert Long Hall (example permanent keepout)
-    polygon: [[-6.0, 14.0], [6.0, 14.0], [6.0, 19.0], [-6.0, 19.0]]
+  albert_lawn:            # lawn of the square in front of Albert Long Hall (example keepout)
+    polygon: [[-14.0, -33.0], [-2.0, -33.0], [-2.0, -26.0], [-14.0, -26.0]]
     closed: false
