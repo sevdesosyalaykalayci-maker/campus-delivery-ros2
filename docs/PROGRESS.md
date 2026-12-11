@@ -175,6 +175,20 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
   Bilinen pozlu `map_merger` için bu doğrudan **çift duvar** demek (bir robotun haritası kayınca diğeriyle hizası bozulur);
   bilinen sorun 8 ve 9'un olası açıklaması. Sıradaki: SLAM parametre ayarı, harita kaydı, kayıtlı haritada lokalizasyon.
 
+### 2026-12-11 — Görev 3: fiziksel çit, yükleme noktası, senaryo; entegrasyon testi (dal `gorev3-nav/fiziksel-bariyer`, PR #8)
+- Kararlar ve durum tek yerde: [gorev3_kararlar.md](gorev3_kararlar.md).
+- `closure_manager` kapanan bölgeye Gazebo'da turuncu çit koyar (`closure_mode:=keepout|physical|both`, varsayılan `both`),
+  açılınca yerin altına alır. `plan_executor` konumun `bays.<robot>` pozunu destekler. `scenario_runner` + `scenario.launch.py`.
+- Bulunan hata: `bringup`'ta `sim.launch.py`'nin `world` argümanı (.sdf yolu) `navigation.launch.py`'ye sızıyordu → argüman `gz_world_name`.
+- **Entegrasyon testi** (dal `entegrasyon` = main + `gorev2-slam/map-merge-karsilastirma` + `gorev4-gorev-atama/hareketli-depo` +
+  `gorev3-nav/speed-filter` + bu dal; sevde'nin Ubuntu'su, headless, NVIDIA, RTF ≈ 1.0):
+  - `colcon build` 7/7; `colcon test` 117 testten 116 geçti, tek hata `test_mobile_depot.py:295` E302 (flake8, Görev 4).
+  - Demo senaryosu: 6 istek planlandı; 60. s'de `barrier_square_center_0..3` çıktı, 300. s'de gizlendi. agile 6/6 durak (≈375 s).
+    heavy 8. dakikada 3/6'daydı: ilk dağıtım merkezi hedefi aborted (17 kurtarma), yeniden denemede başarılı; yield 29–48 s.
+    0 çarpışma, 1 ramak kala (agile, 0.144 m).
+  - `closure_mode:=physical` (maske yok): heavy (−12.5,−8) → (4,−3) çiti LiDAR'la görüp kuzeyinden dolandı, SUCCEEDED.
+- Sıradaki Görev 3 işi: heavy'nin dağıtım merkezinde takılması (aynı alım noktası + yol verme; `bays` Görev 1 layout'una eklenirse çözülür).
+
 ## Bilinen sorunlar
 
 | # | Sorun | Etki | Kimde |
