@@ -335,6 +335,33 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
 - Sıradaki Görev 1 işleri: dağıtım merkezinde robot başına yükleme noktası (`bays`), spawn ↔ dağıtım merkezi yerleşimi
   (bilinen sorun 11), gerçek ölçekli kampüs (bilinen sorun 5, H2).
 
+### 2026-12-11 — Görev 1: dağıtım merkezinde robot başına yükleme noktası (dal `gorev1-dunya/yukleme-noktalari`)
+- **`campus_layout.yaml`:** `distribution_center` için `bays`: heavy (−11.75, −10.5), agile (−8.25, −10.5), ikisi de
+  kuzeye bakıyor, her biri kendi spawn noktasının hemen güneyinde, aralarında 3.5 m (trafik kuralının çakışma mesafesi
+  0.67 + 0.31 + 0.30 = 1.28 m). `plan_executor` bunları zaten okuyor (Görev 3, K12). `pose` (−10, −10.5) yerinde kaldı:
+  Görev 4'ün planlayıcısı mesafeleri ondan hesaplıyor, `mobile_depot_manager` kendi sağ/sol ofsetlerini kullanıyor.
+- **Dünya:** her yükleme noktası Gazebo'da renkli bir disk (heavy turuncu, agile mavi; sadece görsel, çarpışma yok).
+  `south_campus.sdf` yeniden üretildi.
+- **Yeni test** `campus_delivery_gazebo/test/test_layout.py` (4 test): `bays` anahtarları bilinen robotlar; her durak,
+  yükleme noktası ve spawn noktası binalara, duvarlara, ağaçlara, banklara ve sınıra robotun çevre çemberi + 0.5 m
+  uzakta; aynı yerin yükleme noktaları çakışma mesafesinden uzak; `south_campus.sdf` layout'tan üretilenle aynı
+  (layout değişip dünya yeniden üretilmezse test kırılır). `colcon test`: 122 testten 121 (tek hata yine E302).
+- **A/B sim denemesi** (Hüseyin'in makinesi, headless, yaya yok, her biri 1 koşu). Aynı anda iki istek:
+  20 kg → dining_hall (sadece heavy taşır), 2 kg → garden_cafe (sadece agile girer); iki plan da dağıtım merkezinde
+  yüklemeyle başlıyor.
+
+  | | `bays` ile | `main` (ortak nokta) |
+  |---|---|---|
+  | heavy yükleme durağı | ✅ t=78 s, noktasına 0.30 m (1 yeniden deneme) | ❌ 3 denemede bitmedi, atlandı |
+  | agile yükleme durağı | ✅ t=70 s, noktasına 0.30 m | ❌ 3 denemede bitmedi, atlandı |
+  | dağıtım merkezinde yol verme | heavy 0 s, agile 0 s | heavy 29.5 s, agile 60.3 s |
+  | heavy planı | ✅ succeeded | ❌ failed (teslim etti ama yükleme atlandı) |
+  | robotlar arası en kısa mesafe | 3.75 m | 3.66 m |
+
+  agile iki koşuda da garden_cafe'ye ulaşamadı (bilinen sorun 9 + aşağıdaki sorun 12). Tam demo (`demo.yaml`, 6 istek,
+  yayalar) `bays` ile: yükleme fazında yol verme 0 s, robotlar arası en kısa 2.67 m, çarpışma 0; ama koşu boyunca
+  29 hedef sorun 12 yüzünden iptal oldu, sonuç (agile 5/6, heavy 9 dk'da 1/6) bu makinede anlamlı değil.
+
 ## Bilinen sorunlar
 
 | # | Sorun | Etki | Kimde |
@@ -350,6 +377,7 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
 | 10 | Test yayaları (`pedestrian_sim`) ışınlanan statik modeller; fiziksel çarpışma yok, sadece LiDAR görüyor. Robot önünde durarak "kibar" davranıyorlar | düşük | Görev 1 (`<actor>`) |
 | 11 | Dağıtım merkezi spawn noktalarına çok yakın; teleop'ta iki robot da köşesine çarptı. Çarpışma/teker kayması SLAM haritasını kalıcı kaydırıyor (bkz. 2026-12-07 deneyleri) → bilinen pozlu birleştirmede çift duvar | orta | Görev 2 (+ Görev 1: spawn/bina yerleşimi) |
 | 7 | `planner_server` heavy→bahçe bazen `TIMEOUT (207)` döndürüyor (büyük harita + bilinmeyen alan); "yol yok" ile aynı anlam ama süre 2 s | düşük | Görev 3 |
+| 12 | Yavaş makinede (WSL2, gerçek zaman oranı ~0.7) RPP hedefi `Unable to transform robot pose into global plan's frame` ile iptal ediyor (TF `map → <ns>/odom` ~0.03 s geride, "extrapolation into the future"; `transform_tolerance` zaten 0.5). Kurtarma yok, `plan_executor` yeniden deniyor. 4 dakikalık koşuda 8–10, tam demoda 29 iptal | orta (o makinede) | Görev 3 (+ Görev 2: SLAM TF yayın gecikmesi) |
 
 ## Sıradaki adımlar
 
