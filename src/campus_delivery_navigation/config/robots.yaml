@@ -12,10 +12,12 @@
 # collision_time  collision_monitor stops the robot this many seconds before a contact
 # slowdown_radius collision_monitor halves the speed when something is closer than this (m)
 # priority traffic rule (traffic_manager): when two paths conflict, the LOWER number waits.
+#          heavy = 1, agile = 2: the big robot waits and lets the small one pass
+#          (sevde, 2026-12-11; was the other way round).
 heavy:
   robot_radius: 0.67
   body: [1.00, 0.75]
-  priority: 2
+  priority: 1
   footprint: "[[0.53, 0.405], [0.53, -0.405], [-0.53, -0.405], [-0.53, 0.405]]"
   inflation_radius: 1.10
   cost_scaling_factor: 3.0
@@ -31,7 +33,7 @@ heavy:
 agile:
   robot_radius: 0.31
   body: [0.42, 0.32]
-  priority: 1
+  priority: 2
   footprint: "[[0.24, 0.19], [0.24, -0.19], [-0.24, -0.19], [-0.24, 0.19]]"
   inflation_radius: 0.70
   cost_scaling_factor: 3.0

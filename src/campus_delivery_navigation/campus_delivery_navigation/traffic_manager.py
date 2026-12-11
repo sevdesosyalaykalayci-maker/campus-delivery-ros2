@@ -9,8 +9,9 @@ velocity smoother, so a robot that has to wait slows down smoothly:
         -> velocity_smoother -> /<ns>/cmd_vel
 
 Inputs:  TF (map -> <ns>/base_footprint), /<ns>/received_global_plan (the part of the plan
-         the controller is FOLLOWING, in the robot frame; /<ns>/plan is not used because it
-         also carries Task 4 cost-matrix queries).
+         the controller is FOLLOWING, in the robot frame), and the END of /<ns>/plan as the
+         robot's goal (same-goal rule).  /<ns>/plan also carries Task 4 cost-matrix
+         queries, so a plan only counts if it starts at the robot (``goal_start_tolerance``).
 Outputs: /<ns>/cmd_vel_gated, /<ns>/yielding (std_msgs/Bool, true while waiting; on change
          and at 2 Hz).  Nav2 goals are not cancelled: the robot only pauses.
 
@@ -43,6 +44,7 @@ class TrafficManager(Node):
         for f in TrafficParams.__dataclass_fields__:
             setattr(params, f, float(self.declare_parameter(f, getattr(params, f)).value))
         rate = float(self.declare_parameter('rate', 10.0).value)
+        self.goal_start_tol = float(self.declare_parameter('goal_start_tolerance', 1.0).value)
         self.rules = TrafficRules(params)
         self.robots = [RobotState(n, float(r), int(p)) for n, r, p in zip(names, radii, prios)]
         self.waiting = {n: False for n in names}
@@ -52,6 +54,7 @@ class TrafficManager(Node):
         for r in self.robots:
             self.create_subscription(Path, f'/{r.name}/received_global_plan',
                                      partial(self._on_plan, r), 10)
+            self.create_subscription(Path, f'/{r.name}/plan', partial(self._on_full_plan, r), 10)
             self.create_subscription(Twist, f'/{r.name}/cmd_vel_nav',
                                      partial(self._on_cmd, r.name), 10)
             self.cmd_pub[r.name] = self.create_publisher(Twist, f'/{r.name}/cmd_vel_gated', 10)
@@ -76,6 +79,13 @@ class TrafficManager(Node):
         robot.path = [(x0 + c * p.pose.position.x - s * p.pose.position.y,
                        y0 + s * p.pose.position.x + c * p.pose.position.y) for p in msg.poses]
         robot.path_stamp = self._now()
+
+    def _on_full_plan(self, robot: RobotState, msg: Path):
+        if not msg.poses or robot.pose is None:
+            return
+        first, last = msg.poses[0].pose.position, msg.poses[-1].pose.position
+        if math.hypot(first.x - robot.pose[0], first.y - robot.pose[1]) <= self.goal_start_tol:
+            robot.goal = (last.x, last.y)
 
     def _on_cmd(self, name: str, msg: Twist):
         self.cmd_pub[name].publish(Twist() if self.waiting[name] else msg)
