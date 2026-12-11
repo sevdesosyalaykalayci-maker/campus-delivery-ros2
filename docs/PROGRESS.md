@@ -355,6 +355,28 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
 - Dünya (`campus_layout.yaml`) **henüz değişmedi**. H2 kararları (döndürülmüş bina formatı, kampüs sınırı, virajlı yolun
   yumuşatılması, sürülebilir alan, zemin dokuları, konumlar) ve Görev 2/3'e etkisi KAMPUS_PLANI.md §6'da.
 
+### 2026-12-11 — Görev 1: gerçek ölçekli Güney Kampüs dünyası, H2 (dal `gorev1-dunya/kampus-plani`)
+
+- `config/campus_layout.yaml` artık üretiliyor: `tools/build_layout.py` (OSM + oryantiring haritası
+  + elle tutulan `data/campus_design.yaml`). Ayrıntılar: [KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.
+- Dünya 330 × 315 m: 30 gerçek bina (43 döndürülmüş kutu), sürülemeyen alanların kenarında 1.0 m
+  çitler (836 parça, tek model), 36 merdiven engeli, 48 ağaç, oryantiring sınıflarından üretilmiş
+  tek zemin dokusu (asfalt, parke, çim, çalılık, orman toprağı). Virajlı yol 7 m yarıçaplı
+  dönüşlerle yeniden çizildi.
+- Konum anahtarları değişmedi; her birine gerçek binayı söyleyen `building` alanı eklendi.
+  Depo Kız Yurdu'nun kuzeyindeki açık sahada; başlangıç noktaları depodan ≥ 9 m uzakta
+  (bilinen sorun 11). `garden_cafe` 0.70 m kapılı duvarlı bahçede (yalnız agile).
+- `buildings` satırına 6. değer yaw eklendi; Görev 2'nin `map_metrics.reference_occupancy`
+  fonksiyonu buna göre güncellendi (ayrıca her engel yalnız çevresinde hesaplanıyor: 42 M hücrede
+  0.6 s).
+- Ölçümler (bu dizüstü, WSL): başsız açılış ~6 s, iki robotla gerçek zaman oranı ~0.95; SLAM +
+  birleştirici açıkken 0.5–0.75 (birleşik harita 0.05 m'de 42 M hücre). LiDAR'lar çitleri görüyor,
+  teleop ile iki robot da sürülebiliyor. `make_tour` yeni dünyada 15 dakikada bitmedi.
+- Testler: `test/test_world.py` (format, LiDAR yüksekliği, depo–başlangıç mesafesi, iki robotun
+  her konuma ulaşabilirliği, viraj yarıçapı, kapı genişliği, kayıtlı SDF'nin güncelliği).
+- Taşınmayan dosyalar (eski koordinatlar): `closures.yaml`, `speed_zones.yaml`,
+  `pedestrians.yaml`, `bays.yaml` (Görev 3), `mapping_tour.yaml`, `maps/campus.pgm` (Görev 2).
+
 ## Bilinen sorunlar
 
 | # | Sorun | Etki | Kimde |
@@ -363,12 +385,12 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
 | 2 | ~~İki robot aynı anda gidince yol verme yok~~ ✅ `traffic_manager`. Kalan: heavy'nin agile'ın **tam yolunda park etmesi** (heavy hedefini bitirmiş) durumunda agile etrafından dolaşmalı, dar geçitte dolaşamaz → Görev 4 park noktalarını yol dışına koymalı | düşük | Görev 3/4 |
 | 3 | Bilinmeyen alanda plan (`allow_unknown`) → robot önce duvar arkasına plan yapıp sonra düzeltiyor; bahçe tam haritalanmadan heavy'ye "yol yok" cevabı garanti değil | orta | Görev 2/3 (önce haritala, sonra kayıtlı haritada çalış) |
 | 4 | heavy skid-steer kayması: kalibrasyon yaklaşık; EKF IMU ile düzeltiyor | düşük | Görev 1/2 |
-| 5 | Dünya şematik; gerçek kampüs ölçüleri yok. Ölçekli plan hazır ([KAMPUS_PLANI.md](KAMPUS_PLANI.md)), layout H2'de | — | Görev 1 (H1–H2) |
+| 5 | Dünya şematikti. Gerçek ölçekli dünya hazır ([KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6); diğer görevlerin koordinat dosyaları taşınacak | — | Görev 1 (H1–H2) |
 | 6 | CPU yükünde controller 20 Hz yerine ~12 Hz (NVIDIA ile tekrar ölçülmeli: `use_nvidia:=true`) | düşük | herkes |
 | 8 | Birleşik `/map`'te sahte çapraz duvar çizgisi (heavy LiDAR'ı yere çarpıyor olabilir: hızlanırken öne yatma) | orta | Görev 2 (+ Görev 1: LiDAR yüksekliği/eğimi) |
 | 9 | Uzun sürüşten sonra SLAM kayması 0.70 m bahçe kapısını haritada kapatıyor; agile garden_cafe'ye gidemiyor (uçtan uca test). 2026-12-09: agile'ın haritası doğu yarıda ~1 m kayıyor (çarpışmasız da) | orta | Görev 2 (kayıtlı harita + lokalizasyon) |
 | 10 | Test yayaları (`pedestrian_sim`) ışınlanan statik modeller; fiziksel çarpışma yok, sadece LiDAR görüyor. Robot önünde durarak "kibar" davranıyorlar | düşük | Görev 1 (`<actor>`) |
-| 11 | Dağıtım merkezi spawn noktalarına çok yakın; teleop'ta iki robot da köşesine çarptı. Çarpışma/teker kayması SLAM haritasını kalıcı kaydırıyor (bkz. 2026-12-07 deneyleri) → bilinen pozlu birleştirmede çift duvar | orta | Görev 2 (+ Görev 1: spawn/bina yerleşimi) |
+| 11 | Dağıtım merkezi spawn noktalarına çok yakın; teleop'ta iki robot da köşesine çarptı. Çarpışma/teker kayması SLAM haritasını kalıcı kaydırıyor (bkz. 2026-12-07 deneyleri) → bilinen pozlu birleştirmede çift duvar. Gerçek ölçekli dünyada başlangıç noktaları depo köşelerinden ≥ 9 m uzakta (Görev 1, H2) | orta | Görev 2 (+ Görev 1: spawn/bina yerleşimi) |
 | 7 | `planner_server` heavy→bahçe bazen `TIMEOUT (207)` döndürüyor (büyük harita + bilinmeyen alan); "yol yok" ile aynı anlam ama süre 2 s | düşük | Görev 3 |
 
 ## Sıradaki adımlar

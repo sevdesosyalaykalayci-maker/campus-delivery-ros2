@@ -1,8 +1,8 @@
-# Güney Kampüs ölçekli planı (Görev 1, H1)
+# Güney Kampüs ölçekli planı ve dünyası (Görev 1, H1 + H2)
 
-Simülasyon dünyasını gerçek Güney Kampüs'e oturtmanın ilk adımı ([ROADMAP](../ROADMAP.md) 2.2,
-[TEAM_PLAN](TEAM_PLAN.md) H1: "ölçekli plan + bina köşe koordinatları tablosu"). Dünya henüz
-değişmedi; `campus_layout.yaml` bu plana göre H2'de yeniden yazılacak (bkz. §6).
+Simülasyon dünyasının gerçek Güney Kampüs'e oturtulması ([ROADMAP](../ROADMAP.md) 2.2,
+[TEAM_PLAN](TEAM_PLAN.md) H1: "ölçekli plan + bina köşe koordinatları tablosu", H2: gerçek ölçekli
+dünya). §1–5 planı (H1), §6 bu plandan üretilen Gazebo dünyasını (H2) anlatır.
 
 ![Güney Kampüs simülasyon alanı](img/kampus_plani.jpg)
 
@@ -117,28 +117,107 @@ karşılaştırılamadı.
 Ölçek 1:4008, harita yukarısı gerçek kuzeyden +2.1° dönük; bina maskelerinin örtüşmesi (IoU) 0.669; birebir eşleşen 22 binada merkez farkı medyan 1.91 m, %90 9.64 m, en çok 13.2 m.
 <!-- uretilen:bitir -->
 
-## 6. H2 için notlar
+## 6. H2: gerçek ölçekli Gazebo dünyası
 
-- **Bina formatı:** gerçek binalar döndürülmüş durumda. `campus_layout.yaml`'daki bina satırına yön
-  (yaw) eklenecek; L/U biçimli binalar birden çok kutu olacak. Görev 2'nin `map_metrics.py`
-  dosyası binaları 5 değerle okuyor, birlikte değişmeli.
-- **Sınır:** dikdörtgen yerine kampüs sınırı (haritadaki siyah sınır çizgisi) duvar olabilir;
-  pencere içindeki kampüs dışı binalar dünyaya alınmaz.
-- **Virajlı yol:** haritada çok sayıda keskin virajlı bir zikzak. Robotların rahat dönebileceği,
-  doğal görünen yumuşak eğrilerle ya da aynı virajlar daha geniş yarıçapla yeniden çizilecek;
-  dümdüz bir yol yapay görünür.
-- **Düz zemin:** kampüs eğimli, dünya düz olacak. Yokuş yüzünden kıvrılan yolları robot düz
-  dünyada kesip geçmesin diye "sürülebilir alan" maskesi (Görev 3'ün keepout altyapısıyla) ya da
-  yol kenarı engelleri gerekecek. Merdivenler engel olacak (≥ 0.8 m, iki LiDAR da görsün).
-- **Zemin dokuları:** asfalt, kaldırım, çim, toprak. Oryantiring renklerinden sınıf haritası; tek
-  düzlem ve tek doku (H3'ten öne alındı).
-- **Konumlar:** Güney Yemekhane (`dining_hall`), Perkins Hall (`engineering`), Albert Long Hall,
-  Öğrenci Faaliyetleri Binası (`student_center`) gerçek karşılıklı. Diğer konumlar ve dağıtım
-  merkezi ekipçe seçilecek; başlangıç noktaları merkezden uzak olacak (bilinen sorun 11).
-- **Dar geçitler (≤ 0.70 m, en az 2):** gerçek yaya girişlerine babalar.
-- **Ekip etkisi:** alan ~15 kat büyüyor. Görev 2: haritalama turu, kayıtlı harita, harita
-  çözünürlüğü (0.10 m önerisi). Görev 3: kapanan yollar, hız bölgeleri, yayalar ve yükleme
-  noktalarının koordinatları.
+![Gazebo dünyası, üstten](img/dunya_ustten.jpg)
+
+![Güney Meydan, Gazebo'dan](img/dunya_meydan.jpg)
+
+`config/campus_layout.yaml` artık elle yazılmıyor: `tools/build_layout.py` onu OSM'den,
+oryantiring haritasından ve elle tutulan tasarım dosyası `data/campus_design.yaml`'dan üretir.
+Dünya (`worlds/south_campus.sdf`) yine `scripts/generate_world.py` ile bu dosyadan üretilir.
+
+| | Şema dünya | Gerçek ölçekli dünya |
+|--|--|--|
+| Alan | 90 × 76 m | 330 × 315 m (x −240…90, y −215…100) |
+| Bina | 7 kutu | 26 gerçek bina → 42 döndürülmüş kutu, + depo |
+| Engel | 5 duvar, 15 ağaç, 6 bank | 836 çit parçası, 36 merdiven, 13 OSM duvarı, 5 bahçe duvarı, 48 ağaç |
+| Model sayısı | 46 | 124 (çitler ve merdivenler tek model) |
+| Açılış (başsız) | – | ~6 s; iki robotla gerçek zaman oranı ~0.95 |
+
+### 6.1 Nasıl üretiliyor
+
+1. **Zemin sınıfları** (`tools/ground_classes.py`): oryantiring haritası kampüs çerçevesine
+   0.25 m/piksel ile çevrilir, her piksel en yakın sembol rengine göre sınıflanır: kaldırım (bej),
+   açık alan/çim (sarı), bitki örtüsü (yeşil, çalılık), orman/boş (beyaz), girilmez (zeytin).
+   Çizgi sembolleri (yükselti eğrileri, siyah kenarlar) yanındaki sınıfı alır; çizgili
+   "zor geçilen bitki" sembolü düz çalılığa çevrilir.
+2. **Yollar** OSM'den: araç yolları asfalt (4–6 m), yaya yolları 1.6 m genişlikte her zaman
+   sürülebilir kalır; harita orada bitki gösterse bile. Kampüs dışındaki iki Bebek sokağı alınmadı.
+3. **Binalar** OSM ayak izlerinden: en küçük alanlı dikdörtgen; dikdörtgeni %93'ten az dolduran
+   (L, U biçimli) binalar en fazla 4 kutuya bölünür. Yükseklik kat sayısından (yoksa alandan).
+   Kampüs dışı 5 bina (Bebek tarafındaki evler, İBB Aşiyan Müzesi) alınmadı.
+4. **Sürülemeyen alan** (bitki, orman, girilmez bahçe): kenarı boyunca 1.0 m yüksekliğinde, 0.4 m
+   kalınlığında çit. Dünya düz, gerçek kampüs eğimli: çitler robotun yokuşu ya da çalılığı kesip
+   geçmesini önler ve iki LiDAR da onları görür. Görev 3'ün keepout katmanına gerek kalmaz.
+5. **Merdivenler** (OSM `highway=steps`): 1.6 m genişliğinde, 0.8 m yüksekliğinde engel; yola
+   uzanan uçları kırpılır.
+6. **Ağaçlar**: haritadaki tekil ağaç sembolleri (yeşil halkalar); yolların, binaların ve
+   duraklama noktalarının yakınındakiler atlanır.
+7. **Zemin dokusu** (`tools/ground_texture.py`): sınıf haritasından 4096 × 3910 piksel (~8 cm)
+   tek bir JPEG: asfalt, parke taşı, çim, çalılık, orman toprağı. `generate_world.py` bunu sınırın
+   üzerine tek düzlem olarak gerer (dünya dosyasına göre göreli yol, ek ortam değişkeni gerekmez).
+
+### 6.2 Virajlı yol
+
+Rektörlük yanından Bebek kapısına inen yol haritada ~3–4 m yarıçaplı, ~10 m aralıklı çok sayıda
+keskin virajdan oluşuyor. `data/campus_design.yaml` → `switchback` bölgesinde bu yol aynı türde ama
+daha rahat bir yolla değiştirildi: 5 m genişlik, 14 m aralıklı 6 kol, 7 m yarıçaplı dönüşler,
+kollarda hafif yanal kavis; son dönüş 5 m yarıçapla kampüs sınırına iner. Kollar arasındaki yamaç
+çalılık olarak kalır (çitli), böylece robot virajları kesemez.
+
+![Virajlı yol, Gazebo'dan](img/dunya_viraj.jpg)
+
+### 6.3 Konumlar
+
+Konum adları değişmedi (diğer görevlerin ayarları ve testleri bunları kullanıyor); her konuma
+gerçek binayı söyleyen `building` alanı eklendi. Poz, binanın ilgili cephesinin 2 m önünde,
+yüzü binaya dönük olarak hesaplanır (`near` / `toward` / `shift`).
+
+| Anahtar | Gerçek yer | Poz [x, y, yaw] |
+|--|--|--|
+| `distribution_center` | Kargo dağıtım merkezi (Kız Yurdu kuzeyi, açık saha) | [-60.0, 91.5, -1.57] |
+| `albert_long_hall` | Albert Long Hall | [-1.2, -49.6, -0.72] |
+| `dining_hall` | Güney Yemekhane | [-80.0, -99.6, 0.85] |
+| `engineering` | Mühendislik Fakültesi (Perkins Hall) | [-183.1, 27.3, 1.40] |
+| `student_center` | Öğrenci Faaliyetleri Binası (Social Hall) | [40.3, 47.7, -2.30] |
+| `library` | İşletme Fakültesi (Washburn Hall) | [53.0, 12.2, -0.72] |
+| `kare_blok` | Natuk Birkan Binası | [-27.0, -132.0, 2.42] |
+| `garden_cafe` | COFFEE 1863 bahçesi (yalnız agile) | [71.0, -25.2, 0.75] |
+
+- `library` ve `kare_blok` gerçek bir kütüphane / Kare Blok değil; uyumluluk için tutulan
+  anahtarlar, sırasıyla Washburn Hall ve Natuk Birkan önüne konuldu.
+- **Dağıtım merkezi:** kampüste gerçek bir kargo deposu yok. Kız Yurdu'nun kuzeyindeki açık
+  sahaya 6 × 4 m kırmızı bir bina kondu; yükleme noktaları (`bays`) şema dünyadaki gibi binanın
+  önünde.
+- **Başlangıç noktaları:** heavy [-62.0, 82.0, 0.0], agile [-56.0, 82.0, 0.0] (yaw 0, doğuya bakıyor); depo
+  köşelerinden en az 9 m uzakta, aralarında 6 m (bilinen sorun 11).
+- **Dar geçit:** COFFEE 1863'ün yanındaki girilmez bahçe 18 × 14.5 m duvarlı bir kafe bahçesi
+  oldu; tek girişi 0.70 m genişliğinde, yani yalnız agile sığar (`garden_cafe`, `narrow_only`).
+  Tasarım dosyası ek dar geçitler için `bollards` (baba sırası) da destekliyor; şimdilik
+  kullanılmadı.
+- `build_layout.py` her çalıştığında iki robotun her konuma ulaşıp ulaşamadığını denetler
+  (robot genişliği kadar şişirilmiş engel haritasında taşma doldurma); `test/test_world.py` aynı
+  denetimi test olarak çalıştırır.
+
+### 6.4 Format değişikliği ve ekip etkisi
+
+- `buildings` satırlarına 6. değer olarak **yaw** eklendi: `[cx, cy, sx, sy, h, yaw]`.
+  Görev 2'nin `map_metrics.reference_occupancy` fonksiyonu yaw'ı okuyacak ve her engeli yalnız
+  çevresindeki hücrelerde hesaplayacak şekilde güncellendi (42 M hücrelik ızgarada 0.6 s).
+  Görev 4'ün `mobile_depot.clear_of_buildings` fonksiyonu yaw'ı yok sayıyor (binaları eksene
+  hizalı varsayıyor); çalışıyor ama döndürülmüş binalarda depo kaçırma payı kaba kalır.
+- Eski şema dünyanın koordinatlarını taşıyan dosyalar yeni dünyaya taşınmadı: Görev 3'ün
+  `closures.yaml`, `speed_zones.yaml`, `pedestrians.yaml`, `bays.yaml`; Görev 2'nin
+  `mapping_tour.yaml` ve kayıtlı `maps/campus.pgm`.
+- Alan ~15 kat büyüdü: 0.05 m çözünürlükte tüm sınır 6640 × 6340 ≈ 42 M hücre. Denemede
+  (başsız Gazebo + iki robotun SLAM'i + `map_merger`, 2026-12-11) birleşik `/map` 6640 × 6340
+  hücre (saniyede bir ~42 MB) çıktı ve gerçek zaman oranı ~0.95'ten 0.5–0.75'e düştü. `map_merger`
+  ızgarası ve Nav2 global costmap için 0.10 m önerilir (4 kat az hücre; Görev 2 / 3 kararı).
+  `map_merger`'ın `resolution` parametresi `slam.launch.py`'de dışarı açık değil.
+- Görev 2'nin `make_tour` aracı (haritalama turu planı) yeni dünyada varsayılan ayarlarla
+  15 dakikada bitmedi; daha seyrek aday aralığı ya da kaba ızgara gerekiyor.
+- Dünya düz; gerçek eğim yok. Yokuşlar çitlerle temsil ediliyor.
 
 ## 7. Yeniden üretme
 
@@ -147,7 +226,15 @@ cd src/campus_delivery_gazebo
 python3 tools/osm_fetch.py --force       # OSM verisini yeniden indir (internet gerekir)
 python3 tools/georef_orienteering.py     # haritayı OSM'ye oturt (~30 s)
 python3 tools/campus_plan.py             # görsel, CSV ve bu belgedeki tablolar
+python3 tools/build_layout.py            # config/campus_layout.yaml + data/ground/classes.png
+                                         # (--preview x.png: kontrol görseli)
+python3 tools/ground_texture.py          # worlds/textures/south_campus_ground.jpg
+python3 scripts/generate_world.py        # worlds/south_campus.sdf
 ```
+
+Konum, depo, başlangıç noktası, virajlı yol ya da kafe bahçesi değişecekse
+`data/campus_design.yaml` düzenlenir, sonra son üç komut çalıştırılır. Çıktılar deterministiktir
+(aynı girdiyle aynı dosyalar).
 
 Gerekenler: `python3-opencv`, `python3-numpy`, `python3-pil`, `python3-yaml`, `ghostscript`,
 `fonts-dejavu-core`. Bu araçlar çalışma zamanında kullanılmaz ve paketle kurulmaz.

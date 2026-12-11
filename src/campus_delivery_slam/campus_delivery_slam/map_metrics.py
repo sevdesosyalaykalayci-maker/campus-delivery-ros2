@@ -115,27 +115,50 @@ def _box(X, Y, cx, cy, yaw, sx, sy):
     return (np.abs(c * dx + s * dy) <= sx / 2) & (np.abs(-s * dx + c * dy) <= sy / 2)
 
 
+def _window(info, cx, cy, hx, hy):
+    """Row/column slices of the cells within hx, hy (+1 cell) of (cx, cy)."""
+    res, (ox, oy) = info.resolution, info.origin
+    rows, cols = info.shape
+    j0 = max(0, int(math.floor((cx - hx - ox) / res)) - 1)
+    j1 = min(cols, int(math.ceil((cx + hx - ox) / res)) + 1)
+    i0 = max(0, int(math.floor((cy - hy - oy) / res)) - 1)
+    i1 = min(rows, int(math.ceil((cy + hy - oy) / res)) + 1)
+    return slice(i0, max(i0, i1)), slice(j0, max(j0, j1))
+
+
 def reference_occupancy(layout, info, wall_thickness=0.3, tree_radius=0.25,
                         bench_size=(1.6, 0.5)):
-    """Return filled footprints of every obstacle, same geometry as generate_world.py."""
+    """
+    Return filled footprints of every obstacle, same geometry as generate_world.py.
+
+    Buildings are [cx, cy, size_x, size_y, height] or, rotated, [..., height, yaw].  Each
+    obstacle is only evaluated on the cells around it (the real-scale campus has ~1000).
+    """
     X, Y = info.cell_centres()
     occ = np.zeros(info.shape, bool)
+
+    def fill_box(cx, cy, yaw, sx, sy):
+        c, s = abs(math.cos(yaw)), abs(math.sin(yaw))
+        win = _window(info, cx, cy, (c * sx + s * sy) / 2, (s * sx + c * sy) / 2)
+        occ[win] |= _box(X[win], Y[win], cx, cy, yaw, sx, sy)
+
     b = layout['boundary']
     w, h = b['x_max'] - b['x_min'], b['y_max'] - b['y_min']
     cx, cy = (b['x_max'] + b['x_min']) / 2, (b['y_max'] + b['y_min']) / 2
     t = wall_thickness
     for args in [(cx, b['y_max'], 0, w, t), (cx, b['y_min'], 0, w, t),
                  (b['x_max'], cy, 0, t, h), (b['x_min'], cy, 0, t, h)]:
-        occ |= _box(X, Y, *args)
-    for x, y, sx, sy, _ in layout.get('buildings', {}).values():
-        occ |= _box(X, Y, x, y, 0.0, sx, sy)
+        fill_box(*args)
+    for x, y, sx, sy, _, *yaw in layout.get('buildings', {}).values():
+        fill_box(x, y, yaw[0] if yaw else 0.0, sx, sy)
     for x1, y1, x2, y2, th, _ in layout.get('walls', {}).values():
-        occ |= _box(X, Y, (x1 + x2) / 2, (y1 + y2) / 2, math.atan2(y2 - y1, x2 - x1),
-                    math.hypot(x2 - x1, y2 - y1) + th, th)
-    for x, y in layout.get('trees', []):
-        occ |= np.hypot(X - x, Y - y) <= tree_radius
-    for x, y, yaw in layout.get('benches', []):
-        occ |= _box(X, Y, x, y, yaw, *bench_size)
+        fill_box((x1 + x2) / 2, (y1 + y2) / 2, math.atan2(y2 - y1, x2 - x1),
+                 math.hypot(x2 - x1, y2 - y1) + th, th)
+    for x, y in layout.get('trees') or []:
+        win = _window(info, x, y, tree_radius, tree_radius)
+        occ[win] |= np.hypot(X[win] - x, Y[win] - y) <= tree_radius
+    for x, y, yaw in layout.get('benches') or []:
+        fill_box(x, y, yaw, *bench_size)
     return occ
 
 
