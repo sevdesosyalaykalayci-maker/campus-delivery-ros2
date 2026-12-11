@@ -255,6 +255,28 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
   (Python + 90×78 m tam ızgara). Teslimat sistemi bizim birleştiriciyle devam ediyor.
   [m-explore bilinen poz vs referans](results/2026-12-11_gorev2_h5_mexplore_bilinen_poz_vs_referans.png)
 
+### 2026-12-11 — Görev 2: H6, başlangıç pozu bilinmeyen birleştirme + harita paylaşım gecikmesi (KT3) (dal `gorev2-slam/map-merge-karsilastirma`)
+- **Yöntem:** m-explore'un poz tahmini (AKAZE özellikleri + eşleme + bundle adjustment, düğümle aynı ayar, güven 0.6)
+  `scripts/mexplore_estimate` ile doğrudan iki haritaya uygulandı; `scripts/unknown_pose_test.py` gerçek ofseti harita
+  origin'i + spawn'dan bilir. B haritasından 10 m × 5 m kesildi, çünkü m-explore eşleşme bulamayınca birim dönüşüm döndürüyor
+  ve ofset sıfır olsaydı bu başarı gibi görünürdü. Başarı: konum hatası < 1 m ve |yaw| < 3°.
+
+| Çift | Hizalanan | Not |
+|---|---|---|
+| Aynı haritanın iki parçası (örtüşme %33–89, 0/30/90° dönük) | 12/12 | konum hatası 0 piksel, yaw ±0.1° |
+| heavy vs heavy, iki ayrı koşu (aynı bölge) | 5/7 | hata 0.08–0.52 m; 1 eşleşme yok, 1 yaw 6.6° yanlış |
+| agile vs agile, iki ayrı koşu | 0/7 | agile haritaları kaymalı ve seyrek |
+| heavy vs agile, aynı koşu (kampüsün iki yarısı) | 0/7 | ortak bölge az |
+
+  Tahmin süresi 1–4 s; düğüm bu modda %74 CPU, 445 MB (H5). **Sonuç:** özellik eşlemeli birleştirme yalnızca haritalar
+  neredeyse aynı göründüğünde çalışıyor; bizim senaryoda robotlar farklı bölgeleri haritaladığı için hiç çalışmadı →
+  başlangıç pozlarının bilinmesi (spawn = dağıtım merkezi) bir tasarım kararı olarak kalıyor. Gerçek sistemde iki robot da
+  aynı noktadan başladığı için bu varsayım makul.
+- **Harita paylaşım gecikmesi** (`scripts/merge_latency.py`, robot haritası gelişi → bir sonraki birleşik harita, 70 s):
+  bizim `map_merger` ortalama 0.52 s (en çok 0.74 s; 1 s'lik zamanlayıcı), m-explore bilinen poz 0.07 s. Uçtan uca bir tarama
+  birleşik haritaya slam_toolbox'ın `map_update_interval` (2 s) + bu gecikme ile, yani ortalama ~1.5 s'de ulaşıyor. Nav2 için
+  yeterli (harita teslimatta zaten kayıtlı ve sabit). İstenirse `publish_period` düşürülebilir.
+
 ## Bilinen sorunlar
 
 | # | Sorun | Etki | Kimde |
@@ -275,6 +297,6 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
 
 1. ✅ GitHub reposu açıldı (özel): https://github.com/sevdesosyalaykalayci-maker/campus-delivery-ros2 — ekip arkadaşlarını Settings → Collaborators'tan repo sahibi ekler.
 2. KT0 (H1): herkes klonlar, derler, `bringup.launch.py` açar.
-3. Görev 2: ✅ gerçek poz + lokalizasyon hatası ölçümü (`gorev2-slam/lokalizasyon-hatasi`), ✅ otomatik haritalama turu, harita kaydı (KT1), IoU, parametre deneyleri (`gorev2-slam/haritalama`). ✅ kayıtlı haritada lokalizasyon (`localization.launch.py`, H3) ve `make_tour` (`gorev2-slam/lokalizasyon`). ✅ H5 m-explore karşılaştırması (`gorev2-slam/map-merge-karsilastirma`). Sıradaki: H6 (bilinmeyen poz, gecikme), yeni dünyada heavy ile teslimat haritası.
+3. Görev 2: ✅ gerçek poz + lokalizasyon hatası ölçümü (`gorev2-slam/lokalizasyon-hatasi`), ✅ otomatik haritalama turu, harita kaydı (KT1), IoU, parametre deneyleri (`gorev2-slam/haritalama`). ✅ kayıtlı haritada lokalizasyon (`localization.launch.py`, H3) ve `make_tour` (`gorev2-slam/lokalizasyon`). ✅ H5 m-explore karşılaştırması (`gorev2-slam/map-merge-karsilastirma`). ✅ H6 (bilinmeyen poz, gecikme). Sıradaki: yeni dünyada heavy ile teslimat haritası.
 4. ✅ Görev 3: 7 maddenin hepsi `gorev3-nav/robot-awareness` dalında (PR bekliyor). Sıradaki Görev 3 işi: kayıtlı haritada tekrar ölçüm, RPP / MPPI karşılaştırması (H5).
 5. Görev 4: Nav2 `ComputePathToPose` ile robot başına mesafe matrisi.

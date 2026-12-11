@@ -1,0 +1,12 @@
+cmake_minimum_required(VERSION 3.16)
+project(estimate_pair CXX)
+set(MEXPLORE_WS $ENV{HOME}/m_explore_ws CACHE PATH "m-explore colcon workspace")
+set(CMAKE_CXX_STANDARD 17)
+find_package(rclcpp REQUIRED)
+find_package(nav_msgs REQUIRED)
+find_package(geometry_msgs REQUIRED)
+find_package(OpenCV REQUIRED)
+add_executable(estimate_pair main.cpp)
+target_include_directories(estimate_pair PRIVATE ${MEXPLORE_WS}/src/m-explore-ros2/map_merge/include)
+target_link_libraries(estimate_pair ${MEXPLORE_WS}/build/multirobot_map_merge/libcombine_grids.a
+  rclcpp::rclcpp ${nav_msgs_TARGETS} ${geometry_msgs_TARGETS} ${OpenCV_LIBS})
