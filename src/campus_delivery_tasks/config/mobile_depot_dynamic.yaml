@@ -1,0 +1,32 @@
+# Dynamic moving-depot mission (mobile_depot_manager with mission_file:=<this>).
+#
+# Start: `initial_parcels` random parcels on the depot; then one new parcel every `every_s`
+# seconds (until `max_parcels`), each with a random delivery point from `candidates`
+# (empty = every campus_layout.yaml location).  Whenever the carrier starts a trip and
+# again when it reloads at the depot, the route of ALL waiting parcels is recomputed from
+# scratch; the carrier takes the first tour of that route.
+# Depot schedule / carrier: see mobile_depot.yaml.  The depot tours the campus longer here.
+
+depot_schedule:
+  - {location: distribution_center, arrive: 0,      depart: "3m"}
+  - {location: student_center,      arrive: "4m",   depart: "7m"}
+  - {location: engineering,         arrive: "8:30", depart: "11m"}
+  - {location: library,             arrive: "12:30", depart: "15m"}
+  - {location: albert_long_hall,    arrive: "16:30", depart: "19m"}
+  - {location: kare_blok,           arrive: "20:30"}                 # stays
+
+dynamic:
+  enabled: true
+  initial_parcels: 5
+  every_s: 20
+  max_parcels: 15
+  seed: 7                       # same random parcels every run; remove for new ones
+  candidates: []
+
+carrier:
+  capacity: 3
+  speed_mps: 0.6
+  start_location: distribution_center
+  load_time_s: 10.0
+  unload_time_s: 10.0
+  time_limit_s: 1.0

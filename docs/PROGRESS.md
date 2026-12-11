@@ -146,6 +146,32 @@ CSV: [results/2026-12-06_gorev3_e2e_nav_metrics.csv](results/2026-12-06_gorev3_e
   duvar çizgisi vardı (SLAM kayması). Kapıda agile için boşluk zaten 0.32 m, bu yüzden planlayıcı yol bulamadı
   (bilinen sorun 9). Taze haritada aynı hedef başarılı. Çözüm: kayıtlı harita + lokalizasyon modu (Görev 2, KT2).
 
+### 2026-12-06 — Görev 3: kod tamamen İngilizce
+- sevde'nin kuralı: kod (isimler, yorumlar, docstring'ler, config yorumları) İngilizce; dokümanlar ve açıklamalar Türkçe kalır.
+- `campus_delivery_navigation` içindeki Türkçe kalıntılar ("madde N", "Görev N") İngilizceye çevrildi ("item N", "Task N").
+
+### 2026-12-06 — Görev 3: yavaş bölgeler (speed filter) (dal `gorev3-nav/speed-filter`)
+- `speed_zone_manager` + `config/speed_zones.yaml` → `/speed_filter_mask` → global costmap `SpeedFilter` → `/<ns>/speed_limit` → RPP.
+  Bölgeler: meydan %60, dağıtım merkezi %40, öğrenci merkezi ve yemekhane girişi %50, kütüphane girişi %50 (başta kapalı).
+  Çalışırken `/fleet/speed_zones` `enable:<id>` / `disable:<id>`. Launch argümanı `speed_zones:=true|false`.
+- `collision_monitor`'a `SlowNear` eklendi: robotun etrafında (heavy 1.3 m, agile 0.7 m) bir şey varsa yarı hız.
+- Testler: 4 yeni test → paket 57 test, 0 hata.
+- Sim (heavy, (−12.5,−8) → (20,−4), 132 s ✅): dağıtım merkezinde en fazla **0.28 m/s** (%40), meydanda **0.42 m/s** (%60),
+  bölge dışında **0.70 m/s** (tam hız). `/heavy/speed_limit`: 60 → 0.
+- Raporla ilgili işler (RPP/MPPI ve planlayıcı karşılaştırması, grafikler) sevde'nin isteğiyle sistem tamamlanınca yapılacak.
+
+### 2026-12-06 — Görev 3: dikkatsiz yayalar + ikinci uçtan uca test (dal `gorev3-nav/speed-filter`)
+- `pedestrian_sim`: yaya başına `attentive` (varsayılan true). Dikkatsiz yayalar (ped_2, ped_3, ped_6) robotu fark etmez,
+  sadece bir sonraki adımı robotun gövdesine girecekse durur (ışınlanan modeller robotun içinden geçmesin diye).
+- Uçtan uca test 2 (6 kargo, 3 dikkatli + 3 dikkatsiz yaya, yavaş bölgeler açık, 60. saniyede `square_center` kapatıldı):
+  **12/12 durak teslim, 0 çarpışma**, 2 ramak kala. agile 440 s, heavy 659 s (test 1'de 217 s).
+  Süre artışının nedenleri: yavaş bölgeler (meydan %60, dağıtım merkezi %40), yakınlık yavaşlaması ve yemekhane yolunda
+  dikkatsiz ped_6'nın heavy'nin önünü kesmesi (bir bacak 243 s, 8 kurtarma). İki planın ilk durağı aynı noktaydı
+  (distribution_center): agile heavy'nin çekilmesini bekledi, ilk denemesi başarısız oldu, yeniden denemede tamamladı.
+  CSV: [results/2026-12-06_gorev3_e2e2_inattentive_nav_metrics.csv](results/2026-12-06_gorev3_e2e2_inattentive_nav_metrics.csv)
+- Görev 4'e not: iki robota aynı anda aynı alım noktası verilince ikincisi bekliyor; dağıtım merkezinde iki ayrı yükleme
+  noktası (ör. `distribution_center_a/b`) olması daha iyi olur.
+
 ### 2026-12-07 — Görev 2: gerçek poz, lokalizasyon hatası ölçümü, ilk deneyler (dal `gorev2-slam/lokalizasyon-hatasi`)
 - **Derleme düzeltmesi:** `main`'in temiz klonu derlenmiyordu: `campus_delivery_description/CMakeLists.txt` git'te olmayan
   (boş olduğu için hiç commit'lenmemiş) `rviz/` klasörünü kuruyordu. Klasör hiçbir yerde kullanılmıyor, satırdan çıkarıldı.
@@ -228,6 +254,20 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
   `ros2 run campus_delivery_slam make_tour -o tour.yaml --png tour.png`; deney: `TOUR=tour.yaml scripts/run_slam_experiment.sh <ad>`.
   Otomatik tur (heavy 6, agile 11 nokta): 0 kaçırılan nokta; heavy IoU 0.76 / RMSE 0.13 m, agile 0.49 / 0.65 m (elle seçilen turla aynı seviye).
 
+### 2026-12-11 — Görev 3: fiziksel çit, yükleme noktası, senaryo; entegrasyon testi (dal `gorev3-nav/fiziksel-bariyer`, PR #8)
+- Kararlar ve durum tek yerde: [gorev3_kararlar.md](gorev3_kararlar.md).
+- `closure_manager` kapanan bölgeye Gazebo'da turuncu çit koyar (`closure_mode:=keepout|physical|both`, varsayılan `both`),
+  açılınca yerin altına alır. `plan_executor` konumun `bays.<robot>` pozunu destekler. `scenario_runner` + `scenario.launch.py`.
+- Bulunan hata: `bringup`'ta `sim.launch.py`'nin `world` argümanı (.sdf yolu) `navigation.launch.py`'ye sızıyordu → argüman `gz_world_name`.
+- **Entegrasyon testi** (dal `entegrasyon` = main + `gorev2-slam/map-merge-karsilastirma` + `gorev4-gorev-atama/hareketli-depo` +
+  `gorev3-nav/speed-filter` + bu dal; sevde'nin Ubuntu'su, headless, NVIDIA, RTF ≈ 1.0):
+  - `colcon build` 7/7; `colcon test` 117 testten 116 geçti, tek hata `test_mobile_depot.py:295` E302 (flake8, Görev 4).
+  - Demo senaryosu: 6 istek planlandı; 60. s'de `barrier_square_center_0..3` çıktı, 300. s'de gizlendi. agile 6/6 durak (≈375 s).
+    heavy 8. dakikada 3/6'daydı: ilk dağıtım merkezi hedefi aborted (17 kurtarma), yeniden denemede başarılı; yield 29–48 s.
+    0 çarpışma, 1 ramak kala (agile, 0.144 m).
+  - `closure_mode:=physical` (maske yok): heavy (−12.5,−8) → (4,−3) çiti LiDAR'la görüp kuzeyinden dolandı, SUCCEEDED.
+- Sıradaki Görev 3 işi: heavy'nin dağıtım merkezinde takılması (aynı alım noktası + yol verme; `bays` Görev 1 layout'una eklenirse çözülür).
+
 ## Bilinen sorunlar
 
 | # | Sorun | Etki | Kimde |
@@ -251,3 +291,51 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
 3. Görev 2: ✅ gerçek poz + lokalizasyon hatası ölçümü (`gorev2-slam/lokalizasyon-hatasi`), ✅ otomatik haritalama turu, harita kaydı (KT1), IoU, parametre deneyleri (`gorev2-slam/haritalama`). ✅ kayıtlı haritada lokalizasyon (`localization.launch.py`, H3) ve `make_tour` (`gorev2-slam/lokalizasyon`). Sıradaki: H5 m-explore karşılaştırması, yeni dünyada heavy ile teslimat haritası.
 4. ✅ Görev 3: 7 maddenin hepsi `gorev3-nav/robot-awareness` dalında (PR bekliyor). Sıradaki Görev 3 işi: kayıtlı haritada tekrar ölçüm, RPP / MPPI karşılaştırması (H5).
 5. Görev 4: Nav2 `ComputePathToPose` ile robot başına mesafe matrisi.
+
+### 2026-12-08 — Görev 4: hareketli depo ile teslimat turları (dal `gorev4-gorev-atama/hareketli-depo`)
+- **Problem:** X sabit teslimat noktası, taşıyıcı (agile) bir seferde en fazla Y koli taşır. Depo sabit değil:
+  heavy robot bir zaman çizelgesine göre durak durak gezer (`depot_schedule`: konum + varış/ayrılış zamanı).
+  Agile yeniden yüklemeyi deponun o an park ettiği yerde yapar; erken gelirse bekler, depo ayrılmadan yüklemeyi bitirmelidir.
+  Bu, hareketli/zamana bağlı depolu kapasiteli araç rotalama (CVRP) problemi.
+- **Çözüm (`campus_delivery_tasks/mobile_depot.py`, ROS'suz):** turlar ≤ Y koli; sabit bir tur dizisi için tam DP
+  (tur, depo durağı, son nokta) → en erken bitiş; tur içi sıra Held-Karp ile tam (≤ 9 nokta, üstü NN + 2-opt);
+  üstte yerel arama (nokta taşı, iki nokta değiştir, iki turun sırasını değiştir). Amaç: son teslimatın zamanı, eşitlikte mesafe.
+  17 birim testi (kaba kuvvetle karşılaştırma dahil).
+- **Düğümler:** `mobile_depot_manager` (heavy'yi çizelgeye göre `navigate_to_pose` ile sürer ve durağın 2.5 m soluna park ettirir;
+  agile durağın 2.5 m sağındaki yükleme pozunda bekler, teslimatları `plan_executor` üzerinden yapar; durak pozu teslimata boş kalır.
+  Agile yüklerken depo kalkmaz; yükleme süresi kalmadıysa kalan teslimatlar yeniden planlanır),
+  `plan_depot` (ROS'suz plan çıktısı), `distance_matrix` (Nav2 `compute_path_to_pose` ile yol uzunluğu matrisi).
+- **Varsayımlar:** zamanlar görev başlangıcından saniye (sim zamanı); buluşma yalnızca deponun park ettiği duraklarda;
+  depo durakları `campus_layout.yaml` konumları ve `narrow_only` olamaz; her nokta varsayılan 1 koli.
+- **Sim denemeleri (2026-12-10, headless):** 1. koşu: ilk planlar plan_executor bağlanmadan kayboldu; 2. koşu: agile depo
+  durağında bekleyip heavy'yi tıkadı; 3. koşu: 7 teslimattan 6'sı 14 dk içinde, D5 depo park halindeyken aynı noktaya gitmeye
+  çalışıp sıkıştı, depo yükleme sürerken kalktı. Hepsi düzeltildi; turlar plandan ~%30–40 uzun sürdüğü için `speed_mps` 0.6'ya indi.
+- **v1** (sabit teslimat listesi, simde 7/7) dalı: `gorev4-gorev-atama/hareketli-depo-v1`.
+- **Dinamik mod** (`config/mobile_depot_dynamic.yaml`, `dynamic.enabled: true`): başta 5 rastgele koli, her 20 s'de bir yeni koli
+  (rastgele teslimat noktası, `seed` ile tekrarlanabilir, en fazla `max_parcels`). Agile her yeni sefere çıkarken ve her yeniden
+  yüklemede bekleyen tüm kolilerin rotasını baştan hesaplar (`replan_from`), ilk turu alır. Koli yoksa `idle` bekler.
+  `ros2 launch campus_delivery_tasks mobile_depot.launch.py mission_file:=$(ros2 pkg prefix campus_delivery_tasks)/share/campus_delivery_tasks/config/mobile_depot_dynamic.yaml`
+- **Tasarım belgesi:** neyi neden yaptığımız, kararlar ve alternatifler → [GOREV4_TASARIM.md](GOREV4_TASARIM.md).
+
+### 2026-12-10/11 — Görev 4: son durak düzeltmesi, dinamik mod denemeleri (dal `gorev4-gorev-atama/hareketli-depo`, PR #6)
+- **Hata (bulundu ve düzeltildi, `3fa8d36`):** yükleme anındaki yeniden planda (`replan_from(..., loading_at=w)`)
+  bulunulan durak yalnızca `[şimdi, şimdi + load_time_s]` olarak listeye giriyor, durağın kalan penceresi atılıyordu.
+  Son durakta (`depart` yok = ∞) kapasiteden fazla koli bekliyorsa ikinci tur için durak kalmıyor, hepsi `rejected`
+  oluyor ve manager aynı noktada sürekli "yükle → planla" döngüsüne giriyordu (40 kolilik stres testinde 18. kolide kilit).
+  Diğer duraklarda da agile aynı durağa ikinci kez dönüp yükleyemiyordu.
+  Çözüm: durağın kalan kısmı `[şimdi + load_time_s, depart]` (en az bir yükleme sığıyorsa) sonraki turlar için listede kalıyor.
+  Yeni test: `test_reload_at_last_stop_keeps_the_stop`. `test_mobile_depot.py` 23/23 geçiyor.
+- **Çevrimdışı dinamik mod denemeleri** (manager'ın dinamik mantığının ROS'suz birebir kopyası; Öklid mesafe, 0.6 m/s,
+  depo çizelgeye tam uyuyor varsayımı):
+  | Senaryo | Düzeltmeden önce | Düzeltmeden sonra |
+  |---------|------------------|-------------------|
+  | 15 koli, seed 1–10 | 15/15, ort. 14,7 dk (13,2–18,2) | 15/15, ort. 12,3 dk (10,0–13,5) |
+  | 20 koli, seed 11–15 | — | 5/5 başarılı, 20/20, 13,8–15,3 dk |
+  | 40 koli, seed 7 / 4 | 18/40'ta kilit | 40/40, 25,7 / 29,0 dk |
+  Düzeltme 15 kolide ortalama 2,4 dk kazandırıyor: agile artık yakındaki birkaç koliyi bırakıp aynı durağa dönebiliyor.
+  Koli başına bekleme (geliş → teslim) ortalama ~5,5 dk, en kötü ~13 dk.
+- **Gazebo denemesi (2026-12-11, GUI + RViz, NVIDIA):** `3fa8d36` derlendi, iki Nav2 ilk denemede aktif; dinamik görev
+  başladı, ilk tur (P2, P5) teslim edildi, ~1,5 dk sonra elle durduruldu (tam koşu yapılmadı). Kapanışta agile
+  `collision_monitor` segfault (exit -11) verdi, yalnızca kapanırken; çalışmayı etkilemedi.
+- **Sıradaki:** dinamik modun Gazebo'da baştan sona koşusu (15 koli) ve plan/gerçek süre karşılaştırması;
+  `distance_matrix` ile Nav2 yol uzunluklarını kullanıp `speed_mps` kalibrasyonu.

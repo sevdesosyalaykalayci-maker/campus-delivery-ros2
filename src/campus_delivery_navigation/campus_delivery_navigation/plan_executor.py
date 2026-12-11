@@ -1,9 +1,10 @@
 """
-plan_executor: run Görev 4's multi-stop plans with Nav2 (madde 6).
+plan_executor: run Task 4's multi-stop plans with Nav2 (item 6).
 
     /fleet/plans (campus_delivery_interfaces/DeliveryPlan, one per robot)
-        -> stop names -> poses (campus_layout.yaml locations; consecutive stops at the
-           same place are merged into one waypoint)
+        -> stop names -> poses (campus_layout.yaml locations; a location's ``bays.<robot>``
+           pose wins over its ``pose`` so two robots at one place do not queue; consecutive
+           stops at the same place are merged into one waypoint)
         -> /<robot_id>/follow_waypoints (nav2_msgs/action/FollowWaypoints, frame "map";
            waypoint_follower waits 2 s at every waypoint = load / unload)
 
@@ -14,8 +15,8 @@ Outputs:
   /<robot_id>/plan_execution (std_msgs/String, JSON) on every change:
       {"plan": n, "state": "running|succeeded|failed|canceled", "current_stop": i,
        "stops": [...], "missed_stops": [...], "elapsed_s": t}
-current_load_kg / capacity_kg stay 0: weights are not in DeliveryPlan (Görev 4 can fill).
-Turn off with navigation.launch.py executor:=false if Görev 4 runs its own executor.
+current_load_kg / capacity_kg stay 0: weights are not in DeliveryPlan (Task 4 can fill).
+Turn off with navigation.launch.py executor:=false if Task 4 runs its own executor.
 """
 from dataclasses import dataclass, field
 import json
@@ -44,6 +45,12 @@ class Waypoint:
     location: str
     pose: Pose2D
     stops: List[int] = field(default_factory=list)   # indices into the plan's stops
+
+
+def robot_locations(layout_locations: Dict[str, dict], robot: str) -> Dict[str, Pose2D]:
+    """Location name -> pose for one robot (its own ``bays`` entry if the place has one)."""
+    return {name: tuple(entry.get('bays', {}).get(robot, entry['pose']))
+            for name, entry in layout_locations.items()}
 
 
 def plan_to_waypoints(stop_locations: Sequence[str],
@@ -94,8 +101,8 @@ class PlanExecutor(Node):
             get_package_share_directory('campus_delivery_gazebo'), 'config',
             'campus_layout.yaml')
         with open(layout_file) as f:
-            self.locations = {k: tuple(v['pose'])
-                              for k, v in yaml.safe_load(f)['locations'].items()}
+            layout_locations = yaml.safe_load(f)['locations']
+        self.locations = {r: robot_locations(layout_locations, r) for r in self.robots}
         self.max_retries = int(self.declare_parameter('max_retries', 3).value)
         self.retry_delay = float(self.declare_parameter('retry_delay', 3.0).value)
         self.wp_clients = {r: ActionClient(self, FollowWaypoints, f'/{r}/follow_waypoints')
@@ -131,7 +138,7 @@ class PlanExecutor(Node):
             self.exec.pop(r, None)
             return
         try:
-            wps = plan_to_waypoints([s.location for s in plan.stops], self.locations)
+            wps = plan_to_waypoints([s.location for s in plan.stops], self.locations[r])
         except KeyError as e:
             self.get_logger().error(f'[{r}] plan rejected: {e}')
             return
