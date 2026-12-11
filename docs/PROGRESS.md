@@ -300,3 +300,27 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
 3. Görev 2: ✅ gerçek poz + lokalizasyon hatası ölçümü (`gorev2-slam/lokalizasyon-hatasi`), ✅ otomatik haritalama turu, harita kaydı (KT1), IoU, parametre deneyleri (`gorev2-slam/haritalama`). ✅ kayıtlı haritada lokalizasyon (`localization.launch.py`, H3) ve `make_tour` (`gorev2-slam/lokalizasyon`). ✅ H5 m-explore karşılaştırması (`gorev2-slam/map-merge-karsilastirma`). ✅ H6 (bilinmeyen poz, gecikme). Sıradaki: yeni dünyada heavy ile teslimat haritası.
 4. ✅ Görev 3: 7 maddenin hepsi `gorev3-nav/robot-awareness` dalında (PR bekliyor). Sıradaki Görev 3 işi: kayıtlı haritada tekrar ölçüm, RPP / MPPI karşılaştırması (H5).
 5. Görev 4: Nav2 `ComputePathToPose` ile robot başına mesafe matrisi.
+
+### 2026-12-08 — Görev 4: hareketli depo ile teslimat turları (dal `gorev4-gorev-atama/hareketli-depo`)
+- **Problem:** X sabit teslimat noktası, taşıyıcı (agile) bir seferde en fazla Y koli taşır. Depo sabit değil:
+  heavy robot bir zaman çizelgesine göre durak durak gezer (`depot_schedule`: konum + varış/ayrılış zamanı).
+  Agile yeniden yüklemeyi deponun o an park ettiği yerde yapar; erken gelirse bekler, depo ayrılmadan yüklemeyi bitirmelidir.
+  Bu, hareketli/zamana bağlı depolu kapasiteli araç rotalama (CVRP) problemi.
+- **Çözüm (`campus_delivery_tasks/mobile_depot.py`, ROS'suz):** turlar ≤ Y koli; sabit bir tur dizisi için tam DP
+  (tur, depo durağı, son nokta) → en erken bitiş; tur içi sıra Held-Karp ile tam (≤ 9 nokta, üstü NN + 2-opt);
+  üstte yerel arama (nokta taşı, iki nokta değiştir, iki turun sırasını değiştir). Amaç: son teslimatın zamanı, eşitlikte mesafe.
+  17 birim testi (kaba kuvvetle karşılaştırma dahil).
+- **Düğümler:** `mobile_depot_manager` (heavy'yi çizelgeye göre `navigate_to_pose` ile sürer ve durağın 2.5 m soluna park ettirir;
+  agile durağın 2.5 m sağındaki yükleme pozunda bekler, teslimatları `plan_executor` üzerinden yapar; durak pozu teslimata boş kalır.
+  Agile yüklerken depo kalkmaz; yükleme süresi kalmadıysa kalan teslimatlar yeniden planlanır),
+  `plan_depot` (ROS'suz plan çıktısı), `distance_matrix` (Nav2 `compute_path_to_pose` ile yol uzunluğu matrisi).
+- **Varsayımlar:** zamanlar görev başlangıcından saniye (sim zamanı); buluşma yalnızca deponun park ettiği duraklarda;
+  depo durakları `campus_layout.yaml` konumları ve `narrow_only` olamaz; her nokta varsayılan 1 koli.
+- **Sim denemeleri (2026-12-10, headless):** 1. koşu: ilk planlar plan_executor bağlanmadan kayboldu; 2. koşu: agile depo
+  durağında bekleyip heavy'yi tıkadı; 3. koşu: 7 teslimattan 6'sı 14 dk içinde, D5 depo park halindeyken aynı noktaya gitmeye
+  çalışıp sıkıştı, depo yükleme sürerken kalktı. Hepsi düzeltildi; turlar plandan ~%30–40 uzun sürdüğü için `speed_mps` 0.6'ya indi.
+- **v1** (sabit teslimat listesi, simde 7/7) dalı: `gorev4-gorev-atama/hareketli-depo-v1`.
+- **Dinamik mod** (`config/mobile_depot_dynamic.yaml`, `dynamic.enabled: true`): başta 5 rastgele koli, her 20 s'de bir yeni koli
+  (rastgele teslimat noktası, `seed` ile tekrarlanabilir, en fazla `max_parcels`). Agile her yeni sefere çıkarken ve her yeniden
+  yüklemede bekleyen tüm kolilerin rotasını baştan hesaplar (`replan_from`), ilk turu alır. Koli yoksa `idle` bekler.
+  `ros2 launch campus_delivery_tasks mobile_depot.launch.py mission_file:=$(ros2 pkg prefix campus_delivery_tasks)/share/campus_delivery_tasks/config/mobile_depot_dynamic.yaml`
