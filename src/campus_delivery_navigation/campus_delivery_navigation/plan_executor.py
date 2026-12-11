@@ -11,7 +11,10 @@ plan_executor: run Task 4's multi-stop plans with Nav2 (item 6).
 A new plan for a robot replaces (cancels) its running one; an empty plan just cancels.
 Outputs:
   /fleet/robot_status (RobotStatus, 2 Hz per robot): pose, state (IDLE / NAVIGATING /
-      BLOCKED while giving way), onboard_request_ids, current_target_location
+      BLOCKED while giving way), onboard_request_ids, current_target_location.
+      NAVIGATING also while the robot runs a Nav2 goal that did NOT come from a plan
+      (e.g. Task 4's depot sends /heavy/navigate_to_pose directly; RViz goals): read from
+      /<ns>/navigate_to_pose/_action/status.  current_target_location stays empty then.
   /<robot_id>/plan_execution (std_msgs/String, JSON) on every change:
       {"plan": n, "state": "running|succeeded|failed|canceled", "current_stop": i,
        "stops": [...], "missed_stops": [...], "elapsed_s": t}
@@ -22,9 +25,9 @@ from dataclasses import dataclass, field
 import json
 import math
 import os
-from typing import Dict, List, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
-from action_msgs.msg import GoalStatus
+from action_msgs.msg import GoalStatus, GoalStatusArray
 from ament_index_python.packages import get_package_share_directory
 from campus_delivery_interfaces.msg import DeliveryPlan, PlanStop, RobotStatus
 from geometry_msgs.msg import PoseStamped
@@ -47,10 +50,22 @@ class Waypoint:
     stops: List[int] = field(default_factory=list)   # indices into the plan's stops
 
 
-def robot_locations(layout_locations: Dict[str, dict], robot: str) -> Dict[str, Pose2D]:
-    """Location name -> pose for one robot (its own ``bays`` entry if the place has one)."""
-    return {name: tuple(entry.get('bays', {}).get(robot, entry['pose']))
-            for name, entry in layout_locations.items()}
+def robot_locations(layout_locations: Dict[str, dict], robot: str,
+                    extra_bays: Optional[Dict[str, Dict[str, Sequence[float]]]] = None
+                    ) -> Dict[str, Pose2D]:
+    """
+    Location name -> pose for one robot.
+
+    Order: the place's ``bays.<robot>`` in campus_layout.yaml (Task 1), then
+    ``extra_bays[place][robot]`` (config/bays.yaml, Task 3), then the place's ``pose``.
+    """
+    extra_bays = extra_bays or {}
+    out = {}
+    for name, entry in layout_locations.items():
+        pose = entry.get('bays', {}).get(robot) or extra_bays.get(name, {}).get(robot) \
+            or entry['pose']
+        out[name] = tuple(float(v) for v in pose)
+    return out
 
 
 def plan_to_waypoints(stop_locations: Sequence[str],
@@ -65,6 +80,15 @@ def plan_to_waypoints(stop_locations: Sequence[str],
         else:
             out.append(Waypoint(name, tuple(locations[name]), [i]))
     return out
+
+
+# action_msgs/GoalStatus STATUS_ACCEPTED, STATUS_EXECUTING, STATUS_CANCELING
+ACTIVE_GOAL_STATES = (1, 2, 3)
+
+
+def nav_goal_active(statuses: Sequence[int]) -> bool:
+    """Return True if any Nav2 action goal in a GoalStatusArray is still running."""
+    return any(s in ACTIVE_GOAL_STATES for s in statuses)
 
 
 def onboard_after(stops: Sequence[Tuple[int, str]], done: int) -> List[str]:
@@ -102,7 +126,15 @@ class PlanExecutor(Node):
             'campus_layout.yaml')
         with open(layout_file) as f:
             layout_locations = yaml.safe_load(f)['locations']
-        self.locations = {r: robot_locations(layout_locations, r) for r in self.robots}
+        bays_file = self.declare_parameter('bays_file', '').value or os.path.join(
+            get_package_share_directory('campus_delivery_navigation'), 'config', 'bays.yaml')
+        extra = {}
+        if os.path.exists(bays_file):
+            with open(bays_file) as f:
+                extra = (yaml.safe_load(f) or {}).get('bays', {}) or {}
+        self.locations = {r: robot_locations(layout_locations, r, extra) for r in self.robots}
+        for place, per_robot in extra.items():
+            self.get_logger().info(f'bays at {place}: {per_robot}')
         self.max_retries = int(self.declare_parameter('max_retries', 3).value)
         self.retry_delay = float(self.declare_parameter('retry_delay', 3.0).value)
         self.wp_clients = {r: ActionClient(self, FollowWaypoints, f'/{r}/follow_waypoints')
@@ -118,6 +150,12 @@ class PlanExecutor(Node):
         for r in self.robots:
             self.create_subscription(Bool, f'/{r}/yielding',
                                      lambda m, r=r: self.yielding.__setitem__(r, m.data), 10)
+        self.nav_active = {r: False for r in self.robots}
+        for r in self.robots:
+            self.create_subscription(
+                GoalStatusArray, f'/{r}/navigate_to_pose/_action/status',
+                lambda m, r=r: self.nav_active.__setitem__(
+                    r, nav_goal_active([s.status for s in m.status_list])), 10)
         self.create_subscription(DeliveryPlan, '/fleet/plans', self._on_plan, 10)
         self.create_timer(0.5, self._publish_status)
 
@@ -256,7 +294,12 @@ class PlanExecutor(Node):
                 pass
             ex = self.exec.get(r)
             if ex is None or ex.state != 'running':
-                msg.state = RobotStatus.IDLE
+                # not on a plan, but maybe on a goal from someone else (depot, RViz)
+                if self.nav_active[r]:
+                    msg.state = (RobotStatus.BLOCKED if self.yielding[r]
+                                 else RobotStatus.NAVIGATING)
+                else:
+                    msg.state = RobotStatus.IDLE
             else:
                 msg.state = RobotStatus.BLOCKED if self.yielding[r] else RobotStatus.NAVIGATING
                 wp = ex.waypoints[min(ex.current_wp, len(ex.waypoints) - 1)]

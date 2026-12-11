@@ -11,10 +11,14 @@ other and end up in recovery loops.  Rule used here (simple and explainable):
    * the robot that is ALREADY standing in the other's path goes first (it clears the
      way); the other one waits,
    * otherwise the robot with the LOWER ``priority`` (robots.yaml) waits
-     (heavy = 2, agile = 1 -> agile waits for heavy).
+     (heavy = 1, agile = 2 -> the big robot waits for the small one).
 4. A robot stops waiting when the conflict has been gone for ``release_delay`` seconds.
 5. Deadlock breaker: if a robot has waited ``max_wait`` seconds, the roles swap for
    ``swap_time`` seconds (the other robot waits and the first one goes).
+6. Same goal: if both goals are closer than ``same_goal_distance`` (two robots sent to
+   the same stop), only one can stand there.  The robot that is already near the goal
+   (``goal_zone``) keeps it, otherwise the lower priority waits, and the roles never
+   swap: swapping here made both robots wait in turns forever (demo run 2026-12-11).
 
 Only robots that are navigating (fresh plan) can cause or receive a wait: a parked robot
 is a normal obstacle that the other one plans around (robots_layer in the costmaps).
@@ -36,6 +40,7 @@ class RobotState:
     pose: Optional[Tuple[float, float, float]] = None   # x, y, yaw in "map"
     path: Sequence[Point] = ()                          # latest Nav2 plan, "map" frame
     path_stamp: float = -math.inf                       # time the plan was received (s)
+    goal: Optional[Point] = None                        # end of the current full plan
 
 
 @dataclass
@@ -47,6 +52,8 @@ class TrafficParams:
     release_delay: float = 1.0      # conflict must be gone this long before going on (s)
     max_wait: float = 20.0          # deadlock breaker (s)
     swap_time: float = 10.0         # how long the roles stay swapped (s)
+    same_goal_distance: float = 1.5  # goals closer than this = the same stop (m)
+    goal_zone: float = 2.0          # a robot this close to its goal already "holds" it (m)
 
 
 def path_ahead(path: Sequence[Point], pose: Tuple[float, float, float],
@@ -83,11 +90,26 @@ class TrafficRules:
     def active(self, r: RobotState, now: float) -> bool:
         return r.pose is not None and now - r.path_stamp <= self.params.plan_timeout
 
+    def same_goal(self, a: RobotState, b: RobotState) -> bool:
+        return a.goal is not None and b.goal is not None and math.hypot(
+            a.goal[0] - b.goal[0], a.goal[1] - b.goal[1]) < self.params.same_goal_distance
+
+    def _near_goal(self, r: RobotState) -> bool:
+        return r.goal is not None and math.hypot(
+            r.pose[0] - r.goal[0], r.pose[1] - r.goal[1]) < self.params.goal_zone
+
     def who_waits(self, a: RobotState, b: RobotState, now: float) -> Optional[str]:
         """Name of the robot that must wait for this pair right now, or None."""
         p = self.params
         if not (self.active(a, now) and self.active(b, now)):
             return None
+        if self.same_goal(a, b):
+            hi, lo = (a, b) if (a.priority, b.name) > (b.priority, a.name) else (b, a)
+            waiter = hi if (self._near_goal(lo) and not self._near_goal(hi)) else lo
+            g = waiter.goal
+            # a robot far from the shared stop may still drive towards it
+            if math.hypot(waiter.pose[0] - g[0], waiter.pose[1] - g[1]) <= p.trigger_distance:
+                return waiter.name
         if math.hypot(a.pose[0] - b.pose[0], a.pose[1] - b.pose[1]) > p.trigger_distance:
             return None
         clear = a.radius + b.radius + p.margin
@@ -123,10 +145,12 @@ class TrafficRules:
                 self.waiting[name] = _Wait(since=now, last_conflict=now)
             else:
                 st.last_conflict = now
+        by_name = {r.name: r for r in robots}
         for name, st in list(self.waiting.items()):
             if now - st.last_conflict > p.release_delay:
                 del self.waiting[name]
-            elif now - st.since > p.max_wait and name in asked:
+            elif now - st.since > p.max_wait and name in asked and not self.same_goal(
+                    *(by_name[n] for n in asked[name])):
                 # deadlock breaker: let this robot go, make the other one wait instead
                 self.swapped[asked[name]] = now + p.swap_time
                 del self.waiting[name]

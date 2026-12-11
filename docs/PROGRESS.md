@@ -318,6 +318,26 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
   - `closure_mode:=physical` (maske yok): heavy (−12.5,−8) → (4,−3) çiti LiDAR'la görüp kuzeyinden dolandı, SUCCEEDED.
 - Sıradaki Görev 3 işi: heavy'nin dağıtım merkezinde takılması (aynı alım noktası + yol verme; `bays` Görev 1 layout'una eklenirse çözülür).
 
+### 2026-12-11 — Görev 3: büyük küçüğe yol verir, dağıtım merkezinde yan yana yükleme, depo modu uyumu (dal `gorev3-nav/yol-verme-yukleme`)
+- **Sorun (demo koşusu):** iki robot aynı dağıtım merkezi noktasına (−10, −10.5) gönderiliyordu. `traffic_manager` bunu yol kesişmesi
+  sanıp 20 s'de bir rolleri değiştirdi, ikisi sırayla bekledi; agile noktaya varınca heavy'nin planlayıcısı yol bulamadı
+  ("exceeded maximum iterations"), heavy'nin ilk hedefi 97 s sonra düştü.
+- **Değişiklikler (sevde'nin isteği):** `priority` heavy 1 / agile 2 (büyük bekler, küçük geçer); **aynı hedef kuralı** (hedefler
+  < 1.5 m → durağa yakın olan tutar, değilse düşük öncelikli bekler, rol değişimi yok); `config/bays.yaml`: dağıtım merkezinde
+  heavy (−11.0, −10.2), agile (−8.0, −10.5). İlk denenen heavy noktası (−12.0, −10.3) bina köşesine çok yakındı, RPP heavy'yi
+  orada durdurdu. `robot_status` plan dışı Nav2 hedeflerinde de `NAVIGATING`; `submit`'siz senaryolar fleet_manager'ı beklemez,
+  `config/scenarios/depot.yaml`; `navigation.md §3`'te `plan_execution` / `robot_status` sabit sözleşme.
+- **Sim (sevde'nin Ubuntu'su, GUI, SLAM modu):** heavy 6/6 durak 448 s (önce 8. dakikada 3/6), agile 6/6 245 s (önce ~375 s);
+  dağıtım merkezine ilk varış heavy 36 s / 0 kurtarma (önce 95 s'de aborted, 17 kurtarma); 0 çarpışma, 1 ramak kala.
+  Karşı karşıya test: heavy 2.8 s bekledi, agile durmadan geçti, en yakın 2.0 m. `colcon test` navigation 50/50.
+- **Kayıtlı harita + AMCL (`localization:=true`, aynı senaryo, headless; GUI sim de açıktı, RTF ~0.65):** agile 6/6, konum RMSE
+  0.79 m. heavy ilk 360 s'de 0.06–0.20 m, sonra mühendislik yolunda (≈(23, −9)) AMCL ıraksadı (8 m, ~89° hata), heavy 4/6'da
+  kaldı; dining_hall yolunda 3 çarpışma, 5 ramak kala. SLAM modundan belirgin kötü → Görev 2'ye (doğu yarısı ~1 m kaymış
+  varsayılan harita olası sebep). Tekrar RTF 1.0'da ölçülmeli.
+- **Depo modu duman testi** (`fleet:=false` + `mobile_depot.launch.py` + `depot.yaml`): senaryo fleet_manager'sız başladı,
+  depo sürerken heavy `NAVIGATING`, park hâlinde `IDLE`. `east_walkway` çiti depo engineering'de tam bölgenin kenarına park ettiği
+  için hiç konamadı (güvenlik kuralı) → senaryoda `garden_gate` ile değiştirildi. agile'da 1 çarpışma (min 0.017 m, 475 s), açık.
+
 ### 2026-12-11 — Görev 1: sahiplik + KT0 (Hüseyin'in makinesi, Windows 11 + WSL2)
 - Görev 1'i Hüseyin üstlendi (dal öneki `gorev1-dunya/`).
 - **KT0 ✅** WSL2 içinde ayrı bir Ubuntu 24.04 dağıtımında (`ros2-jazzy`): temiz klon, `rosdep check` eksiksiz,

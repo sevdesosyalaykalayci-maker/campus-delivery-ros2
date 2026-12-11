@@ -23,7 +23,8 @@ IN_GARDEN = lambda p: 6.0 < p[0] < 12.0 and 2.0 < p[1] < 6.0   # noqa: E731
 
 @pytest.fixture(scope='module')
 def plan():
-    return plan_tours(LAYOUT, coverage=0.9)
+    return plan_tours(LAYOUT, coverage=0.9, half_width={'heavy': 0.405, 'agile': 0.19},
+                      laser_range={'heavy': 20.0, 'agile': 12.0})
 
 
 def test_only_agile_enters_the_garden(plan):

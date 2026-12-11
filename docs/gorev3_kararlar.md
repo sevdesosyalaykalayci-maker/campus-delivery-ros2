@@ -16,11 +16,14 @@ cevaplar; yeni bir karar alınınca buraya bir satır eklenir.
 | 5 | Kapanan yollar (`closure_manager` → KeepoutFilter) | ✅ `main` | PR #2 |
 | 6 | Çok duraklı yürütme (`plan_executor` → `follow_waypoints`) | ✅ `main` | PR #2 |
 | 7 | Metrikler (`nav_metrics` CSV) | ✅ `main` | PR #2 |
-| 8 | Kod tamamen İngilizce | ⏳ açık | PR #3 (PR #4'ün içinde de var) |
-| 9 | Yavaş bölgeler (SpeedFilter) + `SlowNear` + dikkatsiz yayalar | ⏳ açık | PR #4 |
-| 10 | Kapanan yolda Gazebo'da fiziksel çit (`closure_mode`) | ⏳ açık | PR #8 |
-| 11 | Robot başına yükleme noktası (`bays`) desteği | ⏳ açık | PR #8 |
-| 12 | Senaryo çalıştırıcı (`scenario_runner`, `scenario.launch.py`) | ⏳ açık | PR #8 |
+| 8 | Kod tamamen İngilizce | ✅ `main` | PR #3 / #4 |
+| 9 | Yavaş bölgeler (SpeedFilter) + `SlowNear` + dikkatsiz yayalar | ✅ `main` | PR #4 |
+| 10 | Kapanan yolda Gazebo'da fiziksel çit (`closure_mode`) | ✅ `main` | PR #8 |
+| 11 | Robot başına yükleme noktası (`bays`) desteği | ✅ `main` | PR #8 |
+| 12 | Senaryo çalıştırıcı (`scenario_runner`, `scenario.launch.py`) | ✅ `main` | PR #8 |
+| 13 | Büyük küçüğe yol verir, aynı hedef kuralı, dağıtım merkezinde yan yana yükleme (`config/bays.yaml`) | ⏳ açık | `gorev3-nav/yol-verme-yukleme` |
+| 14 | Depo modu uyumu: `plan_execution`/`robot_status` sözleşmesi, plan dışı hedeflerde durum, istek göndermeyen senaryo (`depot.yaml`) | ⏳ açık | `gorev3-nav/yol-verme-yukleme` |
+| 15 | Kayıtlı harita (AMCL, `localization:=true`) modunda ölçüm | ✅ yapıldı (sonuç PROGRESS 2026-12-11) | — |
 | — | Rapor işleri: RPP/MPPI ve planlayıcı karşılaştırması, metrik grafikleri | ⏸ ertelendi (sevde: sistem birleşince) | — |
 
 ## 2. Kararlar
@@ -57,6 +60,7 @@ cevaplar; yeni bir karar alınınca buraya bir satır eklenir.
 ### K7. Yol verme kuralı
 - **Seçilen:** filo için tek `traffic_manager`, hız zincirine girer (`cmd_vel_nav → cmd_vel_gated`). Önündeki 4 m planlar çakışırsa: zaten yolda olan geçer, değilse `priority` küçük olan (agile) bekler; 20 s'de kilitlenme kırıcı.
 - **Alternatif:** merkezi çok robotlu planlama (zaman pencereli), sadece costmap'e güvenmek.
+- **Güncelleme (sevde, 2026-12-11):** öncelik ters çevrildi: **heavy bekler, agile geçer** (`priority` heavy 1, agile 2). Ayrıca **aynı hedef** kuralı: iki robot aynı durağa gidiyorsa durağa yakın olan tutar, değilse düşük öncelikli bekler ve roller değişmez. Sebep: demo koşusunda iki robot aynı dağıtım merkezi noktasına gönderildi, kilitlenme kırıcı 20 s'de bir rolleri değiştirdi, ikisi sırayla bekledi; heavy'nin ilk hedefi 97 s sonra düştü.
 - **Neden:** sadece costmap ile iki robot dar yerde karşı karşıya kilitleniyordu. Kural basit, açıklanabilir ve Nav2 hedefini iptal etmeden sadece durduruyor. agile bekler çünkü küçük ve çevik, yeniden hızlanması ucuz. `movement_time_allowance` 25 s (> 20 s bekleme) yapıldı ki bekleyen robot "ilerlemiyor" diye hata vermesin.
 
 ### K8. Yayalar ve son güvenlik katmanı
@@ -77,11 +81,13 @@ cevaplar; yeni bir karar alınınca buraya bir satır eklenir.
 ### K11. Çok duraklı yürütme: `follow_waypoints`
 - **Seçilen:** `plan_executor` Görev 4'ün `DeliveryPlan`'ını `/<ns>/follow_waypoints`'e çevirir; aynı yerdeki ardışık duraklar birleşir; `stop_on_failure: true` + başarısız durağı 3 s arayla 3 kez dene, sonra atla. Yeni plan eskisini iptal eder.
 - **Alternatif:** `navigate_through_poses` (durakta beklemiyor), her durak için ayrı `navigate_to_pose`.
-- **Neden:** durakta bekleme (yükleme) Nav2'de hazır (`WaitAtWaypoint`); hangi durağın kaçtığı sonuçta geliyor, Görev 4 yeniden atayabiliyor. Görev 4 kendi yürütücüsünü yazarsa `executor:=false`.
+- **Neden:** durakta bekleme (yükleme) Nav2'de hazır (`WaitAtWaypoint`); hangi durağın kaçtığı sonuçta geliyor, Görev 4 yeniden atayabiliyor.
+- **Güncelleme (2026-12-11):** Görev 4'ün hareketli depo modu taşıyıcının turlarını `plan_executor` ile yürütüyor (`executor:=false` ile çalışmaz), `/<ns>/plan_execution` JSON'unu ve `/fleet/robot_status`'u okuyor. Bu ikisi artık sabit sözleşme ([navigation.md §3](interfaces/navigation.md)). `robot_status` artık plan dışı Nav2 hedeflerini de (depo heavy'si, RViz) `NAVIGATING` gösteriyor; önce depo hareket ederken `IDLE` görünüyordu.
 
 ### K12. Robot başına yükleme noktası (PR #8)
 - **Seçilen:** konumun `bays.<robot>` pozu varsa o kullanılır, yoksa `pose`.
-- **Neden:** uçtan uca test 2'de iki robotun ilk durağı aynı noktaydı (dağıtım merkezi), agile heavy'yi bekledi ve ilk denemesi başarısız oldu. `campus_layout.yaml`'a `bays` eklemek Görev 1'in kararı; eklenmezse davranış aynı.
+- **Neden:** uçtan uca test 2'de iki robotun ilk durağı aynı noktaydı (dağıtım merkezi), agile heavy'yi bekledi ve ilk denemesi başarısız oldu.
+- **Güncelleme (sevde, 2026-12-11):** Görev 3'ün kendi `config/bays.yaml` dosyası eklendi: dağıtım merkezinde heavy (−11.0, −10.2), agile (−8.0, −10.5), küçük büyüğün yanında, 3 m arayla (heavy ilk denemede (−12.0, −10.3)'teydi, bina köşesinde takıldı). `campus_layout.yaml`'da `bays` tanımlanırsa (Görev 1) o geçerli.
 
 ### K13. Metrikler
 - **Seçilen:** `nav_metrics`, hedef başına bir CSV satırı: süre, sonuç, yol, yeniden planlama, kurtarma, yol verme süresi, en küçük boşluk, çarpışma (< 0.03 m) ve ramak kala (< 0.20 m).

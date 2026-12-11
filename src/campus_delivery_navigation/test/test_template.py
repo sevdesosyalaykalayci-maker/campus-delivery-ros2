@@ -58,7 +58,8 @@ def test_robots_layer_never_marks_its_inf_rays():
 
 def test_robots_yaml_has_traffic_and_body_fields():
     values = yaml.safe_load((PKG / 'config' / 'robots.yaml').read_text())
-    assert values['heavy']['priority'] > values['agile']['priority']
+    # the big robot gives way to the small one (lower number waits; sevde 2026-12-11)
+    assert values['heavy']['priority'] < values['agile']['priority']
     for ns in ('heavy', 'agile'):
         length, width = values[ns]['body']
         assert length >= width > 0
