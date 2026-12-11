@@ -146,6 +146,32 @@ CSV: [results/2026-12-06_gorev3_e2e_nav_metrics.csv](results/2026-12-06_gorev3_e
   duvar çizgisi vardı (SLAM kayması). Kapıda agile için boşluk zaten 0.32 m, bu yüzden planlayıcı yol bulamadı
   (bilinen sorun 9). Taze haritada aynı hedef başarılı. Çözüm: kayıtlı harita + lokalizasyon modu (Görev 2, KT2).
 
+### 2026-12-06 — Görev 3: kod tamamen İngilizce
+- sevde'nin kuralı: kod (isimler, yorumlar, docstring'ler, config yorumları) İngilizce; dokümanlar ve açıklamalar Türkçe kalır.
+- `campus_delivery_navigation` içindeki Türkçe kalıntılar ("madde N", "Görev N") İngilizceye çevrildi ("item N", "Task N").
+
+### 2026-12-06 — Görev 3: yavaş bölgeler (speed filter) (dal `gorev3-nav/speed-filter`)
+- `speed_zone_manager` + `config/speed_zones.yaml` → `/speed_filter_mask` → global costmap `SpeedFilter` → `/<ns>/speed_limit` → RPP.
+  Bölgeler: meydan %60, dağıtım merkezi %40, öğrenci merkezi ve yemekhane girişi %50, kütüphane girişi %50 (başta kapalı).
+  Çalışırken `/fleet/speed_zones` `enable:<id>` / `disable:<id>`. Launch argümanı `speed_zones:=true|false`.
+- `collision_monitor`'a `SlowNear` eklendi: robotun etrafında (heavy 1.3 m, agile 0.7 m) bir şey varsa yarı hız.
+- Testler: 4 yeni test → paket 57 test, 0 hata.
+- Sim (heavy, (−12.5,−8) → (20,−4), 132 s ✅): dağıtım merkezinde en fazla **0.28 m/s** (%40), meydanda **0.42 m/s** (%60),
+  bölge dışında **0.70 m/s** (tam hız). `/heavy/speed_limit`: 60 → 0.
+- Raporla ilgili işler (RPP/MPPI ve planlayıcı karşılaştırması, grafikler) sevde'nin isteğiyle sistem tamamlanınca yapılacak.
+
+### 2026-12-06 — Görev 3: dikkatsiz yayalar + ikinci uçtan uca test (dal `gorev3-nav/speed-filter`)
+- `pedestrian_sim`: yaya başına `attentive` (varsayılan true). Dikkatsiz yayalar (ped_2, ped_3, ped_6) robotu fark etmez,
+  sadece bir sonraki adımı robotun gövdesine girecekse durur (ışınlanan modeller robotun içinden geçmesin diye).
+- Uçtan uca test 2 (6 kargo, 3 dikkatli + 3 dikkatsiz yaya, yavaş bölgeler açık, 60. saniyede `square_center` kapatıldı):
+  **12/12 durak teslim, 0 çarpışma**, 2 ramak kala. agile 440 s, heavy 659 s (test 1'de 217 s).
+  Süre artışının nedenleri: yavaş bölgeler (meydan %60, dağıtım merkezi %40), yakınlık yavaşlaması ve yemekhane yolunda
+  dikkatsiz ped_6'nın heavy'nin önünü kesmesi (bir bacak 243 s, 8 kurtarma). İki planın ilk durağı aynı noktaydı
+  (distribution_center): agile heavy'nin çekilmesini bekledi, ilk denemesi başarısız oldu, yeniden denemede tamamladı.
+  CSV: [results/2026-12-06_gorev3_e2e2_inattentive_nav_metrics.csv](results/2026-12-06_gorev3_e2e2_inattentive_nav_metrics.csv)
+- Görev 4'e not: iki robota aynı anda aynı alım noktası verilince ikincisi bekliyor; dağıtım merkezinde iki ayrı yükleme
+  noktası (ör. `distribution_center_a/b`) olması daha iyi olur.
+
 ### 2026-12-07 — Görev 2: gerçek poz, lokalizasyon hatası ölçümü, ilk deneyler (dal `gorev2-slam/lokalizasyon-hatasi`)
 - **Derleme düzeltmesi:** `main`'in temiz klonu derlenmiyordu: `campus_delivery_description/CMakeLists.txt` git'te olmayan
   (boş olduğu için hiç commit'lenmemiş) `rviz/` klasörünü kuruyordu. Klasör hiçbir yerde kullanılmıyor, satırdan çıkarıldı.

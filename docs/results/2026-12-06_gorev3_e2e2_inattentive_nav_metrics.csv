@@ -1,0 +1,11 @@
+robot,goal,start_s,duration_s,result,distance_m,replans,recoveries,yield_s,min_clearance_m,collisions,near_misses
+heavy,c51380ec,29.0,79.2,succeeded,3.31,0,4,18.0,0.208,0,0
+agile,29653be9,29.0,94.6,aborted,3.22,2,20,53.5,0.136,0,1
+agile,16c65278,127.2,119.5,succeeded,1.13,0,14,2.0,0.416,0,0
+heavy,25530970,110.9,145.7,succeeded,17.58,0,0,0.0,0.2,0,0
+agile,f78d3947,249.4,65.5,succeeded,29.06,2,0,0.0,0.904,0,0
+agile,884b9dfa,317.6,59.7,succeeded,31.64,2,0,0.0,0.561,0,0
+agile,52674662,379.9,86.5,succeeded,39.63,10,0,0.0,0.148,0,1
+heavy,70275b47,259.2,242.7,succeeded,17.78,0,8,0.0,0.095,0,1
+heavy,499d356b,504.5,138.7,succeeded,47.06,3,0,0.0,0.258,0,0
+heavy,ee2c2426,645.9,39.1,succeeded,22.92,0,0,0.0,0.812,0,0
