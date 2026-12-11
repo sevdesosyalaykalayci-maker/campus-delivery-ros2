@@ -222,3 +222,27 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
   (rastgele teslimat noktası, `seed` ile tekrarlanabilir, en fazla `max_parcels`). Agile her yeni sefere çıkarken ve her yeniden
   yüklemede bekleyen tüm kolilerin rotasını baştan hesaplar (`replan_from`), ilk turu alır. Koli yoksa `idle` bekler.
   `ros2 launch campus_delivery_tasks mobile_depot.launch.py mission_file:=$(ros2 pkg prefix campus_delivery_tasks)/share/campus_delivery_tasks/config/mobile_depot_dynamic.yaml`
+- **Tasarım belgesi:** neyi neden yaptığımız, kararlar ve alternatifler → [GOREV4_TASARIM.md](GOREV4_TASARIM.md).
+
+### 2026-12-10/11 — Görev 4: son durak düzeltmesi, dinamik mod denemeleri (dal `gorev4-gorev-atama/hareketli-depo`, PR #6)
+- **Hata (bulundu ve düzeltildi, `3fa8d36`):** yükleme anındaki yeniden planda (`replan_from(..., loading_at=w)`)
+  bulunulan durak yalnızca `[şimdi, şimdi + load_time_s]` olarak listeye giriyor, durağın kalan penceresi atılıyordu.
+  Son durakta (`depart` yok = ∞) kapasiteden fazla koli bekliyorsa ikinci tur için durak kalmıyor, hepsi `rejected`
+  oluyor ve manager aynı noktada sürekli "yükle → planla" döngüsüne giriyordu (40 kolilik stres testinde 18. kolide kilit).
+  Diğer duraklarda da agile aynı durağa ikinci kez dönüp yükleyemiyordu.
+  Çözüm: durağın kalan kısmı `[şimdi + load_time_s, depart]` (en az bir yükleme sığıyorsa) sonraki turlar için listede kalıyor.
+  Yeni test: `test_reload_at_last_stop_keeps_the_stop`. `test_mobile_depot.py` 23/23 geçiyor.
+- **Çevrimdışı dinamik mod denemeleri** (manager'ın dinamik mantığının ROS'suz birebir kopyası; Öklid mesafe, 0.6 m/s,
+  depo çizelgeye tam uyuyor varsayımı):
+  | Senaryo | Düzeltmeden önce | Düzeltmeden sonra |
+  |---------|------------------|-------------------|
+  | 15 koli, seed 1–10 | 15/15, ort. 14,7 dk (13,2–18,2) | 15/15, ort. 12,3 dk (10,0–13,5) |
+  | 20 koli, seed 11–15 | — | 5/5 başarılı, 20/20, 13,8–15,3 dk |
+  | 40 koli, seed 7 / 4 | 18/40'ta kilit | 40/40, 25,7 / 29,0 dk |
+  Düzeltme 15 kolide ortalama 2,4 dk kazandırıyor: agile artık yakındaki birkaç koliyi bırakıp aynı durağa dönebiliyor.
+  Koli başına bekleme (geliş → teslim) ortalama ~5,5 dk, en kötü ~13 dk.
+- **Gazebo denemesi (2026-12-11, GUI + RViz, NVIDIA):** `3fa8d36` derlendi, iki Nav2 ilk denemede aktif; dinamik görev
+  başladı, ilk tur (P2, P5) teslim edildi, ~1,5 dk sonra elle durduruldu (tam koşu yapılmadı). Kapanışta agile
+  `collision_monitor` segfault (exit -11) verdi, yalnızca kapanırken; çalışmayı etkilemedi.
+- **Sıradaki:** dinamik modun Gazebo'da baştan sona koşusu (15 koli) ve plan/gerçek süre karşılaştırması;
+  `distance_matrix` ile Nav2 yol uzunluklarını kullanıp `speed_mps` kalibrasyonu.
