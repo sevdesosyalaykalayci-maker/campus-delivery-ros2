@@ -152,8 +152,27 @@ plan yok ⇒ `math.inf`. Inflation: heavy 1.10 m (geniş yollar tercih), agile 0
 `closure_manager`, `config/closures.yaml`'daki kapalı bölgeleri `/keepout_filter_mask` olarak yayınlar; her robotun global
 costmap'indeki Nav2 `KeepoutFilter` bunları engel sayar ve robot bir sonraki yeniden planlamada (≤ 1 s) alternatif yola geçer.
 Alternatif yoksa hedef kurtarma denemelerinden sonra başarısız olur (`plan_executor` → `missed_stops`).
-Fiziksel bariyer (Görev 1) ayrıca LiDAR ile de görülür; keepout bunu beklemeden haritada kapatır.
 Tanımlı id'ler: `square_center`, `garden_gate`, `east_walkway`, `albert_lawn` (hepsi başta açık).
+
+**Fiziksel bariyer (`closure_mode`, varsayılan `both`):** bölge kapanınca Gazebo'ya turuncu inşaat çiti konur
+(`/world/<world>/create`, açılınca `set_pose` ile yerin altına alınır). Çit yerleri `closures.yaml`'da `barriers:
+[[x1, y1, x2, y2], ...]`, yoksa bölgenin dış çizgisi. Bir robot (TF) ya da yaya (`/pedestrians/poses`) çite
+`barrier_clearance` (1 m) kadar yakınsa çit konmaz, saniyede bir yeniden denenir (kimse kutunun içinde kalmasın).
+
+| `closure_mode` | Ne olur | Ne test eder |
+|---|---|---|
+| `keepout` | sadece maske (eski davranış) | filoya **bildirilen** kapanma |
+| `physical` | sadece çit, maske yok | robotun çiti LiDAR ile **kendisinin fark etmesi** ve costmap'ten yeniden planlaması |
+| `both` | çit + maske | gerçekçi: yol fiziksel olarak kapalı ve filo da biliyor |
+
+Bilinen sınır: test yayaları (`pedestrian_sim`) çitleri bilmiyor, kapalı meydanın içinden geçebilirler.
+
+**Yükleme noktaları:** `plan_executor` bir konumun `bays.<robot>` pozunu (varsa) `pose` yerine kullanır. Böylece aynı
+noktaya giden iki robot birbirini beklemez. `campus_layout.yaml`'a `bays` eklemek Görev 1'in kararı; ekli değilse davranış aynı.
+
+**Senaryo (`scenario_runner`):** `config/scenarios/demo.yaml` sim zamanında olayları sırayla gönderir (`submit` kargo
+istekleri, `close` / `open` yol). `ros2 launch campus_delivery_navigation scenario.launch.py [scenario:=...] [pedestrians:=false]`,
+bringup çalışırken. Her koşu aynı olayları aynı zamanda gönderdiği için metrikler karşılaştırılabilir.
 
 ## 9b. Yavaş bölgeler (speed filter)
 
@@ -188,4 +207,6 @@ ros2 launch campus_delivery_navigation navigation.launch.py robot_awareness:=fal
     collision_monitor:=false keepout:=false speed_zones:=false executor:=false metrics:=false  # sade Nav2
 ros2 launch campus_delivery_navigation pedestrians.launch.py                        # yürüyen öğrenciler
 ros2 topic pub --once /fleet/blocked_paths std_msgs/msg/String "{data: 'close:square_center'}"
+ros2 launch campus_delivery_navigation navigation.launch.py closure_mode:=physical   # robot çiti kendisi görsün
+ros2 launch campus_delivery_navigation scenario.launch.py                           # demo senaryosu
 ```

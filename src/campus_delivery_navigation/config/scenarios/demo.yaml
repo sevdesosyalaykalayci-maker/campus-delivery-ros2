@@ -1,0 +1,15 @@
+# Course demo: 6 cargo requests, the square closes after 60 s (a fence appears in Gazebo,
+# closure_manager mode "both"), reopens at 300 s, then 2 more urgent requests arrive.
+# Times: seconds of sim time after /fleet/submit_requests is up.
+# submit rows: [id, weight_kg, pickup, dropoff, priority 1..5]
+events:
+  - t: 0
+    submit:
+      - [REQ-1, 25.0, distribution_center, engineering, 2]
+      - [REQ-2, 3.0, distribution_center, garden_cafe, 4]
+      - [REQ-3, 12.0, distribution_center, library, 1]
+      - [REQ-4, 2.0, distribution_center, kare_blok, 5]
+      - [REQ-5, 1.5, distribution_center, albert_long_hall, 3]
+      - [REQ-6, 18.0, distribution_center, dining_hall, 2]
+  - {t: 60, close: square_center}
+  - {t: 300, open: square_center}

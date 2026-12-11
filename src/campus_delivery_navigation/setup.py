@@ -12,7 +12,8 @@ setup(
         ('share/ament_index/resource_index/packages',
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
-        ('share/' + package_name + '/config', glob('config/*')),
+        ('share/' + package_name + '/config', glob('config/*.yaml')),
+        ('share/' + package_name + '/config/scenarios', glob('config/scenarios/*.yaml')),
         ('share/' + package_name + '/launch', glob('launch/*')),
     ],
     install_requires=['setuptools'],
@@ -35,6 +36,7 @@ setup(
             'pedestrian_sim = campus_delivery_navigation.pedestrian_sim:main',
             'plan_executor = campus_delivery_navigation.plan_executor:main',
             'nav_metrics = campus_delivery_navigation.nav_metrics:main',
+            'scenario_runner = campus_delivery_navigation.scenario_runner:main',
         ],
     },
 )
