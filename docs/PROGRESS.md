@@ -8,7 +8,7 @@ Her anlamlı adımdan sonra bu dosya güncellenir, commit edilir ve push edilir.
 
 | Görev | Konu | Paketler | Sahibi | Dal öneki |
 |-------|------|----------|--------|-----------|
-| Görev 1 | Dünya + robotlar | `campus_delivery_gazebo`, `campus_delivery_description` | ? | `gorev1-dunya/` |
+| Görev 1 | Dünya + robotlar | `campus_delivery_gazebo`, `campus_delivery_description` | Hüseyin | `gorev1-dunya/` |
 | Görev 2 | SLAM + lokalizasyon + harita birleştirme | `campus_delivery_slam` | Sude | `gorev2-slam/` |
 | Görev 3 | Nav2 + engelden kaçınma | `campus_delivery_navigation` | sevde | `gorev3-nav/` |
 | Görev 4 | Görev atama + rota | `campus_delivery_tasks`, `campus_delivery_interfaces` | ? | `gorev4-gorev-atama/` |
@@ -317,6 +317,23 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
     0 çarpışma, 1 ramak kala (agile, 0.144 m).
   - `closure_mode:=physical` (maske yok): heavy (−12.5,−8) → (4,−3) çiti LiDAR'la görüp kuzeyinden dolandı, SUCCEEDED.
 - Sıradaki Görev 3 işi: heavy'nin dağıtım merkezinde takılması (aynı alım noktası + yol verme; `bays` Görev 1 layout'una eklenirse çözülür).
+
+### 2026-12-11 — Görev 1: sahiplik + KT0 (Hüseyin'in makinesi, Windows 11 + WSL2)
+- Görev 1'i Hüseyin üstlendi (dal öneki `gorev1-dunya/`).
+- **KT0 ✅** WSL2 içinde ayrı bir Ubuntu 24.04 dağıtımında (`ros2-jazzy`): temiz klon, `rosdep check` eksiksiz,
+  `colcon build` 7/7, `colcon test` 117 testten 116 (tek hata yine `test_mobile_depot.py:295` E302),
+  `bringup.launch.py gui:=false` → iki robotta Nav2 aktif, `/map` ve iki LiDAR geliyor.
+- Gerçek zaman oranı: `gui:=false` (RViz açık) ≈ **0.81**, Gazebo GUI + RViz ≈ 0.58 (Ryzen 7 6800H, 16 iş parçacığı).
+  Darboğaz GPU değil işlemci: yük ortalaması ~43, Python düğümlerinin çoğu %50–80.
+- **WSL kullanacaklar için notlar:**
+  - Hibrit laptopta Mesa varsayılan olarak yazılımla çiziyor (`llvmpipe`). `~/.bashrc`'ye
+    `export GALLIUM_DRIVER=d3d12` ve `export MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA` →
+    `glxinfo -B`: "D3D12 (NVIDIA GeForce RTX 3050 Laptop GPU)", OpenGL 4.6. Projedeki `use_nvidia:=true` (PRIME) WSL'de etkisiz.
+  - Pencere başlığında `[WARN:COPY MODE]` görünürse WSLg yavaş moda düşmüştür: pencereler görev çubuğunda durur ama
+    ekrana gelmez. Çözüm: `wsl --shutdown`, sonra yeniden başlat.
+  - Repo Linux dosya sisteminde olmalı (`~/campus-delivery-ros2`); `/mnt/c` altında derleme çok yavaş.
+- Sıradaki Görev 1 işleri: dağıtım merkezinde robot başına yükleme noktası (`bays`), spawn ↔ dağıtım merkezi yerleşimi
+  (bilinen sorun 11), gerçek ölçekli kampüs (bilinen sorun 5, H2).
 
 ## Bilinen sorunlar
 
