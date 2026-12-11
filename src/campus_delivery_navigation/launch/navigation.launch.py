@@ -113,7 +113,7 @@ def _setup(context):
     filter_nodes = []
     if _flag(context, 'keepout'):
         closure_mode = LaunchConfiguration('closure_mode').perform(context)
-        world = LaunchConfiguration('world').perform(context)
+        world = LaunchConfiguration('gz_world_name').perform(context)
         actions += [
             # Gazebo create / set_pose for the construction fences (same services as
             # pedestrians.launch.py bridges; a duplicate bridge is harmless: a second
@@ -174,8 +174,9 @@ def generate_launch_description():
                               description='last-moment stop before contact (nav2)'),
         DeclareLaunchArgument('keepout', default_value='true',
                               description='closed paths (closure_manager + KeepoutFilter)'),
-        DeclareLaunchArgument('world', default_value='south_campus',
-                              description='Gazebo world name (for the fence services)'),
+        DeclareLaunchArgument('gz_world_name', default_value='south_campus',
+                              description='Gazebo <world name> for the fence services '
+                                          '(the sim.launch.py "world" arg is the .sdf path)'),
         DeclareLaunchArgument('closure_mode', default_value='both',
                               description='closed paths: keepout (mask only), physical '
                                           '(Gazebo fences only, robots must see them) or both'),
