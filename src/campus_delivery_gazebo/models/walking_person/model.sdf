@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!-- A standing walking person.  launch/pedestrians.launch.py builds its own copy of this
+     actor with the PedestrianWalker system and absolute mesh paths; this file is for
+     including the model by hand (GZ_SIM_RESOURCE_PATH must contain the models folder). -->
+<sdf version="1.9">
+  <actor name="walking_person">
+    <skin>
+      <filename>model://walking_person/meshes/walk.dae</filename>
+      <scale>1.0</scale>
+    </skin>
+    <animation name="walking">
+      <filename>model://walking_person/meshes/walk.dae</filename>
+      <scale>1.0</scale>
+      <interpolate_x>true</interpolate_x>
+    </animation>
+  </actor>
+</sdf>

@@ -251,6 +251,94 @@ senaryoda çalıştı. heavy'nin yemekhane yolu planlayıcının arama sınırı
 Blok yakınında çit ile merdiven arasındaki dar boşlukta zorlandı. Ayrıntılar ve öneriler:
 [PROGRESS.md](PROGRESS.md) 2026-12-12 ve bilinen sorunlar 12–15.
 
+### 6.6 Küçük dünya: yalnız Güney Meydan çevresi ve yürüyen insanlar (2026-12-17)
+
+Ekip haritanın küçülmesini istedi. Dünya penceresi artık x −80…90, y −80…100 m (170 × 180 m,
+eski dünyanın %29'u, `data/campus_frame.yaml`): kuzeybatıda depo ve Kız Yurdu, kuzeyde Kreş ve
+Heritage Müzesi, doğuda Sağlık Merkezi, Social/Dodge Hall, Washburn, 1. Erkek Yurdu ve kafe
+bahçesi, güneyde Albert Long Hall, batıda Rektörlük. Perkins/Anderson, Güney Yemekhane'nin büyük
+kısmı, Natuk Birkan ve kıvrımlı yol dışarıda kaldı. Pencere kenarına taşan binalar artık kenarda
+kırpılıyor (`build_layout.py`, `clip_to_window`); önceden merkezine göre ya tamamen alınıyor ya
+atılıyordu. Geniş dünyanın dosyaları `legacy/wide_world/` altında, geri dönüş komutu oradaki
+README'de.
+
+![Küçük dünya: teslimat noktaları, kapatılabilir yollar, yavaş bölgeler ve 14 yayanın yolları](img/dunya_meydan_yayalar.jpg)
+
+| | Geniş dünya | Küçük dünya |
+|---|---|---|
+| Alan | 330 × 315 m | 170 × 180 m |
+| Bina kutusu / çit parçası / merdiven parçası / ağaç | 43 / 836 / 36 / 48 | 25 / 239 / 6 / 28 |
+| Çit ile engel arasında 1.3 m'den dar boşluk | 90 | 28 |
+| Plan haritası (0.10 m) | 3320 × 3170 hücre, 10.5 MB | 1720 × 1820 hücre, 3.1 MB |
+| Haritalama turu, görülen yüzey | heavy %65, agile %46 (60'ar nokta) | heavy %90 (53 nokta), agile %79 (60 nokta) |
+| Yayalar | 6 turuncu silindir | 14 yürüyen insan |
+
+**Konumlar.** Adlar aynı kaldı (diğer görevlerin kodu ve senaryoları kullanıyor); pencere dışında
+kalan üçü içerideki binalara taşındı, diğer beşi yerinde:
+
+| Konum | Geniş dünyada | Küçük dünyada |
+|---|---|---|
+| `engineering` | Perkins Hall | Rektörlük, meydana bakan kuzeydoğu cephe |
+| `dining_hall` | Güney Yemekhane | 1. Erkek Yurdu, meydana bakan kuzeybatı cephe |
+| `kare_blok` | Natuk Birkan | Kreş, yola bakan güney cephe |
+
+İki robot da her konuma ulaşıyor; kafe bahçesine yalnız agile girebiliyor (değişmedi).
+
+**Taşınan ekip dosyaları:** `closures.yaml` `east_walkway` → Rektörlük'ün kuzeybatısındaki yol
+kaldırımı (asfalt açık kalır); `speed_zones.yaml` `dining_hall_entrance` → 1. Erkek Yurdu girişi
+(7 m × 12 m, diğer girişlerle aynı kural); `pedestrians.yaml` 14 yaya; `mapping_tour.yaml` ve
+`maps/campus.*` yeniden üretildi. `bays.yaml`, senaryolar ve Görev 4'ün dosyaları değişmedi
+(yalnız konum adlarını kullanıyorlar). `scenarios/depot.yaml`'daki "`east_walkway` depo durağının
+kenarında" notu artık geçerli değil: yeni bölge `engineering` durağından ~10 m uzakta.
+
+**Yürüyen insanlar** (`campus_delivery_gazebo`):
+
+- `models/walking_person`: Gazebo Fuel'deki "Walking actor" (chapulina, CC0 1.0, 2.3 MB Collada,
+  yürüme animasyonlu). Depoda duruyor; simülasyon internete bağlanmıyor.
+- `src/pedestrian_walker.cc`: her insanı yolu boyunca gidip getiren Gazebo sistemi (C++).
+  Animasyon yürünen yola göre ilerliyor, ayaklar kaymıyor. Davranış Görev 3'ün
+  `pedestrian_sim`'iyle aynı: dikkatli yaya önüne robot gelince bekliyor, telefona bakan
+  yürümeye devam ediyor ama robotun gövdesine girmeden duruyor. Bir fark var: 8 s'den uzun
+  bekleyen yaya geri dönüp yolunu öbür yöne yürüyor; yoksa bekleyen yaya ile onu bekleyen robot
+  birbirini sonsuza kadar bekliyordu (ilk denemede heavy depo yolunda `ped_11` ile 160 s).
+  Robot gövdeleri robotların kendi çarpışma şekillerinden okunuyor, yani yeni robot tasarımında
+  bu dosya değişmeyecek.
+- `launch/pedestrians.launch.py`: `pedestrians.yaml`'daki her kaydı çalışan simülasyona insan
+  olarak ekliyor ve konumlarını `/pedestrians/poses`'a (10 Hz, `map` çerçevesi) köprülüyor;
+  `nav_metrics` bunları kullanıyor.
+- Başlatma: `ros2 launch campus_delivery_navigation pedestrians.launch.py` (Görev 3'ün dosyası;
+  varsayılan artık insanlar, `actors:=false` eski silindirler). `scenario.launch.py`
+  `pedestrians:=true` ile ikisini de başlatıyor. Haritalamada yaya yok (`sim.launch.py` tek başına
+  insan eklemiyor).
+- İnsanlar yalnız görüntü: LiDAR'lar görüyor, fizik görmüyor (robot itemez, temas
+  `nav_metrics`'te çarpışma sayılıyor). Ölçüm: depo önünde yürüyen `ped_1`'i heavy (0.68 m, kalça)
+  ve agile (0.26 m, bacak) 8–14 m'den 14 taramanın 14'ünde gördü.
+- Hata ve düzeltme: Gazebo'nun "oluştur" servisi, sistem başladıktan sonra insanın konumunu bir
+  kez daha yazıyor; konum iki kez eklenip insanlar dünyanın dışında çiziliyordu. Sistem ilk adımda
+  bu konumu sıfırlıyor.
+
+![Gazebo: meydanda yürüyen insanlar](img/dunya_yayalar_meydan.jpg)
+
+![Gazebo: depo önünde heavy (turuncu), agile (mavi) ve yürüyen bir yaya](img/dunya_yayalar_depo.jpg)
+
+**Uçtan uca deneme** (kayıtlı harita + AMCL, demo senaryosu, 14 yaya, headless, bu dizüstü;
+dört koşu, 3. ve 4. koşuda robotların gerçek konumu da kaydedildi):
+
+| Koşu | agile durak | heavy durak | Çarpışma | Ramak kala | Ne oldu |
+|---|---|---|---|---|---|
+| 1 | 4/6 | 1/6 | 1 (agile) | 3 | agile kafe kapısının önünde sıkıştı; heavy Rektörlük yolunda konumunu kaybetti |
+| 2 | 6/6 | 2/6 | 1 (agile, Albert Long Hall) | 3 | heavy Rektörlük'e teslim etti, dönüşte konumunu kaybetti |
+| 3 | 6/6 | 1/6 | 0 | 3 | heavy depo yolunda `ped_11` ile 160 s birbirini bekledi; sonra kavşakta konumunu kaybetti |
+| 4 (yaya geri dönüyor) | 5/6 | 4/6 | 2 (heavy, kütüphane yolu) | 7 | bekleşme yok (yaya yanında en uzun durma 12 s); agile kafe kapısında 1–1.5 m konum hatasıyla geçemedi; heavy kavşakta konumunu kaybetti, kendiliğinden düzelince depo ve kütüphane teslimatlarını yaptı, yemekhaneye süre yetmedi |
+
+Robotlar yayalara çarpmadı (4. koşuda en yakın: heavy'nin merkezine 0.68 m). Çarpışmalar
+yayalardan uzakta, ~1 m konum hatasıyla oldu. Asıl engel yerelleştirme: heavy depodan
+Rektörlük'e giden batı yolunda, göbekli kavşak çevresinde her koşuda konumunu kaybediyor
+(PROGRESS bilinen sorun 16); agile'ın 0.70 m kafe kapısından geçmesi için konum hatası 0.16 m'nin
+altında olmalı (bilinen sorun 9 ile aynı tür). 12 Aralık'taki geniş dünya denemesinde agile 6/6,
+heavy 5/6 idi; o denemede yayalar silindirdi ve heavy'nin rotası bu bölgeden geçmiyordu.
+CSV (4. koşu): [results/2026-12-17_gorev1_kucuk_dunya_yayalar_nav_metrics.csv](results/2026-12-17_gorev1_kucuk_dunya_yayalar_nav_metrics.csv).
+
 ## 7. Yeniden üretme
 
 ```bash
@@ -262,6 +350,13 @@ python3 tools/build_layout.py            # config/campus_layout.yaml + data/grou
                                          # (--preview x.png: kontrol görseli)
 python3 tools/ground_texture.py          # worlds/textures/south_campus_ground.jpg
 python3 scripts/generate_world.py        # worlds/south_campus.sdf
+```
+
+Dünya değişince Görev 2'nin dosyaları da yeniden üretilir (`src/campus_delivery_slam`):
+
+```bash
+ros2 run campus_delivery_slam map_quality --export-plan maps/campus --plan-resolution 0.1
+ros2 run campus_delivery_slam make_tour -o config/mapping_tour.yaml --max-points 60
 ```
 
 Konum, depo, başlangıç noktası, virajlı yol ya da kafe bahçesi değişecekse

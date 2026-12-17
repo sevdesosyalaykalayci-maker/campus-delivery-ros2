@@ -24,6 +24,7 @@ boundary_height: 2.0
 
 # The switchback road below the Rektörlük – Güney Yemekhane side: the map's tight hairpins
 # (radius ~3-4 m, ~10 m apart) are replaced by the same kind of road with wider bends.
+# Outside the square-only window (data/campus_frame.yaml); kept for the wide world.
 switchback:
   region: [[-205.0, -144.0], [-115.0, -144.0], [-115.0, -216.0], [-205.0, -216.0]]
   width: 5.0
@@ -60,6 +61,9 @@ enclosures:
 # Delivery places.  Keys are kept from the schematic world (other tasks use them);
 # `building` names the real building.  pose: [x, y, yaw], or near/toward/gap/shift (see
 # tools/build_layout.py place_location).
+# Since the world was cut down to the square (2026-12-17) three keys point to other
+# buildings: engineering (was Perkins Hall) -> Rektörlük, dining_hall (was Güney Yemekhane)
+# -> 1. Erkek Yurdu, kare_blok (was Natuk Birkan) -> Kreş.
 locations:
   distribution_center:
     building: Kargo dağıtım merkezi (Kız Yurdu kuzeyi, açık saha)
@@ -70,15 +74,13 @@ locations:
       heavy: [-61.0, 91.2, -1.5708]
       agile: [-58.0, 91.5, -1.5708]
   albert_long_hall: {building: Albert Long Hall, near: albert_long_hall, toward: [0.0, 0.0]}
-  dining_hall: {building: Güney Yemekhane, near: guney_yemekhane, toward: [-80.7, -98.0]}
-  engineering: {building: Mühendislik Fakültesi (Perkins Hall), near: perkins_hall,
-                toward: [-166.0, 0.0], shift: -14.0}
+  dining_hall: {building: 1. Erkek Yurdu, near: 1_erkek_yurdu, toward: [0.0, 0.0]}
+  engineering: {building: Rektörlük, near: rektorluk_binasi, toward: [0.0, 0.0]}
   student_center: {building: Öğrenci Faaliyetleri Binası (Social Hall), near: social_hall,
                    toward: [40.0, 60.0]}
   library: {building: İşletme Fakültesi (Washburn Hall), near: washburn_hall,
             toward: [0.0, 0.0]}
-  kare_blok: {building: Natuk Birkan Binası, near: natuk_birkan_building,
-              toward: [-30.0, -140.0]}
+  kare_blok: {building: Kreş, near: kres, toward: [0.0, 60.0]}
   garden_cafe: {building: COFFEE 1863 bahçesi, pose: [71.0, -25.2, 0.75], narrow_only: true}
 
 # spawn yaw stays 0: Görev 2's map tools (map_metrics.load_map) assume it

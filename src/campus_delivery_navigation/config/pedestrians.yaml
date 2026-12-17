@@ -1,14 +1,18 @@
-# Walking students for navigation tests (item 4), until Task 1's <actor>s are in the world.
-# pedestrian_sim spawns a 0.25 m x 1.7 m cylinder per entry and moves it back and forth
-# along its waypoints (map/world frame, metres) at `speed` m/s.  Both LiDARs (0.26 m and
-# 0.68 m) see it.  Poses are published on /pedestrians/poses (geometry_msgs/PoseArray).
+# Walking students for navigation tests (item 4).  pedestrians.launch.py starts them as
+# walking people (Görev 1's Gazebo actors, campus_delivery_gazebo pedestrians.launch.py) or,
+# with actors:=false, as pedestrian_sim's 0.25 m x 1.7 m cylinders.  Either way they walk
+# back and forth along their waypoints (map/world frame, metres) at `speed` m/s, both LiDARs
+# (0.26 m and 0.68 m) see them and their poses are published on /pedestrians/poses
+# (geometry_msgs/PoseArray).
 # attentive: true  -> stops when a robot is in front of them (default)
 # attentive: false -> does not notice robots (phone); the robot has to avoid them.
 #                     Stops only when the next step would be inside a robot's body.
 #
-# Real-scale South Campus world (Görev 1, H2 - docs/KAMPUS_PLANI.md §6): same roles, new
-# paths, each >= 1 m from walls, hedges, trees and the garden gate.
-# The schematic-world version is kept in legacy/schematic_world/.
+# Square-only South Campus world (Görev 1, 2026-12-17 - docs/KAMPUS_PLANI.md §6.6): the
+# first five keep their paths, ped_6 moved from Güney Yemekhane (now outside the world) to
+# the new dining_hall stop (1. Erkek Yurdu), ped_7..ped_14 are new.  Every path is >= 1 m from
+# walls, hedges, buildings and tree trunks (campus_delivery_gazebo test_pedestrians.py).
+# Older versions: legacy/schematic_world/, legacy/wide_world/.
 radius: 0.25
 height: 1.7
 pedestrians:
@@ -17,4 +21,12 @@ pedestrians:
   ped_3: {speed: 0.8, attentive: false, waypoints: [[-16.0, -9.0], [8.0, 3.0]]}   # square, diagonal
   ped_4: {speed: 1.0, waypoints: [[58.0, -21.8], [70.0, -33.8]]}      # past the garden gate
   ped_5: {speed: 0.7, waypoints: [[35.3, 54.5], [47.3, 44.5]]}        # student center
-  ped_6: {speed: 1.2, attentive: false, waypoints: [[-85.3, -97.5], [-76.3, -106.5]]}  # dining hall
+  ped_6: {speed: 1.2, attentive: false, waypoints: [[25.9, -30.0], [33.9, -21.0]]}  # dining_hall
+  ped_7: {speed: 0.9, waypoints: [[-68.5, -27.6], [-61.8, -33.0]]}    # engineering (Rektörlük)
+  ped_8: {speed: 1.0, attentive: false, waypoints: [[-9.0, 71.0], [6.0, 71.0]]}   # kare_blok (Kreş)
+  ped_9: {speed: 0.8, waypoints: [[-5.6, -52.5], [1.0, -44.9]]}       # Albert Long Hall door
+  ped_10: {speed: 1.0, attentive: false, waypoints: [[48.4, 11.6], [54.6, 18.6]]}  # library
+  ped_11: {speed: 1.1, waypoints: [[-39.5, 55.0], [-39.5, 75.0]]}     # road from the depot
+  ped_12: {speed: 1.3, attentive: false, waypoints: [[18.0, -7.0], [27.0, 6.0]]}  # square, east
+  ped_13: {speed: 1.0, waypoints: [[-20.0, 20.0], [5.0, 20.0], [20.0, 0.0]]}      # square, north
+  ped_14: {speed: 0.8, waypoints: [[-25.0, -20.0], [-5.0, -30.0]]}    # square, south lawn

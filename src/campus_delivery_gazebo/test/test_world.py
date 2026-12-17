@@ -33,7 +33,7 @@ def test_layout_shape(layout):
         win = yaml.safe_load(f)['window']
     assert [b[k] for k in ('x_min', 'x_max', 'y_min', 'y_max')] == \
         [win[k] for k in ('x_min', 'x_max', 'y_min', 'y_max')]
-    assert len(layout['buildings']) >= 30
+    assert len(layout['buildings']) >= 20          # square-only world: 25 boxes
     assert all(len(v) == 6 for v in layout['buildings'].values())
     assert all(len(v) == 6 for v in layout['walls'].values())
     assert set(layout['locations']) == LOCATION_KEYS

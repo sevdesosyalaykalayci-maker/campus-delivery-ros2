@@ -13,7 +13,8 @@
 #           closed (closure_manager mode physical|both); default = the polygon outline.
 #
 # Real-scale South Campus world (Görev 1, H2 - docs/KAMPUS_PLANI.md §6): same ids, new places.
-# The schematic-world version is kept in legacy/schematic_world/.
+# Square-only world (2026-12-17, §6.6): east_walkway moved with the engineering stop.
+# Older versions: legacy/schematic_world/, legacy/wide_world/.
 resolution: 0.10          # mask resolution (m); extent = campus_layout.yaml boundary
 zones:
   square_center:          # junction of the paths in the middle of the South Square park
@@ -23,8 +24,8 @@ zones:
     polygon: [[68.87, -28.27], [70.05, -27.17], [68.95, -26.0], [67.78, -27.09]]
     barriers: [[68.95, -28.06, 68.0, -27.03]]     # 0.6 m outside the gate, along the wall
     closed: false
-  east_walkway:           # walkway south of the engineering (Perkins Hall) entrance;
-    polygon: [[-186.0, 17.0], [-176.5, 17.0], [-176.5, 22.0], [-186.0, 22.0]]   # road open
+  east_walkway:           # sidewalk of the road north-west of the engineering stop (Rektörlük)
+    polygon: [[-75.52, -19.53], [-70.76, -24.67], [-68.78, -22.84], [-73.53, -17.70]]  # road open
     closed: false
   albert_lawn:            # lawn of the square in front of Albert Long Hall (example keepout)
     polygon: [[-14.0, -33.0], [-2.0, -33.0], [-2.0, -26.0], [-14.0, -26.0]]

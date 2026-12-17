@@ -64,7 +64,7 @@ Durum işaretleri: ✅ bitti · 🟡 devam ediyor · ⬜ başlanmadı
 | # | İş | Durum |
 |---|----|-------|
 | 2.1 | Şematik ilk dünya: meydan, binalar, yollar, dar geçit, dağıtım merkezi | ✅ ilk sürüm |
-| 2.2 | Gerçek yerleşimi oturt: OpenStreetMap / Google Earth'ten ölçekli plan → bina konumları (Kuzey/Güney Kampüs meydanı, Kare Blok, Albert Long Hall, Kütüphane, Yemekhane, M Blok vb.) | 🟡 gerçek ölçekli dünya ve taşınan ekip dosyaları hazır ([KAMPUS_PLANI.md](docs/KAMPUS_PLANI.md) §6, §6.5); kalan: dar çit boşlukları ([PROGRESS.md](docs/PROGRESS.md) bilinen sorun 14) |
+| 2.2 | Gerçek yerleşimi oturt: OpenStreetMap / Google Earth'ten ölçekli plan → bina konumları (Kuzey/Güney Kampüs meydanı, Kare Blok, Albert Long Hall, Kütüphane, Yemekhane, M Blok vb.) | 🟡 gerçek ölçekli dünya, ekip kararıyla Güney Meydan çevresine küçültüldü; ekip dosyaları taşındı ([KAMPUS_PLANI.md](docs/KAMPUS_PLANI.md) §6, §6.5, §6.6); kalan: dar çit boşlukları ([PROGRESS.md](docs/PROGRESS.md) bilinen sorun 14) |
 | 2.3 | Statik engeller: banklar, ağaçlar, duvarlar, saksılar | 🟡 birkaç tane var |
 | 2.4 | Teslimat noktaları (≥6) + dağıtım merkezi → `campus_layout.yaml` (`locations`) tek kaynak | ✅ ilk sürüm |
 | 2.5 | Dar geçitler (≤0.7 m): sadece agile robotun sığacağı en az 2 kısa yol | ✅ 1 tane |
@@ -97,8 +97,8 @@ Durum işaretleri: ✅ bitti · 🟡 devam ediyor · ⬜ başlanmadı
 
 | # | İş | Durum |
 |---|----|-------|
-| 5.1 | Yürüyen öğrenciler: Gazebo `<actor>` (yörüngeli) ya da hareketli silindir modelleri | ⬜ |
-| 5.2 | LiDAR'ın yayaları gördüğünü doğrula; costmap obstacle/voxel layer ayarı | ⬜ |
+| 5.1 | Yürüyen öğrenciler: Gazebo `<actor>` (yörüngeli) ya da hareketli silindir modelleri | ✅ yürüme animasyonlu Gazebo insanları, 14 yaya ([KAMPUS_PLANI.md](docs/KAMPUS_PLANI.md) §6.6) |
+| 5.2 | LiDAR'ın yayaları gördüğünü doğrula; costmap obstacle/voxel layer ayarı | 🟡 iki LiDAR da insanları görüyor (2026-12-17 ölçümü); costmap ayarı Görev 3 |
 | 5.3 | Nav2 `collision_monitor` (yavaşla/dur bölgeleri) | ⬜ |
 | 5.4 | Kapanan yol senaryosu: bariyer düşünce global planın yeniden hesaplanması (replanning BT) | ⬜ |
 | 5.5 | Robot-robot karşılaşması: dar geçitte öncelik / bekleme kuralı | ⬜ |

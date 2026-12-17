@@ -18,7 +18,7 @@ import sys
 import unicodedata
 
 from campus_geo import (DATA_DIR, load_frame, load_frame_config, load_osm, min_area_rect,
-                        osm_features, PKG_DIR, polygon_area, polygon_centroid)
+                        osm_features, PKG_DIR, polygon_area)
 import cv2
 import ground_classes as gc
 import numpy as np
@@ -197,6 +197,35 @@ def clip_segment(grid, p, q, mask, step=0.2):
     return out
 
 
+def clip_to_window(poly, win):
+    """Part of polygon ``poly`` inside the window rectangle (Sutherland-Hodgman); [] if none."""
+    def at_x(x):
+        return lambda a, b: (x, a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]))
+
+    def at_y(y):
+        return lambda a, b: (a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]), y)
+
+    edges = ((lambda p: p[0] >= win['x_min'], at_x(win['x_min'])),
+             (lambda p: p[0] <= win['x_max'], at_x(win['x_max'])),
+             (lambda p: p[1] >= win['y_min'], at_y(win['y_min'])),
+             (lambda p: p[1] <= win['y_max'], at_y(win['y_max'])))
+    pts = [tuple(p) for p in poly]
+    for inside, cross in edges:
+        out = []
+        for i, p in enumerate(pts):
+            q = pts[i - 1]
+            if inside(p):
+                if not inside(q):
+                    out.append(cross(q, p))
+                out.append(p)
+            elif inside(q):
+                out.append(cross(q, p))
+        pts = out
+        if len(pts) < 3:
+            return []
+    return pts
+
+
 def r3(v):
     return round(float(v), 3)
 
@@ -344,10 +373,10 @@ def main():
     buildings, rects, bmask = {}, {}, g.zeros()
     used = set()
     for b in feats['buildings']:
-        cx, cy = polygon_centroid(b['poly'])
-        area = abs(polygon_area(b['poly']))
-        if (not (win['x_min'] <= cx <= win['x_max'] and win['y_min'] <= cy <= win['y_max'])
-                or area < bcfg['min_area'] or b['id'] in design['exclude_buildings']):
+        area = abs(polygon_area(b['poly']))            # whole building (for its height)
+        poly = clip_to_window(b['poly'], win)          # buildings on the edge are cut there
+        if (not poly or abs(polygon_area(poly)) < bcfg['min_area']
+                or b['id'] in design['exclude_buildings']):
             continue
         key = design['building_keys'].get(b['id']) or (slug(b['name']) if b['name']
                                                        else f'osm_{b["id"]}')
@@ -360,12 +389,12 @@ def main():
         except (TypeError, ValueError):
             levels = 4 if area > 1500 else 3 if area > 600 else 2 if area > 150 else 1
         height = round(levels * bcfg['storey'] + 1.0, 1)
-        rects[key] = min_area_rect(b['poly'])
-        boxes = building_boxes(b['poly'], bcfg)
+        rects[key] = min_area_rect(poly)
+        boxes = building_boxes(poly, bcfg)
         for i, (bx, by, sx, sy, yaw) in enumerate(boxes):
             name = key if len(boxes) == 1 else f'{key}_{i + 1}'
             buildings[name] = [r3(bx), r3(by), r3(sx), r3(sy), height, round(yaw, 4)]
-        g.fill(bmask, b['poly'])
+        g.fill(bmask, poly)
     for name, v in design.get('extra_buildings', {}).items():
         buildings[name] = v
         x, y, sx, sy, _, yaw = v

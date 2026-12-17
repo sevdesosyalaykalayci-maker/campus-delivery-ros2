@@ -1,0 +1,16 @@
+robot,goal,start_s,duration_s,result,distance_m,replans,recoveries,yield_s,min_clearance_m,collisions,near_misses
+heavy,c8a8ed72,19.6,40.3,succeeded,9.59,1,0,0.0,1.308,0,0
+agile,caf96c7d,19.5,50.8,succeeded,11.14,3,0,0.0,1.44,0,0
+agile,2ff51995,72.7,131.7,succeeded,66.15,5,0,0.0,0.528,0,0
+heavy,fd93e2e9,62.4,225.3,aborted,166.27,38,0,0.0,0.194,0,1
+heavy,f00e4983,291.2,1.9,aborted,7.75,1,0,0.0,8.39,0,0
+heavy,7cd3bb5e,296.6,3.2,aborted,0.32,0,0,0.0,7.832,0,0
+heavy,21f945f1,303.3,1.9,aborted,0.0,0,0,0.0,7.704,0,0
+heavy,df67a3d4,308.6,84.5,aborted,43.11,11,0,0.0,4.868,0,0
+agile,e011f960,206.9,261.3,aborted,137.71,19,20,0.0,0.167,0,1
+agile,de2bde31,471.7,70.5,aborted,2.21,0,18,0.0,0.091,0,2
+agile,913017eb,545.6,26.6,aborted,0.83,0,16,0.0,0.169,0,1
+agile,845679b0,575.7,28.3,aborted,0.8,0,16,0.0,0.158,0,0
+agile,c8878328,607.5,211.2,succeeded,91.64,15,1,0.0,0.277,0,0
+heavy,831f85dd,396.6,495.1,succeeded,102.64,8,16,0.0,0.267,0,0
+heavy,173810f2,894.2,414.7,succeeded,172.21,36,5,0.0,-0.097,2,2

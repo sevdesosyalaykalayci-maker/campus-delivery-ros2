@@ -5,10 +5,12 @@
 # (OpenStreetMap node 1745943277).
 origin: {lat: 41.0835749, lon: 29.0525287}
 
-# Simulated area in the frame above (the Phase 2 world boundary): the square, Perkins /
-# Anderson / Rektörlük, the road down past the Rektörlük, Güney Yemekhane and the
-# switchback road down to y = -215 m.
-window: {x_min: -240.0, x_max: 90.0, y_min: -215.0, y_max: 100.0}
+# Simulated area in the frame above: the South Square and the buildings around it, from
+# the depot / Kız Yurdu in the north-west to Albert Long Hall in the south (170 m x 180 m).
+# Buildings crossing the edge are cut there.  Until 2026-12-17 (team decision) the world
+# was x -240..90, y -215..100 with Perkins, Anderson, Güney Yemekhane and the switchback
+# road; legacy/wide_world/README.md says how to get it back.
+window: {x_min: -80.0, x_max: 90.0, y_min: -80.0, y_max: 100.0}
 
 # Area downloaded from OpenStreetMap: [south, west, north, east] in degrees
 # (window + margin; tools/osm_fetch.py).
