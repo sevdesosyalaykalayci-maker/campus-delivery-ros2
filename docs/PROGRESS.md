@@ -461,6 +461,28 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
   Ayrıntı [KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.6, ekibe not
   [gorev1_ekibe_notlar.md](gorev1_ekibe_notlar.md).
 
+### 2026-12-18 — Görev 1: robotlar Panther ve Jackal gövdeli, GNSS, 0.80 m kapı (dal `gorev1-robot/panther-jackal`)
+
+- **Robotlar** ([ROBOTLAR.md](ROBOTLAR.md)): heavy Husarion Panther gövdesi ve arazi tekerlekleri
+  (0.81 × 0.85 m, 55 kg), agile Clearpath Jackal gövdesi (0.51 × 0.43 m, 18.4 kg, 4 tekerlek).
+  Meshler ve ölçüler üreticilerin açık tanımlarından (Apache-2.0, BSD-3), lisansları
+  `meshes/` altında; sürüş (DiffDrive) ve sensörler bizim. Adlar, konular, çerçeveler aynı.
+  Kutu robotlar `legacy/box_robots/`.
+- **GNSS:** iki robotta `/<ns>/gps/fix`; dünyaya meydanın enlem/boylamı ve NavSat sistemi eklendi.
+- **Kafe kapısı 0.80 m** (ekip kararı; agile genişledi, heavy yine sığmıyor). Plan haritası ve tur
+  yeniden üretildi; her durağa iki robot da ulaşıyor (bahçeye yalnız agile).
+- **Odometri ölçümü:** düz giderken tekerlek odometrisi gerçek yolla aynı (1.000); dönüşte etkin aks
+  aralığı ölçülüp ayarlandı (heavy 1.00 m, agile 0.53 m; dönüş oranı 0.994–1.002).
+- **Ekip dosyaları (yalnız ölçüler):** Görev 3 `robots.yaml`, `test_template.py`, `closures.yaml`,
+  `interfaces/navigation.md`; Görev 2 `test_robot_specs.py`, `tour_planner.py` açıklaması, plan haritası
+  ve tur.
+- **Testler:** gazebo 15, navigation 49, slam 41 geçti; tasks'taki `test_flake8` eski uyarı (değişmedi).
+- **Uçtan uca** (kayıtlı harita + AMCL, demo, 14 yaya): agile 6/6, heavy 5/6 durak (Rektörlük
+  kaçtı). heavy batı yolunda yine konum kaybetti. Gerçek tarama ile harita karşılaştırması: harita
+  doğru, ama orada 720 ışından yalnız 45–71'i bir şeye çarpıyor; `max_beams: 60` ile AMCL'e 3–6
+  ölçüm kalıyor → bilinen sorun 16. heavy yemekhane durağında bir yayayla tıkandı, 6 temas → bilinen
+  sorun 17. CSV: [results/2026-12-18_gorev1_panther_jackal_nav_metrics.csv](results/2026-12-18_gorev1_panther_jackal_nav_metrics.csv).
+
 ## Bilinen sorunlar
 
 | # | Sorun | Etki | Kimde |
@@ -468,10 +490,10 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
 | 1 | ~~heavy'nin LiDAR'ı (0.68 m) agile'ı (üst yüzey ~0.28 m) **görmüyor** → heavy agile'a çarpabilir~~ ✅ `robots_layer` ile çözüldü (dal `gorev3-nav/robot-awareness`) | — | Görev 3 |
 | 2 | ~~İki robot aynı anda gidince yol verme yok~~ ✅ `traffic_manager`. Kalan: heavy'nin agile'ın **tam yolunda park etmesi** (heavy hedefini bitirmiş) durumunda agile etrafından dolaşmalı, dar geçitte dolaşamaz → Görev 4 park noktalarını yol dışına koymalı | düşük | Görev 3/4 |
 | 3 | Bilinmeyen alanda plan (`allow_unknown`) → robot önce duvar arkasına plan yapıp sonra düzeltiyor; bahçe tam haritalanmadan heavy'ye "yol yok" cevabı garanti değil | orta | Görev 2/3 (önce haritala, sonra kayıtlı haritada çalış) |
-| 4 | heavy skid-steer kayması: kalibrasyon yaklaşık; EKF IMU ile düzeltiyor | düşük | Görev 1/2 |
+| 4 | ~~heavy skid-steer kayması: kalibrasyon yaklaşık~~ ✅ 2026-12-18 ölçüldü: düz giderken odometri gerçek yolla aynı, dönüşte etkin aks aralığı iki robotta da ayarlandı ([ROBOTLAR.md](ROBOTLAR.md) §4) | — | Görev 1 |
 | 5 | ~~Dünya şematikti~~ ✅ Gerçek ölçekli dünya ([KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6) ve ekip dosyaları taşındı (§6.5); 2026-12-17'de Güney Meydan çevresine küçültüldü (§6.6); eski hâller `legacy/schematic_world/`, `legacy/wide_world/`. Kalan: yeni dünyanın gerçek SLAM haritası | — | Görev 1 (+ Görev 2: harita) |
 | 6 | CPU yükünde controller 20 Hz yerine ~12 Hz (NVIDIA ile tekrar ölçülmeli: `use_nvidia:=true`) | düşük | herkes |
-| 8 | Birleşik `/map`'te sahte çapraz duvar çizgisi (heavy LiDAR'ı yere çarpıyor olabilir: hızlanırken öne yatma) | orta | Görev 2 (+ Görev 1: LiDAR yüksekliği/eğimi) |
+| 8 | Birleşik `/map`'te sahte çapraz duvar çizgisi (heavy LiDAR'ı yere çarpıyor olabilir: hızlanırken öne yatma). 2026-12-18: heavy artık Panther gövdeli, LiDAR 0.68 m'den 0.51 m'ye indi; SLAM modunda yeniden bakılmadı | orta | Görev 2 (+ Görev 1: LiDAR yüksekliği/eğimi) |
 | 9 | Uzun sürüşten sonra SLAM kayması 0.70 m bahçe kapısını haritada kapatıyor; agile garden_cafe'ye gidemiyor (uçtan uca test). 2026-12-09: agile'ın haritası doğu yarıda ~1 m kayıyor (çarpışmasız da) | orta | Görev 2 (kayıtlı harita + lokalizasyon) |
 | 10 | ~~Test yayaları ışınlanan silindirler~~ ✅ yürüme animasyonlu Gazebo insanları (2026-12-17, [KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.6). Kalan: insanların fiziği yok (robot itemez, LiDAR görür); dikkatli olanlar robot önünde durarak "kibar" davranıyor | düşük | Görev 1 |
 | 11 | Dağıtım merkezi spawn noktalarına çok yakın; teleop'ta iki robot da köşesine çarptı. Çarpışma/teker kayması SLAM haritasını kalıcı kaydırıyor (bkz. 2026-12-07 deneyleri) → bilinen pozlu birleştirmede çift duvar. Gerçek ölçekli dünyada başlangıç noktaları depo köşelerinden ≥ 9 m uzakta (Görev 1, H2) | orta | Görev 2 (+ Görev 1: spawn/bina yerleşimi) |
@@ -480,7 +502,8 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
 | 13 | `robot_obstacle_scan` bir denemede açılışta takıldı → `collision_monitor` "invalid source" ile robotları durdurdu; aralıklı, nedeni bilinmiyor (2026-12-12) | yüksek | Görev 3 |
 | 14 | Çit ile bina/merdiven arasında 1.3 m'den dar boşluklar: geniş dünyada 90, küçük dünyada 32 (2026-12-17). Geniş dünyada agile Kare Blok yolunda böyle bir boşlukta U dönüşünde takıldı; o yer artık dünyanın dışında | orta | Görev 1 (üreteçte dar boşlukları kapat) |
 | 15 | SLAM modunda birleşik harita 0.05 m'de 42 M hücre: bu dizüstünde planlayıcılar uzak hedefe yol bulamıyor, ~6 GB bellek. Küçük dünyada (2026-12-17) ~12 M hücre; SLAM modunda yeniden denenmedi | orta | Görev 2/3 (birleştirici 0.10 m ya da önce haritalama) |
-| 16 | heavy, depodan Rektörlük'e giden batı yolunda (göbekli kavşak çevresi) AMCL konumunu kaybediyor: hata 1 m'den 5–7 m'ye büyüyor, sonra 10–47 m'lik yanlış sıçrama; ardından hedefler düşüyor (2026-12-17, 6 koşunun 6'sında). Dünya tarafı düzeltildi (kenarda atılan merdiven ve duvar, pencere x −100; o bölge artık geniş dünyayla aynı) ama sorun sürüyor. O yolda AMCL tahmini gerçek yolun %83–97'si kadar ilerliyor: heavy'nin odometrisi yolu kısa ölçüyor olabilir. Kurtarma parçacıkları + 120 ışın tek koşuda kısmen yardım etti. Ayrıntı ve öneriler: [gorev1_ekibe_notlar.md](gorev1_ekibe_notlar.md) | yüksek | Görev 2 (AMCL) + Görev 1 (heavy odometrisi, robot aşaması) |
+| 16 | heavy, depodan Rektörlük'e giden batı yolunda (göbekli kavşak çevresi) AMCL konumunu kaybediyor: hata 1 m'den 5–7 m'ye büyüyor, sonra 10–58 m'lik yanlış sıçrama (2026-12-17/18, kutu robotla 6, Panther'le 1 koşunun hepsinde). **Neden bulundu (2026-12-18):** harita dünyayla uyuşuyor ve odometri doğru; yer 2D LiDAR için boş: 720 ışından yalnız 45–71'i 20 m içinde bir şeye çarpıyor, `max_beams: 60` ile AMCL'e 3–6 ölçüm kalıyor. Öneriler: GNSS'i konum tahminine katmak (robotlarda hazır), heavy için `max_beams` 360–720, kurtarma parçacıkları ([gorev1_ekibe_notlar.md](gorev1_ekibe_notlar.md)) | yüksek | Görev 2 (AMCL, GNSS füzyonu) |
+| 17 | heavy `dining_hall` durağına yaklaşırken, rotası durağın içinden geçen telefona bakan yaya `ped_6` ile ~100 s birbirini tıkadı; Nav2 kurtarma hareketlerinde 6 temas (en derin −0.08 m, 2026-12-18). Yaya rotası kaydırılabilir (Görev 1) ya da kurtarma hareketleri yayaya karşı ayarlanabilir (Görev 3) | orta | Görev 3 (+ Görev 1: yaya rotası) |
 
 ## Sıradaki adımlar
 

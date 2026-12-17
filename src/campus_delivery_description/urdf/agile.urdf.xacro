@@ -1,59 +1,89 @@
 <?xml version="1.0"?>
-<!-- Robot 2 - Agile delivery robot: small differential-drive robot, 8 kg payload, fits narrow passages -->
+<!-- Robot 2 - agile: small 4-wheel skid-steer delivery robot with the body and wheels of the
+     Clearpath Jackal (Görev 1, 2026-12-18).
+
+     Taken from clearpathrobotics/clearpath_common (branch jazzy, commit 3ef8500, BSD-3-Clause,
+     see meshes/jackal/LICENSE and meshes/SOURCES.md): body, outdoor wheel and default fender
+     meshes and the numbers of j100.urdf.xacro and drivetrain/wheels/outdoor.urdf.xacro
+     (wheelbase, track, wheel offsets, wheel radius/width/mass, chassis box, mass and inertia).
+     Changed for this project: our own drive, LiDAR, IMU and GNSS (common.xacro) instead of
+     ros2_control and the Clearpath sensors, blue fenders, a LiDAR on the front mount. -->
 <robot name="agile" xmlns:xacro="http://www.ros.org/wiki/xacro">
   <xacro:arg name="namespace" default="agile"/>
   <xacro:property name="ns" value="$(arg namespace)"/>
   <xacro:include filename="$(find campus_delivery_description)/urdf/common.xacro"/>
+  <xacro:property name="mesh_dir" value="file://$(find campus_delivery_description)/meshes/jackal"/>
 
-  <xacro:property name="L" value="0.42"/>
-  <xacro:property name="W" value="0.26"/>   <!-- 0.32 m incl. wheels -->
-  <xacro:property name="H" value="0.20"/>
-  <xacro:property name="wr" value="0.06"/>
-  <xacro:property name="ww" value="0.025"/>
-  <xacro:property name="wx" value="0.08"/>  <!-- drive axle slightly ahead of centre -->
-  <xacro:property name="wy" value="${W/2 + ww/2 + 0.004}"/>
-  <xacro:property name="clearance" value="0.03"/>
+  <!-- Jackal geometry (j100.urdf.xacro, outdoor wheels) -->
+  <xacro:property name="wr" value="0.098"/>                <!-- wheel radius -->
+  <xacro:property name="ww" value="0.040"/>                <!-- wheel width -->
+  <xacro:property name="wheelbase" value="0.262"/>
+  <xacro:property name="track" value="0.37559"/>
+  <xacro:property name="wz" value="0.0345"/>               <!-- axle above base_link -->
+  <xacro:property name="cl" value="0.420"/>                <!-- chassis box -->
+  <xacro:property name="cw" value="0.310"/>
+  <xacro:property name="ch" value="0.184"/>
 
+  <!-- base_link at the chassis underside, 6.35 cm above the ground (as in j100) -->
   <link name="base_footprint"/>
   <link name="base_link">
     <visual>
-      <geometry><box size="${L} ${W} ${H}"/></geometry>
-      <material name="blue"><color rgba="0.1 0.4 0.9 1"/></material>
+      <origin xyz="0 0 -0.0655" rpy="${pi/2} 0 ${pi/2}"/>
+      <geometry><mesh filename="${mesh_dir}/j100_base.stl"/></geometry>
+      <material name="jackal_grey"><color rgba="0.25 0.25 0.25 1"/></material>
     </visual>
-    <collision><geometry><box size="${L} ${W} ${H}"/></geometry></collision>
-    <xacro:box_inertia m="7" x="${L}" y="${W}" z="${H}"/>
+    <collision>
+      <origin xyz="0 0 ${ch / 2}"/>
+      <geometry><box size="${cl} ${cw} ${ch}"/></geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0.012 0.002 0.067"/>
+      <mass value="16.523"/>
+      <inertia ixx="0.3136" ixy="-0.0008" ixz="0.0164" iyy="0.3922" iyz="-0.0009" izz="0.4485"/>
+    </inertial>
   </link>
   <joint name="base_joint" type="fixed">
     <parent link="base_footprint"/>
     <child link="base_link"/>
-    <origin xyz="0 0 ${clearance + H/2}"/>
+    <origin xyz="0 0 ${wr - wz}"/>
   </joint>
 
-  <xacro:property name="wz" value="${wr - (clearance + H/2)}"/>
-  <xacro:wheel name="left_wheel"  parent="base_link" x="${wx}" y="${wy}"  z="${wz}" r="${wr}" w="${ww}" m="0.4"/>
-  <xacro:wheel name="right_wheel" parent="base_link" x="${wx}" y="${-wy}" z="${wz}" r="${wr}" w="${ww}" m="0.4"/>
+  <!-- fenders over the wheels (visual only): the robot is 0.43 m wide across them -->
+  <xacro:macro name="fender" params="name yaw">
+    <link name="${name}">
+      <visual>
+        <geometry><mesh filename="${mesh_dir}/default_fender.stl"/></geometry>
+        <material name="blue"><color rgba="0.1 0.4 0.9 1"/></material>
+      </visual>
+    </link>
+    <joint name="${name}_joint" type="fixed">
+      <parent link="base_link"/><child link="${name}"/><origin rpy="0 0 ${yaw}"/>
+    </joint>
+  </xacro:macro>
+  <xacro:fender name="front_fender" yaw="0"/>
+  <xacro:fender name="rear_fender" yaw="${pi}"/>
 
-  <!-- frictionless caster at the rear -->
-  <xacro:property name="caster_r" value="0.03"/>
-  <link name="caster">
-    <visual><geometry><sphere radius="${caster_r}"/></geometry>
-      <material name="black"><color rgba="0.1 0.1 0.1 1"/></material></visual>
-    <collision><geometry><sphere radius="${caster_r}"/></geometry></collision>
-    <xacro:sphere_inertia m="0.1" r="${caster_r}"/>
-  </link>
-  <joint name="caster_joint" type="fixed">
-    <parent link="base_link"/><child link="caster"/>
-    <origin xyz="${-L/2 + 0.05} 0 ${caster_r - (clearance + H/2)}"/>
-  </joint>
-  <gazebo reference="caster"><mu1>0.0</mu1><mu2>0.0</mu2></gazebo>
+  <xacro:wheel name="front_left_wheel"  parent="base_link" x="${wheelbase/2}"  y="${track/2}"  z="${wz}" r="${wr}" w="${ww}" m="0.477" mesh="${mesh_dir}/outdoor_wheel.stl" mesh_rpy="${pi/2} 0 0"/>
+  <xacro:wheel name="front_right_wheel" parent="base_link" x="${wheelbase/2}"  y="${-track/2}" z="${wz}" r="${wr}" w="${ww}" m="0.477" mesh="${mesh_dir}/outdoor_wheel.stl" mesh_rpy="${pi/2} 0 0"/>
+  <xacro:wheel name="rear_left_wheel"   parent="base_link" x="${-wheelbase/2}" y="${track/2}"  z="${wz}" r="${wr}" w="${ww}" m="0.477" mesh="${mesh_dir}/outdoor_wheel.stl" mesh_rpy="${pi/2} 0 0"/>
+  <xacro:wheel name="rear_right_wheel"  parent="base_link" x="${-wheelbase/2}" y="${-track/2}" z="${wz}" r="${wr}" w="${ww}" m="0.477" mesh="${mesh_dir}/outdoor_wheel.stl" mesh_rpy="${pi/2} 0 0"/>
 
-  <xacro:lidar ns="${ns}" parent="base_link" x="0.12" y="0" z="${H/2 + 0.025}" range_max="12.0" samples="360" rate="10"/>
+  <!-- LiDAR on the front mount (Jackal front_0_mount: 0.12 m ahead, on the top plate):
+       scan plane 0.29 m above the ground, i.e. at shin height of a pedestrian -->
+  <xacro:lidar ns="${ns}" parent="base_link" x="0.12" y="0" z="${ch + 0.045}" range_max="12.0" samples="360" rate="10"/>
   <xacro:imu ns="${ns}" parent="base_link" x="0" y="0" z="0"/>
+  <!-- GNSS antenna where Jackal's navsat link is -->
+  <xacro:gnss ns="${ns}" parent="base_link" x="-0.180" y="0.126" z="${ch}"/>
 
-  <xacro:drive_plugins ns="${ns}" separation="${2*wy}" radius="${wr}" max_v="1.2" max_a="1.0" max_w="2.5">
+  <!-- Skid-steer like heavy: the effective track below is calibrated in Gazebo
+       (commanded vs. ground-truth yaw rate; geometric track 0.376 m); see docs/ROBOTLAR.md. -->
+  <xacro:property name="skid_track" value="0.53"/>
+  <xacro:drive_plugins ns="${ns}" separation="${skid_track}" radius="${wr}" max_v="1.2" max_a="1.0" max_w="2.5">
     <joints>
-      <left_joint>left_wheel_joint</left_joint>
-      <right_joint>right_wheel_joint</right_joint>
+      <left_joint>front_left_wheel_joint</left_joint>
+      <left_joint>rear_left_wheel_joint</left_joint>
+      <right_joint>front_right_wheel_joint</right_joint>
+      <right_joint>rear_right_wheel_joint</right_joint>
     </joints>
   </xacro:drive_plugins>
 </robot>

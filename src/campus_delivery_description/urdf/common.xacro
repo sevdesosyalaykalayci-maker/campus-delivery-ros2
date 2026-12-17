@@ -27,12 +27,19 @@
     </inertial>
   </xacro:macro>
 
-  <!-- Driven wheel: continuous joint around the y axis -->
-  <xacro:macro name="wheel" params="name parent x y z r w m">
+  <!-- Driven wheel: continuous joint around the y axis.  mesh (optional): visual mesh URI,
+       drawn with mesh_rpy; the collision stays a cylinder (fast and exact rolling contact). -->
+  <xacro:macro name="wheel" params="name parent x y z r w m mesh:='' mesh_rpy:='0 0 0'">
     <link name="${name}">
       <visual>
-        <origin rpy="${pi/2} 0 0"/>
-        <geometry><cylinder radius="${r}" length="${w}"/></geometry>
+        <xacro:if value="${mesh == ''}">
+          <origin rpy="${pi/2} 0 0"/>
+          <geometry><cylinder radius="${r}" length="${w}"/></geometry>
+        </xacro:if>
+        <xacro:unless value="${mesh == ''}">
+          <origin rpy="${mesh_rpy}"/>
+          <geometry><mesh filename="${mesh}"/></geometry>
+        </xacro:unless>
         <material name="black"><color rgba="0.1 0.1 0.1 1"/></material>
       </visual>
       <collision>
@@ -119,6 +126,45 @@
             <z><noise type="gaussian"><mean>0</mean><stddev>0.02</stddev></noise></z>
           </linear_acceleration>
         </imu>
+      </sensor>
+    </gazebo>
+  </xacro:macro>
+
+  <!-- GNSS receiver (Gazebo navsat sensor; the world needs <spherical_coordinates> and the
+       NavSat system).  Published as /<ns>/gps/fix (sensor_msgs/NavSatFix via the bridge).
+       stddev: horizontal position noise [m] (vertical 2x).  Gazebo applies the horizontal
+       noise to latitude and longitude in DEGREES, so it is converted here with 1 deg of
+       latitude = 111 320 m (east-west the error is cos(41 deg) = 0.75 of it). -->
+  <xacro:macro name="gnss" params="ns parent x y z stddev:=0.5 rate:=10">
+    <link name="gps_link">
+      <visual>
+        <origin xyz="0 0 0.008"/>
+        <geometry><cylinder radius="0.035" length="0.016"/></geometry>
+        <material name="dark"><color rgba="0.2 0.2 0.2 1"/></material>
+      </visual>
+      <xacro:box_inertia m="0.05" x="0.07" y="0.07" z="0.016"/>
+    </link>
+    <joint name="gps_joint" type="fixed">
+      <parent link="${parent}"/>
+      <child link="gps_link"/>
+      <origin xyz="${x} ${y} ${z}"/>
+    </joint>
+    <gazebo reference="gps_link">
+      <sensor name="gnss" type="navsat">
+        <topic>/${ns}/gps/fix</topic>
+        <gz_frame_id>${ns}/gps_link</gz_frame_id>
+        <update_rate>${rate}</update_rate>
+        <always_on>true</always_on>
+        <navsat>
+          <position_sensing>
+            <horizontal><noise type="gaussian"><mean>0</mean><stddev>${stddev / 111320.0}</stddev></noise></horizontal>
+            <vertical><noise type="gaussian"><mean>0</mean><stddev>${2 * stddev}</stddev></noise></vertical>
+          </position_sensing>
+          <velocity_sensing>
+            <horizontal><noise type="gaussian"><mean>0</mean><stddev>0.05</stddev></noise></horizontal>
+            <vertical><noise type="gaussian"><mean>0</mean><stddev>0.05</stddev></noise></vertical>
+          </velocity_sensing>
+        </navsat>
       </sensor>
     </gazebo>
   </xacro:macro>

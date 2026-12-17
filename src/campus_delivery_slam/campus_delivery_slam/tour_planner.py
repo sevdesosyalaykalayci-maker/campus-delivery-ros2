@@ -7,8 +7,8 @@ config/mapping_tour.yaml.
 Steps, on a 0.1 m grid of the walled area:
 1. Reachability per robot: a cell is passable if its distance to the nearest obstacle is larger
    than the robot's half width (Nav2 footprint in robots.yaml). Flood fill from the spawn gives
-   the cells the robot can reach; heavy (0.405 m) does not fit through the 0.70 m garden gate,
-   agile (0.19 m) does.
+   the cells the robot can reach; heavy (0.435 m) does not fit through the 0.80 m garden gate,
+   agile (0.245 m) does.
 2. Candidates: cells on a ``spacing`` m lattice with >= ``clearance`` m to every obstacle (safe
    for Nav2), inside the robot's reachable area.
 3. Visibility: from each candidate, 2D rays up to the robot's LiDAR range; an obstacle outline

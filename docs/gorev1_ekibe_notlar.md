@@ -5,6 +5,38 @@ görüldü, nasıl ölçüldü, Görev 1 ne yaptı, sizin için öneri. **Sizin 
 dokunulmadı;** öneriler en fazla tek koşuda denendi, karar sahibinde. Günlük:
 [PROGRESS.md](PROGRESS.md).
 
+## 2026-12-18 — Yeni robotlar, GNSS ve batı yolunun asıl nedeni (Görev 2 ve Görev 3)
+
+**Robotlar değişti** ([ROBOTLAR.md](ROBOTLAR.md)): heavy Husarion Panther gövdeli (0.81 × 0.85 m,
+Nav2 izi 0.87 × 0.91 m), agile Clearpath Jackal gövdeli (0.51 × 0.43 m, iz 0.57 × 0.49 m). Kafe
+kapısı 0.80 m. Adlar, konular ve çerçeveler aynı. Sizin dosyalarınızda yalnız ölçüler değişti:
+`robots.yaml` (gövde, iz, `robot_radius`), `test_template.py` ve `test_robot_specs.py`'deki beklenen
+değerler, `closures.yaml`, `tour_planner.py` ve `interfaces/navigation.md` §7'deki açıklamalar; plan
+haritası ve tur yeniden üretildi. Şişirme, hız, AMCL ayarlarına dokunulmadı.
+
+**Yeni: GNSS.** Her robot `/<ns>/gps/fix` (`sensor_msgs/NavSatFix`, `<ns>/gps_link`, 10 Hz, yatayda
+0.5 m gürültü) yayınlıyor; dünyanın orijini meydanın merkezi (41.0835749 K, 29.0525287 D). Konum
+tahminine bağlamak (navsat_transform + EKF) Görev 2'nin kararı.
+
+**Batı yolu: odometri değil, ışın azlığı.** 2026-12-17'deki "odometri yolu kısa ölçüyor olabilir"
+tahmini ölçümle **çürüdü**: düz zeminde iki robotun tekerlek odometrisi gerçek yolla birebir aynı
+(oran 1.000); dönüş de kalibre edildi. Buna rağmen Panther'li heavy aynı yerde yine kayboldu. heavy
+yolun üzerine konup gerçek tarama haritaya atılan ışınlarla karşılaştırıldı: harita dünyayla
+uyuşuyor, ama (−57, 15.5)'te 720 ışından yalnız **45**'i 20 m içinde bir şeye çarpıyor (meydanda
+146, depo yolunda 458). `max_beams: 60` ile AMCL'in elinde orada 3–6 işe yarar ölçüm kalıyor.
+Görev 2'ye öneri, önem sırasıyla:
+
+1. **GNSS'i katmak** (navsat_transform + ikinci EKF ya da AMCL'e ek): açık alanda tam çözüm.
+2. **heavy için çok daha fazla ışın:** `max_beams` 360 ya da 720 (laser modeli ışın başına çalışıyor;
+   güncelleme 0.25 m'de bir, işlemci yükü ölçülmeli). 120 ile tek koşuda kısmi iyileşme görülmüştü.
+3. Kurtarma parçacıkları (`recovery_alpha_*`): yanlış yakınsamadan dönüş için.
+
+**Görev 3'e: yemekhane durağında yaya ile tıkanma.** heavy `dining_hall` durağına yaklaşırken,
+rotası durağın içinden geçen telefona bakan yaya `ped_6` ile ~100 s birbirini tıkadı; kurtarma
+hareketleri sırasında 6 temas sayıldı. Yayanın rotası Görev 1'in seçimiydi (durakların yakınında
+yaya olsun diye); istenirse rota durağın yanından geçecek şekilde kaydırılabilir. Robot tarafında
+kurtarma hareketlerinin yayaya doğru yapılması Nav2 ayarı (Görev 3).
+
 ## 2026-12-17 — Kayıtlı haritada lokalizasyon (Görev 2: `amcl.yaml`, Görev 3: kafe kapısı)
 
 **Ne görüldü.** Küçük dünyanın ilk hâlinde (x −80…90) dört uçtan uca koşu (kayıtlı harita +
