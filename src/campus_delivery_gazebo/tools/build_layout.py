@@ -226,6 +226,26 @@ def clip_to_window(poly, win):
     return pts
 
 
+def clip_line_to_window(p, q, win):
+    """Part of segment p-q inside the window rectangle (Liang-Barsky); None if none."""
+    t0, t1 = 0.0, 1.0
+    dx, dy = q[0] - p[0], q[1] - p[1]
+    for d, lo in ((-dx, p[0] - win['x_min']), (dx, win['x_max'] - p[0]),
+                  (-dy, p[1] - win['y_min']), (dy, win['y_max'] - p[1])):
+        if d == 0:
+            if lo < 0:
+                return None
+            continue
+        t = lo / d
+        if d < 0:
+            t0 = max(t0, t)
+        else:
+            t1 = min(t1, t)
+        if t0 > t1:
+            return None
+    return ((p[0] + t0 * dx, p[1] + t0 * dy), (p[0] + t1 * dx, p[1] + t1 * dy))
+
+
 def r3(v):
     return round(float(v), 3)
 
@@ -427,16 +447,14 @@ def main():
     solid = ((nd == 1) | (bnear == 1)).astype(np.uint8)
     hedges = segments_from_mask(g, solid, hc['simplify'], ((bnear == 1) | (border == 1)))
 
-    def inside(p):
-        return win['x_min'] < p[0] < win['x_max'] and win['y_min'] < p[1] < win['y_max']
-
     walls = {}
     for b in feats['barriers']:
         if b['tags'].get('barrier') in design['barriers']['kinds']:
             for i, (p, q) in enumerate(zip(b['line'], b['line'][1:])):
-                if inside(p) and inside(q):
+                pq = clip_line_to_window(p, q, win)     # walls on the edge are cut there
+                if pq and math.dist(*pq) >= 0.3:
                     bc = design['barriers']
-                    walls[f'wall_{b["id"]}_{i}'] = [*map(r3, p), *map(r3, q),
+                    walls[f'wall_{b["id"]}_{i}'] = [*map(r3, pq[0]), *map(r3, pq[1]),
                                                     bc['thickness'], bc['height']]
     # stairs: obstacles, cut back where they reach into a road (OSM joins them to its centre)
     st = design['steps']
@@ -449,8 +467,11 @@ def main():
             continue
         n = 0
         for p, q in zip(h['line'], h['line'][1:]):
-            for a, b in clip_segment(g, p, q, road_clear):
-                if not (inside(a) and inside(b)) or math.dist(a, b) < 0.5:
+            pq = clip_line_to_window(p, q, win)         # stairs on the edge are cut there
+            if pq is None:
+                continue
+            for a, b in clip_segment(g, *pq, road_clear):
+                if math.dist(a, b) < 0.5:
                     continue
                 walls[f'steps_{h["id"]}_{n}'] = [r3(a[0]), r3(a[1]), r3(b[0]), r3(b[1]),
                                                  st['width'], st['height']]

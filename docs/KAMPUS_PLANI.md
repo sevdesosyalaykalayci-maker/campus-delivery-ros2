@@ -253,24 +253,26 @@ Blok yakınında çit ile merdiven arasındaki dar boşlukta zorlandı. Ayrınt�
 
 ### 6.6 Küçük dünya: yalnız Güney Meydan çevresi ve yürüyen insanlar (2026-12-17)
 
-Ekip haritanın küçülmesini istedi. Dünya penceresi artık x −80…90, y −80…100 m (170 × 180 m,
-eski dünyanın %29'u, `data/campus_frame.yaml`): kuzeybatıda depo ve Kız Yurdu, kuzeyde Kreş ve
+Ekip haritanın küçülmesini istedi. Dünya penceresi artık x −100…90, y −80…100 m (190 × 180 m,
+eski dünyanın %33'ü, `data/campus_frame.yaml`): kuzeybatıda depo ve Kız Yurdu, kuzeyde Kreş ve
 Heritage Müzesi, doğuda Sağlık Merkezi, Social/Dodge Hall, Washburn, 1. Erkek Yurdu ve kafe
-bahçesi, güneyde Albert Long Hall, batıda Rektörlük. Perkins/Anderson, Güney Yemekhane'nin büyük
-kısmı, Natuk Birkan ve kıvrımlı yol dışarıda kaldı. Pencere kenarına taşan binalar artık kenarda
-kırpılıyor (`build_layout.py`, `clip_to_window`); önceden merkezine göre ya tamamen alınıyor ya
-atılıyordu. Geniş dünyanın dosyaları `legacy/wide_world/` altında, geri dönüş komutu oradaki
-README'de.
+bahçesi, güneyde Albert Long Hall, batıda Rektörlük ve Anderson Hall'un doğu kısmı. Perkins,
+Anderson'un geri kalanı, Güney Yemekhane'nin büyük kısmı, Natuk Birkan ve kıvrımlı yol dışarıda
+kaldı. Pencere kenarına taşan binalar, duvarlar ve merdivenler kenarda kırpılıyor
+(`build_layout.py`: `clip_to_window`, `clip_line_to_window`); önceden binalar merkezine göre ya
+tamamen alınıyor ya atılıyor, ucu dışarıda kalan duvar ve merdivenler atılıyordu. Pencere ilk
+hâlinde x −80'den başlıyordu; aynı gün batıya 20 m açıldı (aşağıda, "Batıya genişletme").
+Geniş dünyanın dosyaları `legacy/wide_world/` altında, geri dönüş komutu oradaki README'de.
 
 ![Küçük dünya: teslimat noktaları, kapatılabilir yollar, yavaş bölgeler ve 14 yayanın yolları](img/dunya_meydan_yayalar.jpg)
 
 | | Geniş dünya | Küçük dünya |
 |---|---|---|
-| Alan | 330 × 315 m | 170 × 180 m |
-| Bina kutusu / çit parçası / merdiven parçası / ağaç | 43 / 836 / 36 / 48 | 25 / 239 / 6 / 28 |
-| Çit ile engel arasında 1.3 m'den dar boşluk | 90 | 28 |
-| Plan haritası (0.10 m) | 3320 × 3170 hücre, 10.5 MB | 1720 × 1820 hücre, 3.1 MB |
-| Haritalama turu, görülen yüzey | heavy %65, agile %46 (60'ar nokta) | heavy %90 (53 nokta), agile %79 (60 nokta) |
+| Alan | 330 × 315 m | 190 × 180 m |
+| Bina kutusu / çit parçası / merdiven parçası / ağaç | 43 / 836 / 36 / 48 | 27 / 277 / 12 / 29 |
+| Çit ile engel arasında 1.3 m'den dar boşluk | 90 | 32 |
+| Plan haritası (0.10 m) | 3320 × 3170 hücre, 10.5 MB | 1920 × 1820 hücre, 3.5 MB |
+| Haritalama turu, görülen yüzey | heavy %65, agile %46 (60'ar nokta) | heavy %81, agile %79 (60'ar nokta) |
 | Yayalar | 6 turuncu silindir | 14 yürüyen insan |
 
 **Konumlar.** Adlar aynı kaldı (diğer görevlerin kodu ve senaryoları kullanıyor); pencere dışında
@@ -322,7 +324,7 @@ kenarında" notu artık geçerli değil: yeni bölge `engineering` durağından 
 ![Gazebo: depo önünde heavy (turuncu), agile (mavi) ve yürüyen bir yaya](img/dunya_yayalar_depo.jpg)
 
 **Uçtan uca deneme** (kayıtlı harita + AMCL, demo senaryosu, 14 yaya, headless, bu dizüstü;
-dört koşu, 3. ve 4. koşuda robotların gerçek konumu da kaydedildi):
+ilk dört koşu x −80 penceresinde; 3. koşudan sonra robotların gerçek konumu da kaydedildi):
 
 | Koşu | agile durak | heavy durak | Çarpışma | Ramak kala | Ne oldu |
 |---|---|---|---|---|---|
@@ -338,6 +340,35 @@ Rektörlük'e giden batı yolunda, göbekli kavşak çevresinde her koşuda konu
 altında olmalı (bilinen sorun 9 ile aynı tür). 12 Aralık'taki geniş dünya denemesinde agile 6/6,
 heavy 5/6 idi; o denemede yayalar silindirdi ve heavy'nin rotası bu bölgeden geçmiyordu.
 CSV (4. koşu): [results/2026-12-17_gorev1_kucuk_dunya_yayalar_nav_metrics.csv](results/2026-12-17_gorev1_kucuk_dunya_yayalar_nav_metrics.csv).
+
+**Batıya genişletme (aynı gün).** Haritayı geniş dünyayla karşılaştırınca bir üreteç hatası
+çıktı: pencere kenarına değen duvar ve merdivenler kırpılmak yerine atılıyordu. Batı yolunun
+yanındaki 3 merdiven ve 1 duvar (x −63…−84, y 0…48) dünyada da haritada da yoktu; (−57, 15)
+çevresinde 20 m içinde (heavy'nin LiDAR menzili) 67 dolu hücre kalmıştı, geniş dünyada 218.
+Düzeltme: duvar ve merdivenler kenarda kırpılıyor, pencere batıya 20 m açıldı (x −100; Anderson
+Hall'un doğu kısmı ve o yoldaki çit ve merdivenler içeride). Aynı noktada 218 dolu hücre, yani o
+bölge artık geniş dünyadakiyle aynı. Konumlar, yayalar ve bölgeler yerinde kaldı; plan haritası
+ve haritalama turu yeniden üretildi (yukarıdaki genel görünüm yeni pencereyi gösteriyor).
+
+| Koşu | agile durak | heavy durak | Çarpışma | Ramak kala | Ne oldu |
+|---|---|---|---|---|---|
+| 5 (x −100) | 6/6 | 1/6 | 0 | 2 (agile) | agile kafe kapısından kurtarma davranışı olmadan geçti (kapının 3 m yakınında konum hatası ort. 0.19 m; 4. koşuda 0.58 m); heavy aynı yerde yine konumunu kaybetti: kavşağı dönerken hata 0.6 m'den 7 m'ye büyüdü, sonra 43 m'lik yanlış sıçrama |
+| 6 (x −100; heavy AMCL'de kurtarma parçacıkları + 120 ışın) | 6/6 | 2/6 | 0 | 2 (agile) | heavy batı yolundan Rektörlük'e teslim etti (gidişte hata 3.9 m'ye çıkıp 0.6 m'ye geri düştü); dönüşte aynı yolda hata 1 m'den 5 m'ye, sonra 10–15 m'ye çıktı, kalan hedefler düştü |
+
+Altıncı koşuda iki AMCL önerisi (ekibe not, aşağıda) heavy'ye dosyaya dokunmadan, çalışırken
+(`ros2 param set`) verildi. Bu, parçacık filtresini (0, 0)'dan yeniden başlatıyor: ilk denemede
+heavy kendini 100 m uzakta sandı ve depodan çıkamadı (sayılmadı); ikincisinde başlangıç konumu
+`/heavy/initialpose` ile yeniden verildi. Sonuç: dünya düzeltmesi o bölgeyi geniş dünyayla aynı
+yaptı ama heavy'nin konum kaybı onunla açıklanmıyor. Gerçek konum kaydına göre heavy o yolda hızlı
+(~0.7 m/s) giderken AMCL tahmini gerçek yolun yalnız %83–97'si kadar ilerliyor: yol boyunca uzanan
+çitler yana kaymayı düzeltiyor ama ileri-geri konumu sabitlemiyor, tahmin tekerlek odometrisine
+kalıyor ve geride düşüyor. heavy skid-steer, odometrisi yolu kısa ölçüyor olabilir (PROGRESS
+bilinen sorun 4). Kurtarma parçacıkları tek koşuda kısmen yardım etti; koşudan koşuya değişkenlik
+büyük (varsayılan ayarla heavy 1/6 ile 4/6 arası), kesin değil. Kalan iki iş: AMCL ayarı (Görev 2)
+ve heavy'nin odometrisi (Görev 1, robot aşaması). CSV'ler:
+[results/2026-12-17_gorev1_bati_genisletme_kosu5_nav_metrics.csv](results/2026-12-17_gorev1_bati_genisletme_kosu5_nav_metrics.csv),
+[results/2026-12-17_gorev1_amcl_deneme_kosu6_nav_metrics.csv](results/2026-12-17_gorev1_amcl_deneme_kosu6_nav_metrics.csv).
+Ekibe not: [gorev1_ekibe_notlar.md](gorev1_ekibe_notlar.md).
 
 ## 7. Yeniden üretme
 
