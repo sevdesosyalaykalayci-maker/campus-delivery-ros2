@@ -39,8 +39,8 @@ sensörler bizim makrolarımızla (`urdf/common.xacro`) kaldı:
 
 - `urdf/heavy.urdf.xacro`: Panther'in `base.dae` gövdesi ve WH01 arazi tekerlekleri; aks aralığı,
   tekerlek yerleri, tekerlek yarıçapı ve kütleleri Panther'in tanımından. Gövde çarpışması,
-  Panther'in çarpışma meshini saran kutu (hızlı ve yayaların okuyabildiği şekil). Üstte alçak bir
-  yük kutusu (görsel) ve önde LiDAR direği.
+  Panther'in çarpışma meshini saran kutu (hızlı ve yayaların okuyabildiği şekil). Üstte kargo
+  sepeti (yalnız görsel, §7) ve önde LiDAR direği.
 - `urdf/agile.urdf.xacro`: Jackal'ın gövde, arazi tekerleği ve çamurluk meshleri; ölçüler ve
   kütle Jackal'ın tanımından. Çamurluklar agile'ın rengiyle mavi.
 - Sürüş: Gazebo DiffDrive (4 tekerlek, kaykay dönüşü); üreticilerin ros2_control sürüşü alınmadı,
@@ -132,3 +132,27 @@ konum tahminine katmak; açık alanda GNSS tam bu durum için var.
   yeni ölçüleri `robots.yaml`'dan kendiliğinden alıyor, testindeki beklenen değerler güncellendi;
   `tour_planner.py` açıklamasında ölçüler. GNSS'in lokalizasyona bağlanması Görev 2'nin kararı.
 - **Görev 4:** değişiklik yok (konum adları ve konumlar aynı).
+
+## 7. Kargo sepetleri (sunum ve video için, 2026-12-18)
+
+![heavy ve agile, üstlerinde koli taşıyan sepetlerle](img/robotlar_sepetli.jpg)
+
+İki robotun üstünde, içinde temsilî kolilerin durduğu birer sepet var (heavy: 0.48 × 0.46 m,
+0.26 m yüksek, turuncu kenar, 5 koli; agile: 0.24 × 0.23 m, 0.15 m yüksek, mavi kenar, 3 koli).
+Sepet heavy'de LiDAR direği ile GNSS anteni arasında, agile'da LiDAR'ın arkasında ve GNSS
+anteninin yanında. Makro: `urdf/common.xacro` `cargo_basket` ve `parcel`.
+
+**SLAM'i ve navigasyonu etkilemiyor:**
+
+- Sepet ve koliler yalnız görsel: çarpışma şekli ve kütlesi yok (Gazebo bunları gövdeye
+  katıyor; Gazebo modelindeki kütle sepetle sepetsiz aynı: heavy 55.25 kg, agile 18.68 kg,
+  sensörler dahil).
+- Sepetler LiDAR düzleminden yüksek (heavy'de 0.61 m, LiDAR 0.51 m; agile'da 0.45 m, LiDAR
+  0.29 m). Gazebo'nun LiDAR'ı görselleri gördüğü için sepetin görsellerine bir görünürlük bayrağı
+  (`cargo_flag`, 16) konuldu ve iki robotun LiDAR'ı bu bayrağı dışarıda bırakıyor
+  (`<visibility_mask>`). Yani hiçbir LiDAR, kendi sepetini de öbür robotunkini de görmüyor;
+  taramalar, SLAM, AMCL ve Nav2 sepetsiz hâlle aynı.
+- Ölçüldü (2026-12-18, Gazebo): sepet görünseydi arka ışınlar 0.1–0.6 m'de bir şeye çarpardı;
+  arka 60°'lik dilimde en yakın ölçüm heavy'de 16.5 m, agile'da 5.7 m (açık alan).
+- Gazebo arayüzü, foto kameraları ve RViz (robot_description) sepeti gösteriyor.
+- Sepetsiz robot dosyaları: `legacy/no_basket_robots/`.

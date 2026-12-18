@@ -16,7 +16,8 @@ target_link_libraries(campus_pedestrian_walker gz-sim::gz-sim gz-plugin::registe
 install(TARGETS campus_pedestrian_walker LIBRARY DESTINATION lib)
 
 install(DIRECTORY config launch models worlds DESTINATION share/${PROJECT_NAME})
-install(PROGRAMS scripts/generate_world.py DESTINATION lib/${PROJECT_NAME})
+install(PROGRAMS scripts/generate_world.py scripts/campus_markers.py
+        DESTINATION lib/${PROJECT_NAME})
 # tools/ and data/ are offline map tools (docs/KAMPUS_PLANI.md); they are not installed.
 if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)

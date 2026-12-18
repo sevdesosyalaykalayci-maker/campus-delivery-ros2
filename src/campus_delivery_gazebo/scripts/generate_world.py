@@ -7,9 +7,10 @@ Usage (from the package directory):
 
 The world's <spherical_coordinates> (for the robots' GNSS) come from the campus frame origin
 in data/campus_frame.yaml.  Buildings may carry a yaw as 6th value.  Walls named hedge_* (edges
-of non-drivable ground)
-and steps_* (stairs) are grouped into one model each.  If worlds/textures/south_campus_ground.jpg
-exists (tools/ground_texture.py), it is stretched over the boundary as the ground.
+of non-drivable ground), steps_* (stairs), lamp_* (lamp posts), bin_* (litter bins) and
+bollard_* are grouped into one model per kind, the benches too.  If
+worlds/textures/south_campus_ground.jpg exists (tools/ground_texture.py), it is stretched over
+the boundary as the ground.
 """
 import math
 import pathlib
@@ -21,6 +22,94 @@ PKG = pathlib.Path(__file__).resolve().parent.parent
 GROUND_TEXTURE = 'textures/south_campus_ground.jpg'      # relative to the world file
 WALL_GROUPS = {'hedge_': ('hedges', '0.18 0.38 0.14 1'),
                'steps_': ('steps', '0.62 0.6 0.55 1')}
+# street furniture (tools/street_furniture.py) and bollards: one model per kind, the
+# collision is the wall's box (what the map has), the visuals are the object
+FURNITURE_GROUPS = {'lamp_': 'street_lamps', 'bin_': 'litter_bins', 'bollard_': 'bollards'}
+CONCRETE, WOOD, DARK = '0.62 0.62 0.6 1', '0.55 0.36 0.18 1', '0.22 0.23 0.25 1'
+
+
+def mat(rgba, emissive=None):
+    e = f'<emissive>{emissive}</emissive>' if emissive else ''
+    return f'<material><ambient>{rgba}</ambient><diffuse>{rgba}</diffuse>{e}</material>'
+
+
+def at(x, y, yaw, u, v, z):
+    """Pose string of a part at (u, v, z) in the frame of an object at (x, y, yaw)."""
+    c, s = math.cos(yaw), math.sin(yaw)
+    return f'<pose>{x + u * c - v * s:.3f} {y + u * s + v * c:.3f} {z:.3f} 0 0 {yaw:.4f}</pose>'
+
+
+def bx(sx, sy, sz):
+    return f'<geometry><box><size>{sx:.3f} {sy:.3f} {sz:.3f}</size></box></geometry>'
+
+
+def cyl(r, length):
+    return (f'<geometry><cylinder><radius>{r}</radius><length>{length}</length></cylinder>'
+            '</geometry>')
+
+
+def vis(name, pose, geom, material):
+    return f'\n        <visual name="{name}">{pose}{geom}{material}</visual>'
+
+
+def furniture_parts(kind, i, x, y, yaw, size, h):
+    """Visuals of one lamp post / litter bin / bollard (its collision is the wall box)."""
+    if kind == 'lamp_':                       # pole, arm over the road (+u), lamp head
+        return (vis(f'pole{i}', at(x, y, yaw, 0, 0, h / 2), cyl(0.06, h), mat(DARK))
+                + vis(f'foot{i}', at(x, y, yaw, 0, 0, 0.15), cyl(0.1, 0.3), mat(DARK))
+                + vis(f'arm{i}', at(x, y, yaw, 0.35, 0, h - 0.08), bx(0.7, 0.05, 0.05),
+                      mat(DARK))
+                + vis(f'head{i}', at(x, y, yaw, 0.7, 0, h - 0.14), bx(0.42, 0.2, 0.08),
+                      mat('1 0.95 0.75 1', '1 0.9 0.6 1')))
+    if kind == 'bin_':                        # green body, dark lid
+        return (vis(f'body{i}', at(x, y, yaw, 0, 0, (h - 0.06) / 2), bx(size, size, h - 0.06),
+                    mat('0.13 0.36 0.2 1'))
+                + vis(f'lid{i}', at(x, y, yaw, 0, 0, h - 0.03),
+                      bx(size + 0.04, size + 0.04, 0.06), mat(DARK)))
+    return (vis(f'post{i}', at(x, y, yaw, 0, 0, h / 2), bx(size, size, h), mat(CONCRETE))
+            + vis(f'band{i}', at(x, y, yaw, 0, 0, h - 0.18), bx(size + 0.01, size + 0.01, 0.1),
+                  mat('0.95 0.75 0.05 1')))
+
+
+def furniture_group(name, kind, items):
+    """One static model with a box collision per item and the item's visuals."""
+    elems = []
+    for i, (x, y, yaw, length, size, h) in enumerate(items):
+        elems.append(f'\n        <collision name="c{i}">{at(x, y, yaw, 0, 0, h / 2)}'
+                     f'{bx(length, size, h)}</collision>'
+                     + furniture_parts(kind, i, x, y, yaw, size, h))
+    return f"""
+    <model name="{name}">
+      <static>true</static>
+      <link name="link">{''.join(elems)}
+      </link>
+    </model>"""
+
+
+def benches_model(benches):
+    """
+    Benches in one model; the collision of each is the 1.6 x 0.5 x 0.8 m block of the map.
+
+    Visually a concrete base up to the seat (agile's scan plane, 0.29 m, sees the whole
+    footprint), a wooden seat,
+    backrest and arm rests (heavy's, 0.51 m, sees the back and both ends).
+    """
+    elems = []
+    for i, (x, y, yaw) in enumerate(benches):
+        elems.append(
+            f'\n        <collision name="c{i}">{at(x, y, yaw, 0, 0, 0.4)}{bx(1.6, 0.5, 0.8)}'
+            '</collision>'
+            + vis(f'base{i}', at(x, y, yaw, 0, 0, 0.21), bx(1.6, 0.5, 0.42), mat(CONCRETE))
+            + vis(f'seat{i}', at(x, y, yaw, 0, 0.02, 0.445), bx(1.6, 0.46, 0.05), mat(WOOD))
+            + vis(f'back{i}', at(x, y, yaw, 0, -0.215, 0.68), bx(1.6, 0.07, 0.42), mat(WOOD))
+            + vis(f'arm_l{i}', at(x, y, yaw, -0.765, 0, 0.6), bx(0.07, 0.5, 0.26), mat(DARK))
+            + vis(f'arm_r{i}', at(x, y, yaw, 0.765, 0, 0.6), bx(0.07, 0.5, 0.26), mat(DARK)))
+    return f"""
+    <model name="benches">
+      <static>true</static>
+      <link name="link">{''.join(elems)}
+      </link>
+    </model>"""
 
 
 def box(name, x, y, z, yaw, sx, sy, sz, rgba):
@@ -86,7 +175,20 @@ def ground(b, textured):
     </model>"""
 
 
-def tree(name, x, y):
+TREE_CROWNS = (   # by tree index: round, tall (cypress-like), wide double crown
+    ('<sphere><radius>1.6</radius></sphere>', 3.8, '0.1 0.5 0.15 1', ''),
+    ('<ellipsoid><radii>1.0 1.0 2.6</radii></ellipsoid>', 4.6, '0.08 0.36 0.14 1', ''),
+    ('<sphere><radius>1.4</radius></sphere>', 3.6, '0.2 0.55 0.12 1',
+     '<sphere><radius>1.1</radius></sphere>'),
+)
+
+
+def tree(name, x, y, i=0):
+    """Trunk r 0.25 m (collision, what the LiDARs and the map see) and a crown above 2 m."""
+    geom, z, colour, extra = TREE_CROWNS[i % len(TREE_CROWNS)]
+    top = (f"""
+        <visual name="crown2"><pose>0.4 0.3 4.9 0 0 0</pose><geometry>{extra}</geometry>
+          {mat(colour)}</visual>""" if extra else '')
     return f"""
     <model name="{name}">
       <static>true</static>
@@ -97,9 +199,9 @@ def tree(name, x, y):
         <visual name="trunk"><pose>0 0 1.5 0 0 0</pose>
           <geometry><cylinder><radius>0.25</radius><length>3.0</length></cylinder></geometry>
           <material><ambient>0.4 0.25 0.1 1</ambient><diffuse>0.4 0.25 0.1 1</diffuse></material></visual>
-        <visual name="crown"><pose>0 0 3.8 0 0 0</pose>
-          <geometry><sphere><radius>1.6</radius></sphere></geometry>
-          <material><ambient>0.1 0.5 0.15 1</ambient><diffuse>0.1 0.5 0.15 1</diffuse></material></visual>
+        <visual name="crown"><pose>0 0 {z} 0 0 0</pose>
+          <geometry>{geom}</geometry>
+          <material><ambient>{colour}</ambient><diffuse>{colour}</diffuse></material></visual>{top}
       </link>
     </model>"""
 
@@ -140,23 +242,29 @@ def generate(layout, textured=False, origin=None):
         colour = '0.85 0.3 0.2 1' if name == 'distribution_center' else '0.8 0.75 0.65 1'
         parts.append(box(name, x, y, sz / 2, rest[0] if rest else 0.0, sx, sy, sz, colour))
     groups = {prefix: [] for prefix in WALL_GROUPS}
+    furniture = {prefix: [] for prefix in FURNITURE_GROUPS}
     for name, (x1, y1, x2, y2, th, sz) in layout.get('walls', {}).items():
         length = math.hypot(x2 - x1, y2 - y1)
         yaw = math.atan2(y2 - y1, x2 - x1)
         geom = ((x1 + x2) / 2, (y1 + y2) / 2, sz / 2, yaw, length + th, th, sz)
         prefix = next((p for p in WALL_GROUPS if name.startswith(p)), None)
+        kind = next((p for p in FURNITURE_GROUPS if name.startswith(p)), None)
         if prefix:
             groups[prefix].append(geom)
+        elif kind:
+            furniture[kind].append(((x1 + x2) / 2, (y1 + y2) / 2, yaw, length + th, th, sz))
         else:
             parts.append(box(name, *geom, '0.6 0.6 0.55 1'))
     for prefix, boxes in groups.items():
         if boxes:
             parts.append(box_group(WALL_GROUPS[prefix][0], boxes, WALL_GROUPS[prefix][1]))
+    for kind, items in furniture.items():
+        if items:
+            parts.append(furniture_group(FURNITURE_GROUPS[kind], kind, items))
     for i, (x, y) in enumerate(layout.get('trees', [])):
-        parts.append(tree(f'tree_{i}', x, y))
-    for i, (x, y, yaw) in enumerate(layout.get('benches', [])):
-        # seat + backrest modelled as one 0.8 m block so that both LiDARs (0.26 m / 0.68 m) see it
-        parts.append(box(f'bench_{i}', x, y, 0.4, yaw, 1.6, 0.5, 0.8, '0.45 0.3 0.15 1'))
+        parts.append(tree(f'tree_{i}', x, y, i))
+    if layout.get('benches'):
+        parts.append(benches_model(layout['benches']))
     for name, loc in layout.get('locations', {}).items():
         x, y, _ = loc['pose']
         colour = '0.9 0.2 0.2 1' if name == 'distribution_center' else '0.2 0.8 0.2 1'

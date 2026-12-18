@@ -27,6 +27,9 @@ ros2 launch campus_delivery_bringup bringup.launch.py
 ros2 launch campus_delivery_bringup bringup.launch.py use_nvidia:=true   # hibrit laptopta NVIDIA kartı
 
 # RViz'de "2D Goal Pose" araçlarından birincisi heavy'ye, ikincisi agile'a hedef gönderir.
+# "campus markers" grubu: durak adları, dar geçitler, kapanabilir bölgeler, robot etiketleri
+# (durum, taşınan koli, sıradaki durak), yayalar ve teslimat planları (campus_markers.py,
+# sim.launch.py açar).
 
 # örnek kargo istekleri -> atama + rota planı
 ros2 run campus_delivery_tasks demo_requests

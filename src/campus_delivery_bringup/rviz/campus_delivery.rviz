@@ -26,6 +26,27 @@ Visualization Manager:
       Name: TF
       Enabled: false
     - Class: rviz_common/Group
+      Name: campus markers (Task 1, campus_markers.py)
+      Enabled: true
+      Displays:
+        - Class: rviz_default_plugins/MarkerArray
+          Name: places, bays, narrow passages, closable zones
+          Enabled: true
+          Topic:
+            Value: /campus/markers
+            Durability Policy: Transient Local
+        - Class: rviz_default_plugins/MarkerArray
+          Name: robot labels, pedestrians
+          Enabled: true
+          Topic:
+            Value: /campus/live_markers
+        - Class: rviz_default_plugins/MarkerArray
+          Name: delivery plans (/fleet/plans)
+          Enabled: true
+          Topic:
+            Value: /campus/plan_markers
+            Durability Policy: Transient Local
+    - Class: rviz_common/Group
       Name: heavy
       Enabled: true
       Displays:
@@ -155,9 +176,9 @@ Visualization Manager:
     Current:
       Class: rviz_default_plugins/TopDownOrtho
       Name: Current View
-      Scale: 9
-      X: 0
-      Y: 0
+      Scale: 7
+      X: -5
+      Y: 10
 Window Geometry:
   Width: 1500
   Height: 950

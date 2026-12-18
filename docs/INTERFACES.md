@@ -48,6 +48,7 @@ Kurallar
 | `/tf`, `/tf_static` | tf2_msgs/TFMessage | bridge, RSP, slam, statik | herkes | §2 |
 | `/<ns>/scan` | sensor_msgs/LaserScan | bridge (gpu_lidar) | robot_scan_filter, costmap'ler | QoS: sensor data |
 | `/<ns>/imu` | sensor_msgs/Imu | bridge | (EKF) | 100 Hz |
+| `/<ns>/gps/fix` | sensor_msgs/NavSatFix | bridge (Gazebo navsat, Görev 1) | (Görev 2: navsat_transform) | çerçeve `<ns>/gps_link`, 10 Hz, yatayda 0.5 m gürültü; dünyanın orijini meydanın merkezi ([ROBOTLAR.md](ROBOTLAR.md) §3) |
 | `/<ns>/odom` | nav_msgs/Odometry | bridge (DiffDrive) | EKF | ham tekerlek odometrisi, 30 Hz |
 | `/<ns>/odometry/filtered` | nav_msgs/Odometry | EKF | Nav2 (`odom_topic`) | tekerlek hızı + IMU gyro |
 | `/<ns>/scan_filtered` | sensor_msgs/LaserScan | robot_scan_filter | slam_toolbox | diğer robotlar silinmiş tarama |
@@ -64,7 +65,10 @@ Kurallar
 | `/fleet/speed_zones` | std_msgs/String | senaryo scripti, elle | speed_zone_manager (Görev 3) | `enable:<id>` / `disable:<id>` yavaş bölge |
 | `/<ns>/speed_limit` | nav2_msgs/SpeedLimit | global costmap SpeedFilter | controller_server | yavaş bölgede max hız yüzdesi |
 | `/fleet/nav_metrics` | std_msgs/String (JSON) | nav_metrics (Görev 3) | rapor | hedef başına satır, CSV ile aynı |
-| `/pedestrians/poses` | geometry_msgs/PoseArray | pedestrian_sim (test) / ileride Görev 1 | nav_metrics, RViz | yaya konumları, `map` |
+| `/pedestrians/poses` | geometry_msgs/PoseArray | Görev 1 yürüyen insanlar (`pedestrian_walker`) / pedestrian_sim (`actors:=false`) | nav_metrics, closure_manager, campus_markers | yaya konumları, `map` |
+| `/campus/markers` | visualization_msgs/MarkerArray | campus_markers (Görev 1, `sim.launch.py`) | RViz | duraklar ve bina adları, yükleme noktaları, dar geçitler, kapanabilir bölgeler; `map`, transient local, bir kez |
+| `/campus/live_markers` | visualization_msgs/MarkerArray | campus_markers | RViz | robot etiketleri (model, durum, taşınan koli, sıradaki durak; `/fleet/robot_status` ve `/<ns>/plan_execution`'dan) ve yayalar; 4 Hz |
+| `/campus/plan_markers` | visualization_msgs/MarkerArray | campus_markers | RViz | her robotun son planı (`/fleet/plans`) numaralı rota olarak; transient local |
 | `/<ns>/map` | nav_msgs/OccupancyGrid | slam_toolbox | map_merger | çerçeve `<ns>/map`, transient local |
 | `/map` | nav_msgs/OccupancyGrid | map_merger | Nav2 global costmap'ler, RViz | çerçeve `map`, 0.05 m, transient local, 1 Hz |
 | `/<ns>/ground_truth/odom` | nav_msgs/Odometry | Gazebo OdometryPublisher → `ground_truth.launch.py` köprüsü | localization_error | **sadece değerlendirme**: gerçek poz, çerçeve `map`, çocuk `<ns>/base_footprint`, 30 Hz |

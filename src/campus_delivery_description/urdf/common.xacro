@@ -60,6 +60,10 @@
     </gazebo>
   </xacro:macro>
 
+  <!-- Gazebo visibility flag of the cargo basket and parcels below.  Every LiDAR masks it
+       out, so no LiDAR (neither robot's) ever sees a basket. -->
+  <xacro:property name="cargo_flag" value="16"/>
+
   <!-- 2D LiDAR (gpu_lidar). All robots share one TF tree (/tf); frames are prefixed "<ns>/" -->
   <xacro:macro name="lidar" params="ns parent x y z range_max samples rate">
     <link name="lidar_link">
@@ -94,6 +98,7 @@
           </scan>
           <range><min>0.15</min><max>${range_max}</max><resolution>0.01</resolution></range>
           <noise><type>gaussian</type><mean>0.0</mean><stddev>0.01</stddev></noise>
+          <visibility_mask>${4294967295 - cargo_flag}</visibility_mask>
         </lidar>
       </sensor>
     </gazebo>
@@ -167,6 +172,70 @@
         </navsat>
       </sensor>
     </gazebo>
+  </xacro:macro>
+
+  <!-- Cargo basket with parcels (Görev 1, 2026-12-18; for the demos and videos): VISUAL ONLY.
+       Two visual-only links on `parent`; Gazebo lumps them into base_footprint, so they add
+       no mass and no collision.  Their visuals carry cargo_flag, which every LiDAR masks out:
+       the scans, and with them SLAM, AMCL and Nav2, are exactly as without the basket.  RViz
+       shows it (robot_description).  The visuals must stay unnamed: Gazebo adds the flag to
+       the unnamed visuals of the link given in <gazebo reference>.
+       Basket: l x w floor at (x, y, z) on `parent`, walls of h; parcels: block of <parcel/>. -->
+  <xacro:macro name="cargo_part" params="u v z sx sy sz rgba mat yaw:=0">
+    <visual>
+      <origin xyz="${u} ${v} ${z}" rpy="0 0 ${yaw}"/>
+      <geometry><box size="${sx} ${sy} ${sz}"/></geometry>
+      <material name="${mat}"><color rgba="${rgba}"/></material>
+    </visual>
+  </xacro:macro>
+
+  <xacro:macro name="cargo_basket" params="parent x y z l w h rim_rgba **parcels">
+    <xacro:property name="t" value="0.02"/>       <!-- slat / post thickness -->
+    <xacro:property name="dark" value="0.16 0.16 0.18 1"/>
+    <link name="cargo_basket">
+      <xacro:cargo_part u="0" v="0" z="0.005" sx="${l}" sy="${w}" sz="0.01" rgba="${dark}" mat="cargo_dark"/>
+      <!-- corner posts -->
+      <xacro:cargo_part u="${l/2 - t/2}" v="${w/2 - t/2}" z="${h/2}" sx="${t}" sy="${t}" sz="${h}" rgba="${dark}" mat="cargo_dark"/>
+      <xacro:cargo_part u="${-l/2 + t/2}" v="${w/2 - t/2}" z="${h/2}" sx="${t}" sy="${t}" sz="${h}" rgba="${dark}" mat="cargo_dark"/>
+      <xacro:cargo_part u="${l/2 - t/2}" v="${-w/2 + t/2}" z="${h/2}" sx="${t}" sy="${t}" sz="${h}" rgba="${dark}" mat="cargo_dark"/>
+      <xacro:cargo_part u="${-l/2 + t/2}" v="${-w/2 + t/2}" z="${h/2}" sx="${t}" sy="${t}" sz="${h}" rgba="${dark}" mat="cargo_dark"/>
+      <!-- two rows of side slats -->
+      <xacro:cargo_part u="0" v="${w/2 - t/2}" z="${0.3*h}" sx="${l}" sy="${t}" sz="0.03" rgba="${dark}" mat="cargo_dark"/>
+      <xacro:cargo_part u="0" v="${-w/2 + t/2}" z="${0.3*h}" sx="${l}" sy="${t}" sz="0.03" rgba="${dark}" mat="cargo_dark"/>
+      <xacro:cargo_part u="${l/2 - t/2}" v="0" z="${0.3*h}" sx="${t}" sy="${w}" sz="0.03" rgba="${dark}" mat="cargo_dark"/>
+      <xacro:cargo_part u="${-l/2 + t/2}" v="0" z="${0.3*h}" sx="${t}" sy="${w}" sz="0.03" rgba="${dark}" mat="cargo_dark"/>
+      <xacro:cargo_part u="0" v="${w/2 - t/2}" z="${0.62*h}" sx="${l}" sy="${t}" sz="0.03" rgba="${dark}" mat="cargo_dark"/>
+      <xacro:cargo_part u="0" v="${-w/2 + t/2}" z="${0.62*h}" sx="${l}" sy="${t}" sz="0.03" rgba="${dark}" mat="cargo_dark"/>
+      <xacro:cargo_part u="${l/2 - t/2}" v="0" z="${0.62*h}" sx="${t}" sy="${w}" sz="0.03" rgba="${dark}" mat="cargo_dark"/>
+      <xacro:cargo_part u="${-l/2 + t/2}" v="0" z="${0.62*h}" sx="${t}" sy="${w}" sz="0.03" rgba="${dark}" mat="cargo_dark"/>
+      <!-- coloured rim -->
+      <xacro:cargo_part u="0" v="${w/2 - t/2}" z="${h - 0.015}" sx="${l}" sy="${t + 0.01}" sz="0.03" rgba="${rim_rgba}" mat="cargo_rim"/>
+      <xacro:cargo_part u="0" v="${-w/2 + t/2}" z="${h - 0.015}" sx="${l}" sy="${t + 0.01}" sz="0.03" rgba="${rim_rgba}" mat="cargo_rim"/>
+      <xacro:cargo_part u="${l/2 - t/2}" v="0" z="${h - 0.015}" sx="${t + 0.01}" sy="${w}" sz="0.03" rgba="${rim_rgba}" mat="cargo_rim"/>
+      <xacro:cargo_part u="${-l/2 + t/2}" v="0" z="${h - 0.015}" sx="${t + 0.01}" sy="${w}" sz="0.03" rgba="${rim_rgba}" mat="cargo_rim"/>
+    </link>
+    <joint name="cargo_basket_joint" type="fixed">
+      <parent link="${parent}"/><child link="cargo_basket"/><origin xyz="${x} ${y} ${z}"/>
+    </joint>
+    <link name="cargo_parcels">
+      <xacro:insert_block name="parcels"/>
+    </link>
+    <joint name="cargo_parcels_joint" type="fixed">
+      <parent link="cargo_basket"/><child link="cargo_parcels"/><origin xyz="0 0 0.01"/>
+    </joint>
+    <gazebo reference="cargo_basket">
+      <visual><visibility_flags>${cargo_flag}</visibility_flags></visual>
+    </gazebo>
+    <gazebo reference="cargo_parcels">
+      <visual><visibility_flags>${cargo_flag}</visibility_flags></visual>
+    </gazebo>
+  </xacro:macro>
+
+  <!-- A cardboard parcel standing on the basket floor at (u, v), with tape and a label -->
+  <xacro:macro name="parcel" params="u v sx sy sz z:=0 yaw:=0">
+    <xacro:cargo_part u="${u}" v="${v}" z="${z + sz/2}" sx="${sx}" sy="${sy}" sz="${sz}" yaw="${yaw}" rgba="0.72 0.52 0.3 1" mat="parcel_kraft"/>
+    <xacro:cargo_part u="${u}" v="${v}" z="${z + sz + 0.002}" sx="${sx + 0.004}" sy="0.05" sz="0.004" yaw="${yaw}" rgba="0.86 0.78 0.58 1" mat="parcel_tape"/>
+    <xacro:cargo_part u="${u + 0.25*sx*cos(yaw) - 0.3*sy*sin(yaw)}" v="${v + 0.25*sx*sin(yaw) + 0.3*sy*cos(yaw)}" z="${z + sz + 0.002}" sx="${0.35*sx}" sy="${0.25*sy}" sz="0.005" yaw="${yaw}" rgba="0.95 0.95 0.95 1" mat="parcel_label"/>
   </xacro:macro>
 
   <!-- Wheel encoders (joint states) + odometry from the drive plugin -->
