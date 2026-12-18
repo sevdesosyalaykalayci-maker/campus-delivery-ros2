@@ -84,16 +84,22 @@ Başka bir görevde aynı konuya farklı yaklaşıldıysa (ör. harita, TF, spaw
 - **Alternatif:** düz (hücre hücre) IoU, harita kaymasını gözle değerlendirmek.
 - **Neden:** düz IoU tek hücrelik (5 cm) kaymada ~0'a düşüyor. Toleranslı tanım görüntü bölütlemedeki sınır F-skoruna benzer (Csurka vd. 2013); projeye özgü, standart bir SLAM metriği değil. Kayma ayrıca `mean_d` ile metre cinsinden veriliyor.
 
+### K13. AMCL `max_beams` 60 → 360 (heavy'nin batı yolunda kaybolması)
+- **Seçilen:** AMCL'in her güncellemede kullandığı ışın sayısı 360 (heavy'nin 720 ışınının her ikincisi, agile'ın 360 ışınının hepsi). Diğer AMCL ayarları Nav2 varsayılanında kaldı.
+- **Alternatifler:** GNSS'i konum tahminine katmak (navsat_transform + EKF), kurtarma parçacıkları (`recovery_alpha_*`), odometri gürültüsünü büyütmek (`alpha1`, `alpha3`), ölçüm modelini sıkılaştırmak (`z_hit` ↑, `z_rand` ↓), 720 ışın. Hepsi Görev 1'in önerileriydi (`gorev1_ekibe_notlar.md`).
+- **Neden:** Görev 1'in ölçümü doğru teşhisti: batı yolunda 720 ışından ~45'i 20 m içinde bir şeye çarpıyor, 60 ışınla AMCL'e 3–6 ölçüm kalıyor. `z_rand` 0.5 olduğu için bu birkaç ışının da ağırlığı düşük; parçacıklar yolun boyu yönünde dağılıp yanlış yere yakınsıyordu. Aynı kayıtlı sürüş üzerinde (PROGRESS 2026-12-18) 360 ışın hatayı 39 m'den 0.30 m'ye indirdi, işlemci yükünü değiştirmedi (%5.5 → %5.6). 720 ışın aynı doğrulukta, biraz daha pahalı. Kurtarma parçacıkları tek başına kötüleştirdi (yanlış yerlere rastgele parçacık), odometri gürültüsü işe yaramadı (Görev 1'in ölçtüğü gibi odometri zaten doğru). GNSS'e gerek kalmadı; ayrıca gerçek kampüste binaların yanında GNSS hatası 0.5 m'den çok büyük olabilir, o yüzden ek bir ölçüm kaynağı olarak tasarıma girmedi.
+- **Kaynak:** likelihood field ölçüm modeli ve ışınların bağımsız varsayılması (ışın sayısı arttıkça olabilirlik keskinleşir): Thrun vd., *Probabilistic Robotics*, §6.4; Augmented MCL: §8.3.5.
+
 ## 3. Önerilen KPI'lar (ekip onayı bekliyor)
 
 | KPI | Hedef | heavy | agile | Hedefin gerekçesi |
 |---|---|---|---|---|
-| Lokalizasyon hatası (AMCL, RMSE) | ≤ 0.3 m | 0.21 m ✓ | 0.65 m ✗ (kusursuz haritada 0.31) | 0.70 m kapı, agile 0.38 m → her yanda 0.16 m pay |
+| Lokalizasyon hatası (AMCL, RMSE) | ≤ 0.3 m | eski dünya 0.21 m ✓; **yeni dünya 0.31 m** (≈ sınırda) | eski 0.65 m ✗; **yeni dünya 0.28 m ✓** | 0.80 m kapı, agile izi 0.49 m → her yanda 0.155 m pay |
 | Harita doğruluğu (IoU, τ = 0.15 m) | ≥ 0.7 | 0.76 ✓ | 0.49 ✗ | |
 | Harita paylaşım gecikmesi | ≤ 2 s | ~1.5 s ✓ (birleşik) | | |
 | Haritalama turu | %100 nokta | ✓ | ✓ | |
 
 ## 4. Diğer görevlerin bilmesi gerekenler
-- **Görev 1:** yeni dünya gelince Görev 2 `make_tour` → haritalama → kayıt → IoU yapacak (~1 gün). `campus_layout.yaml`'daki `robots.spawn` ve engel listesi haritalama + doğruluk ölçümünün girdisi; formatı değişirse haber ver.
+- **Görev 1:** batı yolu notunuza cevap K13'te: `max_beams` 360 ile heavy artık kaybolmuyor; GNSS kullanılmadı. Yeni dünya gelince Görev 2 `make_tour` → haritalama → kayıt → IoU yapacak (~1 gün). `campus_layout.yaml`'daki `robots.spawn` ve engel listesi haritalama + doğruluk ölçümünün girdisi; formatı değişirse haber ver.
 - **Görev 3:** kayıtlı haritada test için `bringup.launch.py localization:=true [map:=<yaml>]`. Varsayılan harita `campus_delivery_slam/maps/campus.yaml` (şematik dünya, Deney A).
 - **Görev 4:** mesafe matrisi için kullanılan `/map` iki modda da aynı konu ve çerçeve.
