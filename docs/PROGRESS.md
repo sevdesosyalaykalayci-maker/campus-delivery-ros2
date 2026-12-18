@@ -669,3 +669,51 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
   `collision_monitor` segfault (exit -11) verdi, yalnızca kapanırken; çalışmayı etkilemedi.
 - **Sıradaki:** dinamik modun Gazebo'da baştan sona koşusu (15 koli) ve plan/gerçek süre karşılaştırması;
   `distance_matrix` ile Nav2 yol uzunluklarını kullanıp `speed_mps` kalibrasyonu.
+
+### 2026-12-18 — Görev 4: rastgele teslimat noktaları, yolda ekstra yükleme, anlık Nav2 yol maliyeti (dal `gorev4-gorev-atama/yolda-yukleme`)
+- **İstenen:** teslimat hedefleri `campus_layout.yaml`'daki isimli noktalardan rastgele; agile kapasitesi 3; rotalar o anki
+  en kısa yol maliyetiyle; teslimat sırasında, kalan kolilere giderken depoya uğrayıp ekstra koli almak toplam süreyi
+  kısaltıyorsa bunu yapmak. Amaç: tüm kolileri en kısa toplam sürede (en az bekleme ile) teslim etmek.
+- **Varsayımlar:** heavy hâlâ çizelgeye göre gezen hareketli depo, agile tek taşıyıcı (Görev 4 v1/dinamik mod ile aynı).
+  Rastgele hedef havuzu 8 isimli noktadan `distribution_center` hariç 7 nokta (koliler oradan çıkıyor; `bays` olan konum
+  yükleme merkezi sayılıyor). `garden_cafe` (`narrow_only`) hedef olabilir, çünkü taşıyıcı agile; depo durağı olamaz.
+- **Rastgele hedefler:** dinamik modun varsayılan havuzu artık bu 7 nokta (`delivery_candidates`); sabit görevde
+  `random_deliveries: {count, seed}` ile ek rastgele koliler (`R1, R2, ...`).
+- **Yolda ekstra yükleme (`check_top_up`):** agile her teslimattan sonra, araçta hâlâ koli varsa ve depoda koli bekliyorsa
+  iki seçeneği baştan planlayıp karşılaştırıyor: (a) *devam*: araçtakileri en iyi sırayla bırak, sonra her zamanki gibi
+  depoya dön; (b) *uğra*: şimdi depoya git, kapasiteyi doldur (araçtakiler + ekstra ≤ 3), hepsini birlikte dağıt.
+  (b) tüm bilinen kolileri en az `top_up.min_gain_s` (5 s) erken bitiriyorsa (ya da daha çok koli kurtarıyorsa) agile
+  depoya döner. Planlayıcıda araçtaki koliler ilk tura "sabitlenebiliyor" (`plan(..., pinned=...)`), yükleme anındaki
+  yeniden plan da bunu kullanıyor.
+- **Anlık yol maliyeti (`path_costs.py`, `live_path_costs:=true` varsayılan):** görev başlamadan 8 nokta arasındaki 28 çiftin
+  Nav2 yol uzunluğu agile'ın planlayıcısından (`compute_path_to_pose`) alınıyor (simde 16 s), görev boyunca agile dururken
+  (bekleme, yükleme, karar) yenileniyor; her ekstra yükleme kararından önce bulunulan yerden tüm hedeflere ve depo
+  duraklarına olan yollar yeniden hesaplanıyor. Robot sürerken istek gönderilmiyor: aynı planner_server navigasyonun
+  yeniden planlamasını da yapıyor, araya girmek onu keserdi. Başarısız istek bilinen değeri silmiyor (planlayıcı zaman aşımı
+  bir yeri "ulaşılamaz" yapmasın).
+- **Manager:** turun teslimatları artık `plan_executor`'a tek tek gönderiliyor (her teslimattan sonra karar noktası);
+  depo kaçırılırsa araçtakiler önce teslim ediliyor, kalan koliler sonra yeniden planlanıyor. `/fleet/depot_mission`
+  JSON'una `on_board` ve `top_ups` eklendi.
+- **Çevrimdışı karşılaştırma** (`simulate`, manager'ın karar mantığı, depo çizelgeye tam uyuyor, Öklid, 0,6 m/s; 15 koli,
+  başta 5, her 20 s'de bir, hedefler 7 noktadan): ekstra yüklemeyle ortalama **21,5 → 20,6 dk**, 10 seed'in hiçbirinde
+  daha kötü değil, en iyi durumda (seed 4) **25,1 → 20,3 dk** (3 ekstra yükleme). 10 kolinin hepsi baştan belliyken
+  (statik) 16,1 → 15,7 dk. Eski 12,3 dk'lık ortalama `distribution_center`'a da koli üretiyordu (o koliler bedava), bu
+  yüzden yeni sayılar daha yüksek. `mobile_depot_dynamic.yaml`'da `seed` 7 → 4 (ekstra yüklemeyi gösteren senaryo).
+- **Testler:** `test_mobile_depot.py` 28 test (6 yeni: sabitlenmiş koliler, yolda uğramanın kârlı/kârsız olduğu durumlar,
+  eşik, rastgele hedef havuzu, çevrimdışı simülasyonda kazanç). `ament_flake8` temiz (eski E302 düzeltildi).
+- **Gazebo denemeleri (2026-12-18, GUI + RViz, `localization:=true`, NVIDIA, 15 koli seed 4):**
+  - 28 nokta çiftinin Nav2 yol uzunluğu 16 s'de hesaplandı, 0 hata.
+  - 1. koşu (yayasız): agile ilk seferde Albert Long Hall'a 3 koli götürdü, 2'sini teslim etti. Her teslimattan sonra
+    ekstra yükleme kontrolü çalıştı, iki kontrolde de uğramak daha geç bitiriyordu (1913 s'ye karşı 2052 / 2313 s),
+    uğramadı. Sonra iki robot da konumunu kaybetti (gerçek konuma göre AMCL hatası heavy 31 m, agile 20 m ve 161°):
+    "Failed to make progress", "Resulting plan has 0 poses", kurtarma dönüşleri. Aynı yere giden koliler ayrı hedef
+    olarak gönderiliyordu; artık tek plan (robotun durduğu yere verilen hedef boş yol üretebiliyor).
+  - 2. ve 3. açılış: iki Nav2'de de `controller_server` aktif olmadı. Sebep: önceki koşudan kalan iki Nav2 süreci
+    (aynı isimli düğümler). Hepsi öldürülüp `/dev/shm/fastrtps_*` silinince açıldı.
+  - 4. koşu (12 yaya, `ground_truth.launch.py` açık): agile dağıtım merkezinde yükleyip yola çıktı, t = 242 s'de
+    (gerçek konum −46,8, 72,8; Kız Yurdu kuzeydoğusu) AMCL tahmini **tek adımda 36 m** (−74,0, 96,7) noktasına sıçradı.
+    Hemen öncesinde hata 0,45–0,67 m. Bu sırada `initialpose` gelmedi, AMCL'de `recovery_alpha` kapalı. Bilinen sorun
+    #16 ile aynı belirti; teslimat kodu AMCL'e dokunmuyor. Konum kaybı bekçisi (hata > 3 m) koşuyu durdurdu. CSV'ler:
+    `~/campus_delivery_logs/topup_run3/loc_error_*.csv`.
+  - Sonuç: ekstra yükleme kararı simde doğru çalışıyor, ama kayıtlı haritada AMCL konumu kaybettiği için tam koşu
+    yapılamadı. Önce Görev 2'nin AMCL düzeltmesi (`max_beams`, GNSS füzyonu) ya da test için gerçek konumla lokalizasyon.

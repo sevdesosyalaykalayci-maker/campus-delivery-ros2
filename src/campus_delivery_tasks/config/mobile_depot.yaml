@@ -27,6 +27,14 @@ deliveries:                     # one parcel each unless `parcels` is given
   - {id: D6, location: engineering}
   - {id: D7, location: library}
 
+# random_deliveries:            # extra parcels to random named places (seeded)
+#   count: 6
+#   seed: 3
+
+top_up:                         # en-route reload with parcels still on board
+  enabled: true
+  min_gain_s: 5
+
 carrier:
   capacity: 3                   # Y: parcels per trip
   speed_mps: 0.6                # measured in sim: ~30-40 % slower than 0.8 (Euclidean)

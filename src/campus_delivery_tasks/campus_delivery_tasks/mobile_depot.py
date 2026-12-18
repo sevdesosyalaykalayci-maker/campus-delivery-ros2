@@ -420,35 +420,73 @@ class MobileDepotPlanner:
                         t[a][i], t[b][k] = db, da
                         yield t
 
-    def plan(self, deliveries: Sequence[Delivery]) -> DepotPlan:
+    def _with_pinned(self, sols, pinned: List[Delivery]):
+        """Start solutions whose first tour holds ``pinned`` (parcels already on board)."""
+        out = []
+        for sol in sols:
+            order = [d for t in sol for d in t]
+            out.append([list(pinned)] + [list(t) for t in sol])
+            first, rest = list(pinned), []
+            for d in order:            # top up the first tour along the same order
+                if not rest and self._load(first) + d.parcels <= self.cfg.capacity:
+                    first.append(d)
+                else:
+                    rest.append(d)
+            out.append([first] + self._split(rest))
+        return out
+
+    def plan(self, deliveries: Sequence[Delivery], pinned: Sequence[str] = ()) -> DepotPlan:
+        """
+        Best tours for ``deliveries``.
+
+        ``pinned``: ids of parcels that are already on board.  They must all be in the first
+        tour (the carrier tops up at the first rendezvous and delivers them with the extra
+        parcels it takes there).
+        """
         ids = [d.delivery_id for d in deliveries]
         if len(set(ids)) != len(ids):
             raise ValueError('delivery ids must be unique')
+        pinned = set(pinned)
+        if not pinned <= set(ids):
+            raise ValueError('pinned ids must be among the deliveries')
         if self.locations is not None:
             names = [d.location for d in deliveries] + [s.location for s in self.schedule]
             names.append(self.cfg.start_location)
             for name in names:
                 if name not in self.locations:
                     raise ValueError(f'unknown location "{name}"')
+        on_board = [d for d in deliveries if d.delivery_id in pinned]
+        if self._load(on_board) > self.cfg.capacity:
+            raise ValueError('pinned parcels exceed the capacity')
         rejected = [d.delivery_id for d in deliveries
-                    if d.parcels > self.cfg.capacity or d.parcels < 1]
+                    if (d.parcels > self.cfg.capacity or d.parcels < 1)
+                    and d.delivery_id not in pinned]
         todo = [d for d in deliveries if d.delivery_id not in rejected]
         if not todo:
             return DepotPlan(rejected=rejected, finish_s=self.cfg.start_time_s)
 
+        def valid(tours):
+            return not pinned or pinned <= {d.delivery_id for d in tours[0]}
+
+        free = [d for d in todo if d.delivery_id not in pinned]
+        starts = self._initial_solutions(free) if free else [[]]
+        if pinned:
+            starts = self._with_pinned(starts, on_board)
         deadline = time.monotonic() + self.cfg.time_limit_s
         best_tours, best_obj = None, INF
-        for sol in self._initial_solutions(todo):
+        for sol in starts:
             obj, _ = self.evaluate(sol)
             if obj < best_obj:
                 best_tours, best_obj = sol, obj
         if best_tours is None:          # nothing feasible from the starts: keep the first
-            best_tours = self._initial_solutions(todo)[0]
+            best_tours = starts[0]
 
         improved = True
         while improved and time.monotonic() < deadline:
             improved = False
             for cand in self._neighbours(best_tours):
+                if not valid(cand):
+                    continue
                 obj, _ = self.evaluate(cand)
                 if obj < best_obj - 1e-6:
                     best_tours, best_obj, improved = cand, obj, True
@@ -491,11 +529,23 @@ def _pose(v) -> Optional[Tuple[float, float, float]]:
     return tuple(float(x) for x in v) if v else None
 
 
+def delivery_candidates(layout: dict) -> List[str]:
+    """
+    Locations a random parcel can be addressed to: every named place but the loading center.
+
+    The loading center is the location with ``bays`` (distribution_center): parcels come
+    from there, nobody orders one to it.
+    """
+    return sorted(k for k, v in layout['locations'].items() if not v.get('bays'))
+
+
 def load_config(cfg: dict) -> Tuple[List[DepotStop], List[Delivery], dict]:
     """
     Read the ``depot_schedule`` / ``deliveries`` / ``carrier`` sections of a mission YAML.
 
-    Returns (schedule, deliveries, carrier kwargs for :class:`CarrierConfig`).
+    Returns (schedule, deliveries, carrier kwargs for :class:`CarrierConfig`).  Random
+    deliveries (``random_deliveries``) are added by :func:`build_planner`, which knows the
+    layout.
     """
     schedule = [DepotStop(str(e['location']), parse_time(e.get('arrive', 0)),
                           parse_time(e.get('depart')),
@@ -570,31 +620,36 @@ def describe(plan: DepotPlan) -> str:
 class ParcelGenerator:
     """Random parcels ``P1, P2, ...`` with a random delivery point from ``candidates``."""
 
-    def __init__(self, candidates: Sequence[str], seed: Optional[int] = None):
+    def __init__(self, candidates: Sequence[str], seed: Optional[int] = None,
+                 prefix: str = 'P'):
         import random
         if not candidates:
             raise ValueError('no candidate delivery locations')
         self.candidates = list(candidates)
         self.rng = random.Random(seed)
+        self.prefix = prefix
         self.count = 0
 
     def make(self, n: int = 1) -> List[Delivery]:
         out = []
         for _ in range(n):
             self.count += 1
-            out.append(Delivery(f'P{self.count}', self.rng.choice(self.candidates)))
+            out.append(Delivery(f'{self.prefix}{self.count}',
+                                self.rng.choice(self.candidates)))
         return out
 
 
 def replan_from(planner: MobileDepotPlanner, pending: Sequence[Delivery], here: str,
-                now: float, loading_at: Optional[int] = None) -> DepotPlan:
+                now: float, loading_at: Optional[int] = None, pinned: Sequence[str] = (),
+                time_limit_s: Optional[float] = None) -> DepotPlan:
     """
     Plan all ``pending`` parcels from scratch, starting at ``here`` at mission time ``now``.
 
     Only depot stops still usable after ``now`` are kept.  With ``loading_at`` (index of
     the depot stop the carrier is loading at right now), the first tour is forced to load
-    there immediately; later tours use the rest of the schedule.  ``Tour.depot_stop``
-    indices in the result refer to ``planner.schedule``.
+    there immediately; later tours use the rest of the schedule.  ``pinned`` parcels are
+    already on board and go in the first tour (see :meth:`MobileDepotPlanner.plan`).
+    ``Tour.depot_stop`` indices in the result refer to ``planner.schedule``.
     """
     cfg = planner.cfg
     idx, sched = [], []
@@ -619,14 +674,189 @@ def replan_from(planner: MobileDepotPlanner, pending: Sequence[Delivery], here: 
         sched.append(st)
     if not sched:
         return DepotPlan(rejected=[d.delivery_id for d in pending], finish_s=INF)
-    sub_cfg = CarrierConfig(**{**cfg.__dict__, 'start_location': here, 'start_time_s': now})
+    over = {'start_location': here, 'start_time_s': now}
+    if time_limit_s is not None:
+        over['time_limit_s'] = time_limit_s
+    sub_cfg = CarrierConfig(**{**cfg.__dict__, **over})
     sub = MobileDepotPlanner(sched, sub_cfg, planner._d, planner.locations)
-    plan = sub.plan(pending)
+    plan = sub.plan(pending, pinned)
     for t in plan.tours:
         t.depot_stop = idx[t.depot_stop]
     if plan.final_depot_stop is not None:
         plan.final_depot_stop = idx[plan.final_depot_stop]
     return plan
+
+
+@dataclass
+class TopUpCheck:
+    """Result of :func:`check_top_up`: carry on, or reload on the way."""
+
+    reload: bool
+    continue_finish_s: float            # deliver what is on board, then reload as usual
+    reload_finish_s: float              # go to the depot now, top up, deliver both
+    continue_order: List[Delivery] = field(default_factory=list)   # on-board order
+    plan: Optional[DepotPlan] = None    # the reload plan (first tour = on board + extra)
+    extra: List[str] = field(default_factory=list)   # parcels taken at the top-up
+
+    @property
+    def gain_s(self) -> float:
+        return self.continue_finish_s - self.reload_finish_s
+
+
+def _score(plan: DepotPlan) -> Tuple[int, float, float]:
+    return (len(plan.rejected), plan.finish_s, plan.wait_s)
+
+
+def check_top_up(planner: MobileDepotPlanner, on_board: Sequence[Delivery],
+                 at_depot: Sequence[Delivery], here: str, now: float,
+                 min_gain_s: float = 5.0, time_limit_s: float = 0.3) -> TopUpCheck:
+    """
+    Decide whether reloading *before* the carrier is empty pays off (en-route top-up).
+
+    The carrier is at ``here`` at mission time ``now`` with ``on_board`` parcels left;
+    ``at_depot`` parcels wait on the depot.  Two ways on:
+
+    * **continue**: deliver everything on board (best order), then plan the depot parcels
+      from where the last one was handed over (tours start with a reload, as usual);
+    * **top up**: drive to a depot stop now, take extra parcels up to the capacity and
+      deliver them together with the ones on board; the rest as usual.
+
+    Both are planned from scratch with the current distances.  Top up wins when it
+    finishes all parcels at least ``min_gain_s`` earlier (or serves more of them); the
+    margin keeps the carrier from turning back for a gain smaller than the estimate's
+    error.  The returned ``plan`` is the top-up plan.
+    """
+    on_board = list(on_board)
+    sub_cfg = CarrierConfig(**{**planner.cfg.__dict__, 'start_location': here,
+                               'start_time_s': now, 'time_limit_s': time_limit_s})
+    sub = MobileDepotPlanner(planner.schedule, sub_cfg, planner._d, planner.locations)
+
+    # continue: on-board parcels first, every possible last stop
+    best = None
+    locs = tuple(d.location for d in on_board)
+    if on_board:
+        ends = [(locs[j], dur, order) for j, (dur, _, order) in sub._path(here, locs).items()]
+    else:
+        ends = [(here, 0.0, ())]
+    for end, dur, order in ends:
+        rest = (replan_from(planner, at_depot, end, now + dur, time_limit_s=time_limit_s)
+                if at_depot else DepotPlan(finish_s=now + dur))
+        score = _score(rest)
+        if best is None or score < best[0]:
+            best = (score, [on_board[k] for k in order])
+    (c_rej, c_fin, _), c_order = best
+    if not on_board or not at_depot:
+        return TopUpCheck(False, c_fin, INF, c_order)
+
+    # top up now: on-board parcels pinned to the first tour
+    plan = replan_from(planner, list(on_board) + list(at_depot), here, now,
+                       pinned=[d.delivery_id for d in on_board], time_limit_s=time_limit_s)
+    r_rej, r_fin, _ = _score(plan)
+    extra = []
+    if plan.tours:
+        ob = {d.delivery_id for d in on_board}
+        extra = [d.delivery_id for d in plan.tours[0].deliveries if d.delivery_id not in ob]
+    reload = bool(extra) and plan.feasible and (
+        r_rej < c_rej or (r_rej == c_rej and r_fin < c_fin - min_gain_s))
+    return TopUpCheck(reload, c_fin, r_fin, c_order, plan, extra)
+
+
+@dataclass
+class SimResult:
+    """Outcome of :func:`simulate` (one carrier, depot exactly on its schedule)."""
+
+    finish_s: float = 0.0
+    delivered: Dict[str, float] = field(default_factory=dict)   # id -> hand-over time
+    missed: List[str] = field(default_factory=list)
+    depot_wait_s: float = 0.0           # carrier waits at the rendezvous for the depot
+    idle_s: float = 0.0                 # carrier has nothing to do (no parcel waiting)
+    distance_m: float = 0.0
+    reloads: int = 0
+    top_ups: int = 0                    # reloads with parcels still on board
+    log: List[str] = field(default_factory=list)
+
+
+def simulate(planner: MobileDepotPlanner, parcels: Sequence[Tuple[float, Delivery]],
+             top_up: bool = True, min_gain_s: float = 5.0,
+             time_limit_s: float = 0.3) -> SimResult:
+    """
+    Offline run of the manager's decision logic (dynamic mode) with ideal driving.
+
+    ``parcels`` = ``[(release_s, Delivery)]``: when each parcel appears on the depot (all
+    0 = the static case).  The carrier replans every waiting parcel when it sets out for
+    the depot and again when it reloads; with ``top_up`` it also asks
+    :func:`check_top_up` after every hand-over that leaves parcels on board.
+    """
+    cfg = planner.cfg
+    future = sorted(parcels, key=lambda p: p[0])
+    res = SimResult()
+    t, here = cfg.start_time_s, cfg.start_location
+    pending: List[Delivery] = []        # released, not delivered
+    on_board: List[Delivery] = []
+
+    def release():
+        while future and future[0][0] <= t + 1e-9:
+            pending.append(future.pop(0)[1])
+
+    def drive(to: str):
+        nonlocal t, here
+        res.distance_m += planner._dist(here, to)
+        t += planner._travel(here, to)
+        here = to
+
+    def reload(plan: DepotPlan) -> bool:
+        """Drive to the first tour's rendezvous, replan there, load. False = missed."""
+        nonlocal t, on_board
+        tour = plan.tours[0]
+        stop = planner.schedule[tour.depot_stop]
+        drive(stop.location)
+        load_start = max(t, stop.arrive_s)
+        if load_start + cfg.load_time_s > stop.depart_s + 1e-9:
+            return False
+        res.depot_wait_s += load_start - t
+        t = load_start
+        release()
+        ob = [d.delivery_id for d in on_board]
+        at = replan_from(planner, pending, here, t, loading_at=tour.depot_stop, pinned=ob,
+                         time_limit_s=time_limit_s)
+        if not at.tours:
+            return False
+        res.reloads += 1
+        res.top_ups += bool(ob)
+        t += cfg.load_time_s
+        on_board = list(at.tours[0].deliveries)
+        res.log.append(f'{t:7.1f}s load at {here}: {[d.delivery_id for d in on_board]}'
+                       + (f' (top-up, {len(ob)} on board)' if ob else ''))
+        return True
+
+    release()
+    while pending or future or on_board:
+        release()
+        if not on_board:
+            if not pending:
+                res.idle_s += future[0][0] - t
+                t = future[0][0]
+                continue
+            plan = replan_from(planner, pending, here, t, time_limit_s=time_limit_s)
+            if not plan.tours or not reload(plan):
+                res.missed += [d.delivery_id for d in pending]
+                pending.clear()
+                break
+        d = on_board.pop(0)
+        drive(d.location)
+        t += cfg.unload_time_s
+        res.delivered[d.delivery_id] = t
+        pending = [p for p in pending if p.delivery_id != d.delivery_id]
+        release()
+        if on_board and top_up:
+            ob = {x.delivery_id for x in on_board}
+            chk = check_top_up(planner, on_board, [p for p in pending if p.delivery_id not in ob],
+                               here, t, min_gain_s, time_limit_s)
+            if chk.reload and reload(chk.plan):
+                continue
+            on_board = chk.continue_order
+    res.finish_s = t
+    return res
 
 
 def build_planner(mission: dict, layout: dict, matrix: Optional[dict] = None,
@@ -640,12 +870,18 @@ def build_planner(mission: dict, layout: dict, matrix: Optional[dict] = None,
     carrier.setdefault('start_location', schedule[0].location)
     carrier.update(overrides)
     dist = euclidean(locations)
-    if matrix:
+    if matrix is not None:      # the same dict object: live updates reach the planner
         dist = matrix_distance(matrix, fallback=dist)
     planner = MobileDepotPlanner(schedule, CarrierConfig(**carrier), dist, locations)
     for s in schedule:
         if locations[s.location].narrow_only:
             raise ValueError(f'depot stop {s.location} is narrow_only (heavy cannot go there)')
+    rnd = mission.get('random_deliveries') or {}
+    if int(rnd.get('count', 0)) > 0:
+        # Görev 4: delivery points drawn at random from the named campus places
+        gen = ParcelGenerator(rnd.get('candidates') or delivery_candidates(layout),
+                              rnd.get('seed'), prefix='R')
+        deliveries = deliveries + gen.make(int(rnd['count']))
     return planner, deliveries
 
 

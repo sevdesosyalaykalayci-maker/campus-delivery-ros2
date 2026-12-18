@@ -117,7 +117,8 @@ Simde karşılaştığımız her sorun bir tasarım kararına dönüştü:
 ## 6. Dinamik mod
 
 - Başta `initial_parcels` (5) rastgele koli. Sonra her `every_s` (20 s) saniyede bir koli, en fazla
-  `max_parcels` (15). Teslim noktası `candidates` arasından rastgele (boşsa tüm konumlar). `seed` ile tekrarlanabilir.
+  `max_parcels` (15). Teslim noktası `candidates` arasından rastgele (boşsa `distribution_center` dışındaki 7 isimli
+  nokta, 2026-12-18'e kadar tüm konumlar). `seed` ile tekrarlanabilir.
 - **Kayan ufuk:** (1) agile sefere çıkarken bekleyen tüm kolilerle plan baştan yapılır, ilk turun durağına
   gidilir. (2) Durağa varıp yüklemeye başlarken o ana kadar gelen yeni kolilerle plan **bir kez daha**
   yapılır, ilk tur "burada şimdi" diye sabitlenir. (3) Sadece ilk tur uygulanır.
@@ -125,6 +126,23 @@ Simde karşılaştığımız her sorun bir tasarım kararına dönüştü:
   Yükleme anındaki plan arabaya hangi kolilerin konacağını en güncel bilgiyle seçiyor.
 - **Neden sadece ilk tur:** sonraki turlar zaten yeni kolilerle değişecek, onları taahhüt etmenin anlamı yok.
 - Koli yoksa ama gelecekse `idle`. Hepsi üretilip teslim edildiyse `done`.
+
+### 6.1 Yolda ekstra yükleme (2026-12-18, `check_top_up`)
+
+- **Soru:** agile'da hâlâ koli varken depoya uğrayıp kapasiteyi doldurmak toplam süreyi kısaltır mı?
+  Depo hareket ettiği ve koliler sonradan geldiği için bazen evet: depo yoldaysa ya da yeni koliler araçtakilerle aynı
+  bölgeye gidiyorsa ayrı bir sefer kazanılıyor.
+- **Ne zaman:** her teslimattan sonra, araçta koli varsa ve depoda koli bekliyorsa (manager teslimatları bu yüzden tek
+  tek gönderiyor).
+- **Nasıl:** iki seçenek o anki mesafelerle baştan planlanıyor. *Devam:* araçtakiler Held-Karp sırasıyla, her olası son
+  noktadan kalan depo kolileri `replan_from` ile. *Uğra:* tüm koliler `replan_from(..., pinned=araçtakiler)` ile; ilk tur
+  araçtakileri içermek zorunda, kapasite kalanı ekstra koliyle doluyor. Uğramak bitişi en az `min_gain_s` öne çekiyorsa
+  (ya da daha çok koli teslim edilebiliyorsa) yapılıyor. Eşik, tahmin hatasından küçük kazançlar için geri dönülmesin diye.
+- **Neden açgözlü (tek adım):** karar her teslimattan sonra yeniden soruluyor, yani "bir koli daha bırak, sonra uğra"
+  seçeneği bir sonraki karar noktasında zaten değerlendiriliyor. Tüm ara yükleme konumlarını tek planda aramak durum
+  uzayını büyütür, dinamik modda gelecek koliler zaten bilinmiyor.
+- **Mesafe:** `live_path_costs` açıkken Nav2 yol uzunlukları (`path_costs.py`); karar öncesi bulunulan yerden yollar
+  yenileniyor. İstekler yalnız agile dururken gidiyor (aynı planner_server navigasyonu da planlıyor).
 
 ## 7. Bulunan hatalar ve düzeltmeler
 
@@ -154,8 +172,8 @@ Simde karşılaştığımız her sorun bir tasarım kararına dönüştü:
 
 ## 9. Sınırlar ve sıradaki işler
 
-- **Süre tahmini kaba:** Öklid / sabit hız. Nav2'de yollar daha uzun, robot ara sıra takılıyor. Plan gerçekten
-  iyimser çıkar. Sıradaki adım: `distance_matrix` ile gerçek yol uzunlukları + hız kalibrasyonu, plan/gerçek süre karşılaştırması.
+- **Süre tahmini kaba:** sabit hız. 2026-12-18'den beri mesafeler Nav2 yol uzunlukları (`live_path_costs`), ama
+  `speed_mps` (0,6) Öklid mesafeye göre ayarlanmıştı; yol uzunluklarıyla yeniden kalibre edilmeli.
 - **Depo çizelgesi sabit:** depo kolilere göre yer değiştirmiyor. Çizelgeyi de optimize etmek ayrı ve daha zor bir problem.
 - **Öncelik / son teslim zamanı yok:** her koli eşit. Bekleme süresi uzun kalabiliyor (15 kolide en kötü ~13 dk).
   Gerekirse amaç fonksiyonuna bekleme cezası eklenebilir.
