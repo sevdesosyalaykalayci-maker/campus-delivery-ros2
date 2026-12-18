@@ -109,3 +109,19 @@ def test_pedestrian_aware_behavior_tree_waits_first():
     rr = xml[xml.index('<RoundRobin'):xml.index('</RoundRobin>')]
     order = re.findall(r'<(Sequence|Wait|BackUp|Spin)\b', rr)
     assert order == ['Sequence', 'Wait', 'BackUp', 'Wait', 'Spin']
+
+
+def test_bt_server_ack_timeout_survives_sim_load():
+    # 20 ms aborted agile's goals under load; keep it well above that
+    for ns in ('heavy', 'agile'):
+        assert render(ns)['bt_navigator']['ros__parameters']['default_server_timeout'] >= 100
+
+
+def test_nodes_do_not_shadow_rclpy_node_properties():
+    # rclpy.Node has read-only properties; assigning one crashes the node at start-up
+    import re
+    reserved = ('clients', 'services', 'publishers', 'subscriptions', 'timers', 'guards',
+                'waitables', 'executor', 'handle')
+    for f in (PKG / 'campus_delivery_navigation').glob('*.py'):
+        for name in reserved:
+            assert not re.search(rf'self\.{name}\s*=', f.read_text()), (f.name, name)

@@ -7,7 +7,11 @@ bt_navigator:
     robot_base_frame: ${ns}/base_footprint
     odom_topic: /${ns}/odometry/filtered
     bt_loop_duration: 10
-    default_server_timeout: 20
+    # ms to wait for a server to ACCEPT a BT action goal (planner, controller). 20 (Nav2
+    # default) was too short under sim load (RTF ~0.3): "Timed out while waiting for action
+    # server to acknowledge goal request for compute_path_to_pose" aborted navigate_to_pose
+    # without any recovery (sim 2026-12-18, agile's dining_hall legs).
+    default_server_timeout: 200
     wait_for_service_timeout: 1000
     action_server_result_timeout: 900.0
     navigators: ["navigate_to_pose", "navigate_through_poses"]

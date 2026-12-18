@@ -50,7 +50,7 @@ class GateClearer(Node):
         self.centers = [g.center for g in gates_from_walls(layout.get('walls', {}) or {})]
         self.tf_buffer = tf2_ros.Buffer()
         self.tf_listener = tf2_ros.TransformListener(self.tf_buffer, self)
-        self.clients = {r: self.create_client(
+        self.clear_clients = {r: self.create_client(
             ClearEntireCostmap, f'/{r}/global_costmap/clear_entirely_global_costmap')
             for r in self.robots}
         self.last = {r: -math.inf for r in self.robots}
@@ -60,7 +60,7 @@ class GateClearer(Node):
     def _tick(self):
         now = self.get_clock().now().nanoseconds * 1e-9
         for r in self.robots:
-            if now - self.last[r] < self.period or not self.clients[r].service_is_ready():
+            if now - self.last[r] < self.period or not self.clear_clients[r].service_is_ready():
                 continue
             try:
                 t = self.tf_buffer.lookup_transform('map', f'{r}/base_footprint', Time())
@@ -68,7 +68,7 @@ class GateClearer(Node):
                 continue
             p = (t.transform.translation.x, t.transform.translation.y)
             if near_any(p, self.centers, self.near):
-                self.clients[r].call_async(ClearEntireCostmap.Request())
+                self.clear_clients[r].call_async(ClearEntireCostmap.Request())
                 self.last[r] = now
                 self.get_logger().debug(f'[{r}] near a gate: global costmap cleared')
 
