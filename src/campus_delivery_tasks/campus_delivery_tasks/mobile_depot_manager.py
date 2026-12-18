@@ -247,11 +247,14 @@ class MobileDepotManager(Node):
             return
         del self.sent[robot]
         if self.phase == 'delivering' and self.onboard:
-            d = self.onboard.pop(0)
-            ok = not data.get('missed_stops')
-            (self.delivered if ok else self.missed).append(d.delivery_id)
-            self.pending = [p for p in self.pending if p.delivery_id != d.delivery_id]
-            self.here = d.location
+            missed = set(data.get('missed_stops', []))
+            n = len(sent.stops)
+            for k, d in enumerate(self.onboard[:n]):
+                (self.missed if k in missed else self.delivered).append(d.delivery_id)
+            done = {d.delivery_id for d in self.onboard[:n]}
+            self.here = self.onboard[0].location
+            self.onboard = self.onboard[n:]
+            self.pending = [p for p in self.pending if p.delivery_id not in done]
             self._after_handover()
 
     # ------------------------------------------------------ navigate_to_pose legs
@@ -334,9 +337,19 @@ class MobileDepotManager(Node):
         return [d for d in self.pending if d.delivery_id not in ob]
 
     def _deliver_next(self):
-        """Hand over the next on-board parcel (one plan per stop: a decision after each)."""
-        d = self.onboard[0]
-        self._send(self.carrier, [(d.location, PlanStop.DROPOFF, d.delivery_id)])
+        """
+        Hand over the next on-board parcel(s): one place per plan, a decision after each.
+
+        Parcels for the same place go in one plan: a separate goal at the place where the
+        carrier already stands gives Nav2 an empty path and fails.
+        """
+        loc = self.onboard[0].location
+        same = []
+        for d in self.onboard:
+            if d.location != loc:
+                break
+            same.append(d)
+        self._send(self.carrier, [(loc, PlanStop.DROPOFF, d.delivery_id) for d in same])
         self._set_phase('delivering')
 
     def _after_handover(self):
