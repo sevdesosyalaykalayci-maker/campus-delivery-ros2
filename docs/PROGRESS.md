@@ -480,6 +480,25 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
   Ayrıntı [KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.6, ekibe not
   [gorev1_ekibe_notlar.md](gorev1_ekibe_notlar.md).
 
+### 2026-12-18 — Görev 2: heavy'nin batı yolunda kaybolması çözüldü, AMCL `max_beams` 360 (dal `gorev2-slam/amcl-isin-sayisi`)
+- **Sorun:** bilinen sorun 16. heavy depodan Rektörlük'e giden batı yolunda AMCL'i kaybediyordu; yeni dünyada (Panther) tekrar üretildi: AMCL heavy'yi (−117, 24)'e attı, hedef düştü.
+- **Yöntem:** heavy, AMCL yerine Gazebo gerçek pozundan üretilen `map → heavy/odom` ile (kusursuz konum) depo → Rektörlük → depo sürüldü ve LiDAR, odometri, IMU, GNSS, gerçek poz kaydedildi (bag, 10 dk). AMCL ayarları bu **aynı kayıt** üzerinde çevrimdışı oynatılıp `localization_error` ile ölçüldü; böylece her ayar aynı veriyle karşılaştırıldı (robotun yolu ayara bağlı değil).
+- **Sonuç** (RMSE / en büyük hata / 1 m'den büyük hata süresi; her ayar 2 kez, sonuçlar aynı):
+
+| Ayar | RMSE | En büyük | > 1 m | AMCL CPU |
+|---|---|---|---|---|
+| eski: `max_beams` 60 | 39 m | 121 m | 134 s (kayboldu) | %5.5 |
+| `recovery_alpha_slow/fast` 0.001 / 0.1 | 46 m | 93 m | 187 s | |
+| `alpha1`, `alpha3` 0.5 | 36 m | 103 m | 136 s | |
+| `max_beams` 180 | 7.6 m | 51 m | 5 s | |
+| **`max_beams` 360 (seçilen)** | **0.30 m** | **0.81 m** | **0 s** | **%5.6** |
+| `max_beams` 720 | 0.30 m | 0.83 m | 0 s | %6.5 |
+| `z_hit` 0.9, `z_rand` 0.1, `sigma_hit` 0.1 (60 ışın) | 0.35 m | 1.00 m | 0 s | %4.5 |
+
+- **Canlı doğrulama** (360 ışın, kayıtlı harita + AMCL, iki robot aynı anda, yayalar açık): heavy Rektörlük'e gitti ve döndü (2/2 hedef), RMSE 0.31 m, batı yolunda en çok 0.70 m. agile kafe kapısından geçip kafeye ve kütüphaneye ulaştı (2/2); kapının 6 m çevresinde konum hatası en çok 0.32 m, yan hata ortalama 0.05 m. agile'ın kalan iki hedefi, koşunun sonunda makinenin ağ bağlantısı koptuğu için sayılmadı (Gazebo "Network is unreachable").
+- **Değişen:** yalnız `campus_delivery_slam/config/amcl.yaml` `max_beams: 360` (gerekçesi dosyada). Testler: 60, 0 hata.
+- Karar ve gerekçe: [gorev2_kararlar.md](gorev2_kararlar.md) K13.
+
 ### 2026-12-18 — Görev 1: robotlar Panther ve Jackal gövdeli, GNSS, 0.80 m kapı (dal `gorev1-robot/panther-jackal`)
 
 - **Robotlar** ([ROBOTLAR.md](ROBOTLAR.md)): heavy Husarion Panther gövdesi ve arazi tekerlekleri
@@ -591,9 +610,9 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
 | 13 | `robot_obstacle_scan` bir denemede açılışta takıldı → `collision_monitor` "invalid source" ile robotları durdurdu; aralıklı, nedeni bilinmiyor (2026-12-12). 🔧 2026-12-18: `robots` kaynağı `source_timeout: 0.0` (takılırsa robot durmaz), düğüm duvar saatiyle çalışıyor ve TF yokken de yayınlıyor (K18) | yüksek | Görev 3 |
 | 14 | Çit ile bina/merdiven arasında 1.3 m'den dar boşluklar: geniş dünyada 90, küçük dünyada 32 (2026-12-17). Geniş dünyada agile Kare Blok yolunda böyle bir boşlukta U dönüşünde takıldı; o yer artık dünyanın dışında. 2026-12-18'de eklenen sokak eşyaları yeni boşluk açmıyor (yerleştirme kuralı, [KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.7); eski 32'si yerinde | orta | Görev 1 (üreteçte dar boşlukları kapat) |
 | 15 | SLAM modunda birleşik harita 0.05 m'de 42 M hücre: bu dizüstünde planlayıcılar uzak hedefe yol bulamıyor, ~6 GB bellek. Küçük dünyada (2026-12-17) ~12 M hücre; SLAM modunda yeniden denenmedi | orta | Görev 2/3 (birleştirici 0.10 m ya da önce haritalama) |
-| 16 | heavy, depodan Rektörlük'e giden batı yolunda (göbekli kavşak çevresi) AMCL konumunu kaybediyor: hata 1 m'den 5–7 m'ye büyüyor, sonra 10–58 m'lik yanlış sıçrama (2026-12-17/18, kutu robotla 6, Panther'le 1 koşunun hepsinde). **Neden bulundu (2026-12-18):** harita dünyayla uyuşuyor ve odometri doğru; yer 2D LiDAR için boş: 720 ışından yalnız 45–71'i 20 m içinde bir şeye çarpıyor, `max_beams: 60` ile AMCL'e 3–6 ölçüm kalıyor. Öneriler: GNSS'i konum tahminine katmak (robotlarda hazır), heavy için `max_beams` 360–720, kurtarma parçacıkları ([gorev1_ekibe_notlar.md](gorev1_ekibe_notlar.md)) | yüksek | Görev 2 (AMCL, GNSS füzyonu) |
+| 16 | ~~heavy batı yolunda AMCL konumunu kaybediyor~~ ✅ **Çözüldü (Görev 2, 2026-12-18):** `amcl.yaml` `max_beams` 60 → 360. Neden: o yolda 720 ışından ~45'i 20 m içinde bir şeye çarpıyor, 60 ışınla AMCL'e 3–6 ölçüm kalıyordu. Aynı kayıtlı sürüşte (depo → Rektörlük → depo) 60 ışın RMSE 39 m (kayboldu), 360 ışın 0.30 m (en çok 0.81 m); canlı koşuda heavy iki hedefe de ulaştı, RMSE 0.31 m, batı yolunda en çok 0.70 m. Kurtarma parçacıkları tek başına kötüleştirdi, odometri gürültüsü (alpha) değiştirmedi; GNSS gerekmedi ([gorev2_kararlar.md](gorev2_kararlar.md) K13) | ~~yüksek~~ | Görev 2 |
 | 17 | heavy `dining_hall` durağına yaklaşırken, rotası durağın içinden geçen telefona bakan yaya `ped_6` ile ~100 s birbirini tıkadı; Nav2 kurtarma hareketlerinde 6 temas (en derin −0.08 m, 2026-12-18). Yaya rotası kaydırılabilir (Görev 1) ya da kurtarma hareketleri yayaya karşı ayarlanabilir (Görev 3). 🔧 2026-12-18: kurtarma sırası önce 5 s bekle, sonra geri, en son dön (`behavior_trees/`, K16). Sim: 2/2 vardı, kilit yok, ama yayalar robota yürüyünce 1–2 temas kalıyor | orta | Görev 3 (+ Görev 1: yaya rotası) |
-| 18 | Dar kapılarda agile yarı yarıya takılıyor: kayıtlı haritada (AMCL) 0.80 m kafe kapısını da 0.84 m koridor kapısını da 4 denemede 2'şer kez geçti (2026-12-18). Takılınca kapının ağzında RPP "collision ahead"; AMCL'in yan hatası (0.15–0.2 m) kapıdaki payla (0.155–0.175 m) aynı büyüklükte. Kapıyı daha açmak heavy'yi de içeri alır ([KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.7). 🔧 2026-12-18 (Görev 3 tarafı, K15): her kapı geçişi kapı ekseninde iki pozla düz, iki kapıda %35 yavaş bölge, agile payı 1 cm, kapı yakınında global costmap temizliği. Sim (3. tur): kafe giriş 4/4, çıkış 4/4, koridor 4/4 (önce 2/4) | orta | Görev 2 (konum doğruluğu) + Görev 3 (kapıya düz yaklaşma, yavaşlama) |
+| 18 | Dar kapılarda agile yarı yarıya takılıyor: kayıtlı haritada (AMCL) 0.80 m kafe kapısını da 0.84 m koridor kapısını da 4 denemede 2'şer kez geçti (2026-12-18). Takılınca kapının ağzında RPP "collision ahead"; AMCL'in yan hatası (0.15–0.2 m) kapıdaki payla (0.155–0.175 m) aynı büyüklükte. Kapıyı daha açmak heavy'yi de içeri alır ([KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.7). 🔧 2026-12-18 (Görev 3 tarafı, K15): her kapı geçişi kapı ekseninde iki pozla düz, iki kapıda %35 yavaş bölge, agile payı 1 cm, kapı yakınında global costmap temizliği. Sim (3. tur): kafe giriş 4/4, çıkış 4/4, koridor 4/4 (önce 2/4). Görev 2 tarafı: PR #20 (`max_beams` 360) ile kapı çevresinde AMCL yan hatası ort. 0.05 m (önce 0.15–0.2) | orta | Görev 2 (konum doğruluğu) + Görev 3 (kapıya düz yaklaşma, yavaşlama) |
 
 ## Sıradaki adımlar
 
