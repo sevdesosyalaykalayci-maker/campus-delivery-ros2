@@ -1,8 +1,8 @@
 import math
 import os
 
-from campus_delivery_navigation.gates import (approach_poses, Gate, gate_approaches,
-                                              gates_from_walls, nearest_gate)
+from campus_delivery_navigation.gates import (crossed_gate, crossing_poses, Gate,
+                                              gates_from_walls, nearest_gate, stop_gates)
 import pytest
 import yaml
 
@@ -37,13 +37,22 @@ def test_gate_between_two_wall_pieces():
     assert abs(g.normal[0]) < 1e-9 and abs(abs(g.normal[1]) - 1.0) < 1e-9
 
 
-def test_approach_poses_face_the_gate_from_outside_and_leave_it_facing_out():
+def test_crossing_poses_lie_on_the_axis_and_face_the_far_side():
     g = Gate('g', (0.0, 0.0), (0.0, -1.0), 0.8)          # normal sign does not matter
-    outside, inside = approach_poses(g, (0.5, 3.0), 1.5)  # the stop is north of the gate
-    assert outside[:2] == pytest.approx((0.0, -1.5))
-    assert outside[2] == pytest.approx(math.pi / 2)       # facing north, into the yard
-    assert inside[:2] == pytest.approx((0.0, 1.5))
-    assert inside[2] == pytest.approx(-math.pi / 2)       # facing south, out of the yard
+    near, far = crossing_poses(g, (0.5, 3.0), 1.5)        # going north
+    assert near[:2] == pytest.approx((0.0, -1.5)) and far[:2] == pytest.approx((0.0, 1.5))
+    assert near[2] == pytest.approx(math.pi / 2) and far[2] == pytest.approx(math.pi / 2)
+    near, far = crossing_poses(g, (0.5, -3.0), 1.5)       # going south
+    assert near[:2] == pytest.approx((0.0, 1.5)) and far[2] == pytest.approx(-math.pi / 2)
+
+
+def test_crossed_gate_needs_the_line_to_cut_the_fence():
+    walls = {'yard_mx1': [0.0, 0.0, 2.0, 0.0, 0.2, 1.0],
+             'yard_mx2': [3.0, 0.0, 5.0, 0.0, 0.2, 1.0]}
+    gates = gates_from_walls(walls)
+    assert crossed_gate((1.0, -4.0), (4.0, 4.0), gates).name == 'yard'
+    assert crossed_gate((-1.0, -4.0), (-1.0, 4.0), gates) is None     # past the fence end
+    assert crossed_gate((1.0, -4.0), (4.0, -1.0), gates) is None      # same side
 
 
 def test_nearest_gate_respects_max_distance():
@@ -68,18 +77,17 @@ def test_world_gates_are_agile_only():
         assert footprint_width('agile') + 0.2 < g.gap < footprint_width('heavy')
 
 
-def test_every_narrow_only_stop_gets_a_free_straight_approach():
+def test_every_narrow_only_stop_gets_a_gate_with_free_crossing_poses():
     layout = _layout()
-    approaches = gate_approaches(layout, 1.5)
+    at_stop = stop_gates(layout)
     narrow = [n for n, e in layout['locations'].items() if e.get('narrow_only')]
-    assert narrow and set(approaches) == set(narrow)
-    for name, (outside, inside) in approaches.items():
-        stop = layout['locations'][name]['pose']
-        # outside pose is farther from the stop than the inside pose
-        assert math.dist(outside[:2], stop[:2]) > math.dist(inside[:2], stop[:2])
-        # both poses leave room for agile's footprint (circumscribed 0.38 m) + margin
-        for p in (outside, inside):
-            assert _wall_clearance(p, layout['walls']) > 0.38 + 0.5
+    assert narrow and set(at_stop) == set(narrow)
+    for g in gates_from_walls(layout['walls']):
+        for toward in ((g.center[0] + g.normal[0], g.center[1] + g.normal[1]),
+                       (g.center[0] - g.normal[0], g.center[1] - g.normal[1])):
+            for p in crossing_poses(g, toward, 1.5):
+                # room for agile's footprint (circumscribed 0.38 m) + margin
+                assert _wall_clearance(p, layout['walls']) > 0.38 + 0.5, g.name
 
 
 def _inside(p, poly):
@@ -95,7 +103,7 @@ def test_every_gate_has_an_enabled_slow_zone_around_it():
     with open(os.path.join(HERE, '..', 'config', 'speed_zones.yaml')) as f:
         zones = [z for z in yaml.safe_load(f)['zones'].values() if z['enabled']]
     for g in gates_from_walls(layout['walls']):
-        outside, inside = approach_poses(g, (g.center[0] + g.normal[0],
-                                             g.center[1] + g.normal[1]), 1.5)
-        for p in (g.center, outside, inside):
+        near, far = crossing_poses(g, (g.center[0] + g.normal[0],
+                                       g.center[1] + g.normal[1]), 1.5)
+        for p in (g.center, near, far):
             assert any(_inside(p, z['polygon']) and z['percent'] <= 50 for z in zones), g.name

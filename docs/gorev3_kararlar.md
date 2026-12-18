@@ -101,7 +101,8 @@ cevaplar; yeni bir karar alınınca buraya bir satır eklenir.
 
 ### K15. Dar kapılar: düz yaklaşma + yavaş bölge (2026-12-18, bilinen sorun 18)
 - **Sorun:** agile 0.80 m kafe kapısını ve 0.84 m koridor kapısını AMCL ile 4 denemede 2'şer kez geçti; kapı ağzında RPP "collision ahead". AMCL'in yan hatası (0.15–0.2 m) kapıdaki pay (0.155–0.175 m) kadar; robot kapıya çapraz geliyordu.
-- **Seçilen:** (1) `plan_executor`, `narrow_only` durağın önüne kapının 1.5 m dışında kapıya dönük, arkasına 1.5 m içinde dışarı dönük poz ekler (`gates.py`, kapılar `campus_layout.yaml` duvarlarından); robot kapıya dik durur, son 3 m'yi düz geçer. (2) İki kapıya %35 yavaş bölge (`speed_zones.yaml`): RPP'nin çarpışma kontrolü daha kısa mesafeye bakar, 1 Hz yeniden planlama LiDAR'ın gördüğü direkleri gövde gelmeden alır.
+- **Seçilen:** (1) `plan_executor` her kapı geçişini kapı ekseninde iki pozla (kapının 1.5 m önü ve arkası, ikisi de geçiş yönüne bakar) düz sürdürür: `narrow_only` durağa girerken ve çıkarken, ayrıca düz çizgisi bir kapı çitini kesen bacaklarda (`gates.py`, kapılar `campus_layout.yaml` duvarlarından).
+- **Sim ölçümü 1 (2026-12-18, yalnız giriş pozu varken):** kafe girişi 3/4 (önce 2/4), çıkış 0/3: robot kapının ortasında 0.13 m yana kaymış, 20–30° dönmüş takıldı; AMCL hatası 0.02–0.07 m, yani sorun konum değil çapraz geçiş. Bu yüzden çıkışa da aynı düz geçiş eklendi. Koridor kapısı (doğrudan `navigate_to_pose`, kapı pozu yok) 2/4. (2) İki kapıya %35 yavaş bölge (`speed_zones.yaml`): RPP'nin çarpışma kontrolü daha kısa mesafeye bakar, 1 Hz yeniden planlama LiDAR'ın gördüğü direkleri gövde gelmeden alır.
 - **Alternatif:** kapıyı açmak (heavy de girer, Görev 1 reddetti), MPPI (yoldan sapabilir, ama rapor karşılaştırmasına kadar ertelendi), AMCL'i iyileştirmek (Görev 2'nin işi, GNSS önerisi açık).
 - **Sınır:** koridor kapısı bir durağa ait değil (kısayol); orada yalnız yavaş bölge var. Ölçüm (4 deneme/kapı) Ubuntu'da tekrarlanacak.
 
