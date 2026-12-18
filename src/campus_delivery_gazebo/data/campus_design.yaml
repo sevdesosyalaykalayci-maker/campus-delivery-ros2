@@ -1,4 +1,5 @@
-# Hand-made design input of the real-scale campus world (Görev 1, H2).
+# Hand-made design input of the real-scale campus world (Görev 1, H2; street furniture and
+# the corridor gate are invented, 2026-12-18).
 # tools/build_layout.py combines it with OpenStreetMap and the orienteering map into
 # config/campus_layout.yaml; then scripts/generate_world.py makes the Gazebo world.
 # Coordinates: campus frame (x east, y north, m; origin = South Square centre).
@@ -58,6 +59,39 @@ extra_buildings:
 enclosures:
   garden_cafe: {center: [75.5, -21.0], size: [18.0, 14.5], yaw: 0.75, gate_side: '-x',
                 gate_width: 0.80, thickness: 0.2, height: 1.2}
+
+# Second agile-only passage (2026-12-18, invented): a fence like the garden's across the
+# 3.5 m corridor between the long flight of stairs west of the library and 1. Erkek Yurdu,
+# square to the corridor, with a 0.84 m gate in the middle.  agile takes the corridor from
+# the dining hall side to the cafe side; heavy uses the corridor on the library side of the
+# stairs.  0.84 m is about the widest gap that keeps heavy's planner out (half the gap <
+# heavy's inscribed radius, 0.435 m) and gives agile 0.175 m each side.  (A first try with
+# bollards between the two flights of stairs was crossed at ~46 degrees, which left agile a
+# slanted slot of ~0.3 m: it got stuck.)  Each wall reaches 0.1 m into the stairs / building.
+walls:
+  dorm_corridor_gate_mx1: [48.719, -13.209, 47.849, -14.226, 0.2, 1.2]
+  dorm_corridor_gate_mx2: [47.173, -15.016, 46.313, -16.02, 0.2, 1.2]
+
+# Invented street furniture (team decision 2026-12-18: the world need not match the campus
+# one to one), placed by tools/street_furniture.py: lamp posts along the roads, benches
+# along the paths with a litter bin beside every second one, extra trees on the lawns.
+# Each object touches an obstacle (gap <= touch) or keeps `clear` m from all of them, so
+# no new narrow gaps (PROGRESS known issue 14); see the module for the other rules.
+furniture:
+  seed: 1863
+  touch: 0.3
+  clear: 1.6
+  road_margin: 0.25            # m kept free beside every road and path
+  stop_clearance: 3.0          # around delivery places, loading bays and spawns
+  pedestrian_clearance: 1.2    # around the pedestrian routes (Görev 3 pedestrians.yaml)
+  zone_clearance: 1.0          # around the closable zones (Görev 3 closures.yaml)
+  keep_clear: [[47.51, -14.62, 4.5]]         # [x, y, r]: both sides of the corridor gate
+  lamps: {kinds: [service, residential, unclassified, tertiary, living_street, pedestrian,
+                  footway], on_kinds: [footway, path],      # may stand on a footway / path
+          spacing: 20.0, min_dist: 12.0, post: 0.16, height: 4.5}
+  benches: {kinds: [pedestrian, footway, path], spacing: 16.0, min_dist: 8.0}
+  bins: {every: 2, gap: 0.12, size: 0.45, height: 0.9}
+  trees: {spacing: 7.0, min_dist: 5.0, max: 90}
 
 # Delivery places.  Keys are kept from the schematic world (other tasks use them);
 # `building` names the real building.  pose: [x, y, yaw], or near/toward/gap/shift (see

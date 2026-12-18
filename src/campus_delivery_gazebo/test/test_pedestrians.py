@@ -12,7 +12,7 @@ SRC = os.path.dirname(PKG)
 LAYOUT_FILE = os.path.join(PKG, 'config', 'campus_layout.yaml')
 # routes are kept by Görev 3 (navigation tests); the actors are Görev 1's
 PEDS_FILE = os.path.join(SRC, 'campus_delivery_navigation', 'config', 'pedestrians.yaml')
-CLEARANCE = 0.75        # m between a route and any wall, hedge, building or tree trunk
+CLEARANCE = 0.75        # m between a route and any wall, hedge, building, tree trunk or bench
 TRUNK = 0.25            # tree trunk radius (scripts/generate_world.py)
 
 
@@ -98,6 +98,8 @@ def test_routes_inside_and_clear(layout, peds):
                 assert box_dist(p, box) >= CLEARANCE, (name, p)
             for tx, ty in layout['trees']:
                 assert math.hypot(p[0] - tx, p[1] - ty) - TRUNK >= CLEARANCE, (name, p)
+            for bx, by, yaw in layout.get('benches') or []:
+                assert box_dist(p, (bx, by, 1.6, 0.5, 0.8, yaw)) >= CLEARANCE, (name, p)
 
 
 def test_routes_cover_the_world(layout, peds):

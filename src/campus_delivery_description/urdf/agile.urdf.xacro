@@ -7,7 +7,8 @@
      meshes and the numbers of j100.urdf.xacro and drivetrain/wheels/outdoor.urdf.xacro
      (wheelbase, track, wheel offsets, wheel radius/width/mass, chassis box, mass and inertia).
      Changed for this project: our own drive, LiDAR, IMU and GNSS (common.xacro) instead of
-     ros2_control and the Clearpath sensors, blue fenders, a LiDAR on the front mount. -->
+     ros2_control and the Clearpath sensors, blue fenders, a LiDAR on the front mount, a
+     cargo basket (visual only). -->
 <robot name="agile" xmlns:xacro="http://www.ros.org/wiki/xacro">
   <xacro:arg name="namespace" default="agile"/>
   <xacro:property name="ns" value="$(arg namespace)"/>
@@ -74,6 +75,17 @@
   <xacro:imu ns="${ns}" parent="base_link" x="0" y="0" z="0"/>
   <!-- GNSS antenna where Jackal's navsat link is -->
   <xacro:gnss ns="${ns}" parent="base_link" x="-0.180" y="0.126" z="${ch}"/>
+
+  <!-- cargo basket with parcels on the top plate, behind the LiDAR and beside the GNSS
+       antenna (visual only, invisible to the LiDARs: common.xacro cargo_basket) -->
+  <xacro:cargo_basket parent="base_link" x="-0.07" y="-0.045" z="${ch}" l="0.24" w="0.23" h="0.15"
+                      rim_rgba="0.1 0.4 0.9 1">
+    <parcels>
+      <xacro:parcel u="-0.04" v="-0.03" sx="0.12" sy="0.11" sz="0.10"/>
+      <xacro:parcel u="-0.04" v="-0.03" z="0.10" sx="0.09" sy="0.08" sz="0.07" yaw="-0.4"/>
+      <xacro:parcel u="0.05" v="0.04" sx="0.08" sy="0.09" sz="0.13" yaw="0.3"/>
+    </parcels>
+  </xacro:cargo_basket>
 
   <!-- Skid-steer like heavy: the effective track below is calibrated in Gazebo
        (commanded vs. ground-truth yaw rate; geometric track 0.376 m); see docs/ROBOTLAR.md. -->

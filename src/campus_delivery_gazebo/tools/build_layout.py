@@ -23,6 +23,7 @@ import cv2
 import ground_classes as gc
 import numpy as np
 from orienteering_map import load_georef, load_map
+import street_furniture as sf
 import yaml
 
 DESIGN_FILE = os.path.join(DATA_DIR, 'campus_design.yaml')
@@ -30,8 +31,12 @@ LAYOUT_FILE = os.path.join(PKG_DIR, 'config', 'campus_layout.yaml')
 CLASSES_FILE = os.path.join(DATA_DIR, 'ground', 'classes.png')
 ASPHALT = 7                                   # extra ground class (drivable)
 NONDRIVABLE = (gc.VEGETATION, gc.FOREST, gc.OUT_OF_BOUNDS)
-# Nav2 footprints of the robots (body + 3 cm), for the reachability check
-ROBOTS_FILE = os.path.join(PKG_DIR, '..', 'campus_delivery_navigation', 'config', 'robots.yaml')
+# Görev 3's configs (read only): Nav2 footprints of the robots (body + 3 cm) for the
+# reachability check; pedestrian routes and closable zones, kept free of street furniture
+NAV_CONFIG = os.path.join(PKG_DIR, '..', 'campus_delivery_navigation', 'config')
+ROBOTS_FILE = os.path.join(NAV_CONFIG, 'robots.yaml')
+PEDESTRIANS_FILE = os.path.join(NAV_CONFIG, 'pedestrians.yaml')
+CLOSURES_FILE = os.path.join(NAV_CONFIG, 'closures.yaml')
 
 
 def robot_half_widths(path=ROBOTS_FILE):
@@ -40,9 +45,11 @@ def robot_half_widths(path=ROBOTS_FILE):
         robots = yaml.safe_load(f)
     out = {}
     for name, v in robots.items():
-        poly = yaml.safe_load(v['footprint']) if isinstance(v['footprint'], str) else v['footprint']
+        poly = v['footprint']
+        poly = yaml.safe_load(poly) if isinstance(poly, str) else poly
         out[name] = min(max(abs(p[1]) for p in poly), max(abs(p[0]) for p in poly))
     return out
+
 
 TR = str.maketrans('çğıöşüÇĞİÖŞÜâÂîÎ', 'cgiosuCGIOSUaAiI')
 
@@ -331,16 +338,25 @@ def enclosure_walls(name, e):
 
 
 def bollard_posts(name, b):
-    """Square posts from `from` to `to` (inclusive) with clear gaps of `gap` m between them."""
+    """
+    Square posts from `from` to `to` (inclusive) with clear gaps of at most `gap` m.
+
+    Each post is written as a 2 cm long wall along the row (so its square follows the row,
+    `post` + 2 cm long); with a row length of (n - 1) * (post + 0.02 + gap) the gaps are
+    exactly `gap`.
+    """
     (x1, y1), (x2, y2) = b['from'], b['to']
     post, h = b.get('post', 0.25), b.get('height', 1.0)
     length = math.hypot(x2 - x1, y2 - y1)
-    n = max(2, int(math.ceil(length / (post + b['gap']))) + 1)   # clear gaps <= gap
+    ux, uy = (x2 - x1) / length, (y2 - y1) / length
+    e = 0.01
+    gaps = max(1, int(math.ceil(length / (post + 2 * e + b['gap']) - 1e-3)))
     out = {}
-    for i in range(n):
-        t = i / (n - 1)
+    for i in range(gaps + 1):
+        t = i / gaps
         x, y = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
-        out[f'{name}_{i}'] = [r3(x), r3(y), r3(x), r3(y), post, h]
+        out[f'{name}_{i}'] = [r3(x - ux * e), r3(y - uy * e), r3(x + ux * e), r3(y + uy * e),
+                              post, h]
     return out
 
 
@@ -387,14 +403,14 @@ def main():
         g.line(corridor, h['line'], width)
         if h['kind'] in design['asphalt']:
             g.line(asphalt, h['line'], width)
-        road_lines.append((h['line'], width))
+        road_lines.append((h['line'], width, h['kind']))
     corridor[region == 1] = 0
     asphalt[region == 1] = 0
     sb_line = switchback_line(sb)
     cls[(region == 1) & ~np.isin(cls, NONDRIVABLE)] = gc.VEGETATION      # old hairpins
     sb_mask = g.zeros()
     g.line(sb_mask, sb_line, sb['width'])
-    road_lines.append((sb_line, sb['width']))
+    road_lines.append((sb_line, sb['width'], 'residential'))
     nd = np.isin(cls, NONDRIVABLE)
     cls[(corridor == 1) & nd] = gc.PAVED
     cls[asphalt == 1] = ASPHALT
@@ -501,7 +517,7 @@ def main():
     # ---- trees from the map (only on drivable ground, clear of roads and buildings) --
     tc = design['trees']
     keep_out = g.zeros()
-    for line, width in road_lines:
+    for line, width, _ in road_lines:
         g.line(keep_out, line, width + 2 * tc['clear_of_roads'])
     kb = int(round(tc['clear_of_buildings'] / res))
     keep_out |= cv2.dilate(bmask, np.ones((2 * kb + 1, 2 * kb + 1), np.uint8))
@@ -523,16 +539,41 @@ def main():
         'boundary': {**{k2: float(win[k2]) for k2 in ('x_min', 'x_max', 'y_min', 'y_max')},
                      'height': design['boundary_height']},
         'buildings': buildings, 'walls': walls, 'trees': trees,
-        'benches': design.get('benches', []),
+        'benches': list(design.get('benches', [])),
         'locations': locations,
         'robots': design.get('robots', {}),
     }
+
+    # ---- invented street furniture (tools/street_furniture.py) ---------------------
+    n_furniture, n_map_trees = (0, 0, 0), len(trees)
+    if design.get('furniture'):
+        # (which roads and paths stay free is up to street_furniture's keep-out mask)
+        not_road = (asphalt == 0) & (sb_mask == 0) & (bmask == 0)
+
+        def drivable(x, y, lawn=False):
+            c, r = (int(round(v)) for v in g.px(x, y))
+            if not (0 <= r < g.h and 0 <= c < g.w) or not not_road[r, c]:
+                return False
+            return cls[r, c] == gc.GRASS if lawn else cls[r, c] in gc.DRIVABLE
+
+        occ, f = obstacle_grid(layout, cls, g)
+        fw, fb, ft = sf.place_furniture(
+            layout, occ, f, road_lines, drivable, design['furniture'],
+            sf.load_yaml(PEDESTRIANS_FILE, 'pedestrians'), sf.load_yaml(CLOSURES_FILE, 'zones'))
+        walls.update(fw)
+        layout['benches'] += fb
+        layout['trees'] += ft
+        n_furniture = (len(fb), len(ft), len(fw))
     write_layout(layout, design)
     os.makedirs(os.path.dirname(CLASSES_FILE), exist_ok=True)
     cv2.imwrite(CLASSES_FILE, cls)
     print(f'{len(buildings)} building boxes, {len(hedges)} hedge segments, '
           f'{sum(1 for n in walls if n.startswith("steps_"))} stair segments, '
-          f'{sum(1 for n in walls if n.startswith("wall_"))} wall segments, {len(trees)} trees')
+          f'{sum(1 for n in walls if n.startswith("wall_"))} wall segments, {n_map_trees} trees')
+    print(f'street furniture: {sum(1 for n in walls if n.startswith("lamp_"))} lamp posts, '
+          f'{n_furniture[0]} benches, {sum(1 for n in walls if n.startswith("bin_"))} litter '
+          f'bins, {n_furniture[1]} lawn trees; '
+          f'{sum(1 for n in walls if n.startswith("bollard_"))} bollards')
     print('wrote', LAYOUT_FILE, 'and', CLASSES_FILE)
 
     reach = check_reachability(layout, cls, g)
@@ -680,13 +721,15 @@ def write_layout(layout, design):
     lines += [f'  {k}: {row(v)}' for k, v in layout['buildings'].items()]
     lines += ['', '# name: [x1, y1, x2, y2, thickness, height]  (each wall is extended by '
               'thickness/2 at both ends)',
-              '# hedge_*: edge of non-drivable ground; steps_*: stairs; wall_*: OSM walls',
+              '# hedge_*: edge of non-drivable ground; steps_*: stairs; wall_*: OSM walls;',
+              '# lamp_*, bin_*: street furniture; bollard_*: posts of a narrow passage',
               'walls:']
     lines += [f'  {k}: {row(v)}' for k, v in layout['walls'].items()]
-    lines += ['', '# [x, y]  (trunk r=0.25 m, crown visual only)',
+    lines += ['', '# [x, y]  (trunk r=0.25 m, crown visual only; map trees, then lawn trees)',
               'trees:' if layout['trees'] else 'trees: []']
     lines += [f'  - {row(v)}' for v in layout['trees']]
-    lines += ['', '# [x, y, yaw]  (seat + backrest as one 1.6 x 0.5 x 0.8 m block)',
+    lines += ['', '# [x, y, yaw]  (1.6 x 0.5 m footprint, solid base up to the seat; the seat',
+              '# faces local +y)',
               'benches:' if layout['benches'] else 'benches: []']
     lines += [f'  - {row(v)}' for v in layout['benches']]
     body = yaml.safe_dump({'locations': layout['locations'], 'robots': layout['robots']},

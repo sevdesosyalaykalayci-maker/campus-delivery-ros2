@@ -29,6 +29,8 @@ ros2 run campus_delivery_tasks demo_requests                                # ö
 ```
 
 RViz: üstteki iki "2D Goal Pose" aracından birincisi `/heavy/goal_pose`, ikincisi `/agile/goal_pose`.
+"campus markers" grubu (Görev 1, `campus_markers.py`): durak adları, dar geçitler, kapanabilir
+bölgeler, robot etiketleri (durum, taşınan koli, sıradaki durak), yayalar ve teslimat planları.
 
 ---
 
@@ -483,6 +485,34 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
   ölçüm kalıyor → bilinen sorun 16. heavy yemekhane durağında bir yayayla tıkandı, 6 temas → bilinen
   sorun 17. CSV: [results/2026-12-18_gorev1_panther_jackal_nav_metrics.csv](results/2026-12-18_gorev1_panther_jackal_nav_metrics.csv).
 
+### 2026-12-18 (akşam) — Görev 1: sunum eklentileri: sokak eşyaları, ikinci dar geçit, kargo sepetleri, RViz (dal `gorev1-dunya/sunum-eklentileri`)
+
+- **Dünya** ([KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.7, ekip kararı: birebir kampüs olmak zorunda
+  değil): `tools/street_furniture.py` 66 lamba direği, 40 bank, 20 çöp kutusu, 55 çim ağacı
+  yerleştiriyor. Yol, patika, durak, yaya rotası ve kapanabilir bölgelerden uzak; yeni dar boşluk
+  açmıyor. Eşyasız dünya `legacy/no_furniture_world/`.
+- **İkinci dar geçit:** uzun merdivenle 1. Erkek Yurdu arasındaki koridoru dik kesen çitte 0.84 m
+  kapı. Planlayıcı: agile kapıdan 8.1 m, heavy dolaşarak 51.1 m. İlk deneme (iki merdiven arasında
+  çapraz dikme sırası, 0.80 ve 0.84 m) agile'ı takıyordu; kaldırıldı.
+- **Kargo sepetleri** ([ROBOTLAR.md](ROBOTLAR.md) §7): koli dolu sepetler, yalnız görsel, hiçbir
+  LiDAR görmüyor (görünürlük bayrağı + LiDAR maskesi; arka ışınlarda ölçüldü). Kütle aynı.
+  Sepetsiz robotlar `legacy/no_basket_robots/`.
+- **RViz:** `campus_markers.py` (`sim.launch.py` açıyor): durak/bina adları, yükleme noktaları,
+  dar geçitler, kapanabilir bölgeler, robot etiketleri (durum, taşınan koli, sıradaki durak),
+  yayalar, teslimat planları. Ortak RViz ayarına 3 ekran eklendi. TF zinciri denetlendi: LiDAR'lar
+  yerden 0.512 m (heavy) ve 0.293 m (agile).
+- **Ekip dosyaları:** Görev 2'nin plan haritası ve turu yeniden üretildi (heavy %84.4, agile
+  %75.9); ortak `campus_delivery.rviz`; INTERFACES.md'ye `/campus/*` ve `/<ns>/gps/fix`.
+- **Testler:** gazebo 17 (yeni: kapı aralığı, eşyaların duraklara ve yaya rotalarının banklara
+  uzaklığı), navigation 49, slam 41 geçti; tasks'taki eski `test_flake8` uyarısı değişmedi.
+- **Denemeler:**
+  - Uçtan uca (dikme sırasıyla, durduruldu): heavy batı yolunda yine kayboldu (gerçekte
+    (−59.7, −6.9), AMCL (−78.8, 33.6); bilinen sorun 16, lambalar yetmedi). agile kafeye giderken
+    dikmelerde takıldı.
+  - Kapı denemeleri (agile, AMCL, 3 gidiş-dönüş): koridor kapısını ve kafe kapısını 4 denemenin
+    2'şer kezinde geçti → bilinen sorun 18.
+  - Simülasyon hızı bu dizüstünde gerçek zamanın ~0.5'i (önceki koşu 0.5–0.9).
+
 ## Bilinen sorunlar
 
 | # | Sorun | Etki | Kimde |
@@ -500,10 +530,11 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
 | 7 | `planner_server` heavy→bahçe bazen `TIMEOUT (207)` döndürüyor (büyük harita + bilinmeyen alan); "yol yok" ile aynı anlam ama süre 2 s | düşük | Görev 3 |
 | 12 | Gerçek ölçekli dünyada heavy yemekhaneye yol bulamıyor: SmacPlanner2D `max_iterations` (1 M) ve `max_planning_time` (2 s) yetmiyor; 4 M ile 1.4 s'de buluyor (2026-12-12) | yüksek | Görev 3 (`nav2_template.yaml`) |
 | 13 | `robot_obstacle_scan` bir denemede açılışta takıldı → `collision_monitor` "invalid source" ile robotları durdurdu; aralıklı, nedeni bilinmiyor (2026-12-12) | yüksek | Görev 3 |
-| 14 | Çit ile bina/merdiven arasında 1.3 m'den dar boşluklar: geniş dünyada 90, küçük dünyada 32 (2026-12-17). Geniş dünyada agile Kare Blok yolunda böyle bir boşlukta U dönüşünde takıldı; o yer artık dünyanın dışında | orta | Görev 1 (üreteçte dar boşlukları kapat) |
+| 14 | Çit ile bina/merdiven arasında 1.3 m'den dar boşluklar: geniş dünyada 90, küçük dünyada 32 (2026-12-17). Geniş dünyada agile Kare Blok yolunda böyle bir boşlukta U dönüşünde takıldı; o yer artık dünyanın dışında. 2026-12-18'de eklenen sokak eşyaları yeni boşluk açmıyor (yerleştirme kuralı, [KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.7); eski 32'si yerinde | orta | Görev 1 (üreteçte dar boşlukları kapat) |
 | 15 | SLAM modunda birleşik harita 0.05 m'de 42 M hücre: bu dizüstünde planlayıcılar uzak hedefe yol bulamıyor, ~6 GB bellek. Küçük dünyada (2026-12-17) ~12 M hücre; SLAM modunda yeniden denenmedi | orta | Görev 2/3 (birleştirici 0.10 m ya da önce haritalama) |
 | 16 | heavy, depodan Rektörlük'e giden batı yolunda (göbekli kavşak çevresi) AMCL konumunu kaybediyor: hata 1 m'den 5–7 m'ye büyüyor, sonra 10–58 m'lik yanlış sıçrama (2026-12-17/18, kutu robotla 6, Panther'le 1 koşunun hepsinde). **Neden bulundu (2026-12-18):** harita dünyayla uyuşuyor ve odometri doğru; yer 2D LiDAR için boş: 720 ışından yalnız 45–71'i 20 m içinde bir şeye çarpıyor, `max_beams: 60` ile AMCL'e 3–6 ölçüm kalıyor. Öneriler: GNSS'i konum tahminine katmak (robotlarda hazır), heavy için `max_beams` 360–720, kurtarma parçacıkları ([gorev1_ekibe_notlar.md](gorev1_ekibe_notlar.md)) | yüksek | Görev 2 (AMCL, GNSS füzyonu) |
 | 17 | heavy `dining_hall` durağına yaklaşırken, rotası durağın içinden geçen telefona bakan yaya `ped_6` ile ~100 s birbirini tıkadı; Nav2 kurtarma hareketlerinde 6 temas (en derin −0.08 m, 2026-12-18). Yaya rotası kaydırılabilir (Görev 1) ya da kurtarma hareketleri yayaya karşı ayarlanabilir (Görev 3) | orta | Görev 3 (+ Görev 1: yaya rotası) |
+| 18 | Dar kapılarda agile yarı yarıya takılıyor: kayıtlı haritada (AMCL) 0.80 m kafe kapısını da 0.84 m koridor kapısını da 4 denemede 2'şer kez geçti (2026-12-18). Takılınca kapının ağzında RPP "collision ahead"; AMCL'in yan hatası (0.15–0.2 m) kapıdaki payla (0.155–0.175 m) aynı büyüklükte. Kapıyı daha açmak heavy'yi de içeri alır ([KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.7) | orta | Görev 2 (konum doğruluğu) + Görev 3 (kapıya düz yaklaşma, yavaşlama) |
 
 ## Sıradaki adımlar
 

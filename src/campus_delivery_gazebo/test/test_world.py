@@ -94,9 +94,51 @@ def test_garden_gate_and_bollards_leave_the_requested_gap():
     (ax1, _, ax2, _, th, _), (bx1, _, bx2, _, _, _) = walls['g_my1'], walls['g_my2']
     gap = min(bx1, bx2) - th / 2 - (max(ax1, ax2) + th / 2)
     assert gap == pytest.approx(0.7, abs=1e-3)
-    posts = build_layout.bollard_posts('b', {'from': [0.0, 0.0], 'to': [3.0, 0.0], 'gap': 0.7})
-    xs = sorted(v[0] for v in posts.values())
-    assert max(b - a for a, b in zip(xs, xs[1:])) - 0.25 <= 0.7 + 1e-6
+    for to in ([3.0, 0.0], [-2.1, 2.8]):                   # along x and diagonal
+        posts = build_layout.bollard_posts('b', {'from': [0.0, 0.0], 'to': to, 'gap': 0.7})
+        gaps = [clear_gap(a, b) for a, b in zip(posts.values(), list(posts.values())[1:])]
+        assert max(gaps) <= 0.7 + 2e-3
+
+
+def clear_gap(a, b):
+    """Clear distance between two consecutive posts [x1, y1, x2, y2, post, h] of a row."""
+    ca = ((a[0] + a[2]) / 2, (a[1] + a[3]) / 2)
+    cb = ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
+    return math.dist(ca, cb) - (a[4] + math.dist(a[:2], a[2:4]))
+
+
+def test_corridor_gate_lets_only_agile_through(layout):
+    """
+    Second agile-only passage: agile fits, heavy's planner does not.
+
+    agile's footprint has 0.17 m each side; half the gap is less than heavy's inscribed
+    radius, so heavy's planner cannot pass.  The fence is square to the corridor (the
+    stairs), so the robots cross the gate head on.
+    """
+    with open(build_layout.ROBOTS_FILE) as f:
+        robots = yaml.safe_load(f)
+    width = {n: 2 * max(abs(p[1]) for p in yaml.safe_load(v['footprint']))
+             for n, v in robots.items()}
+    half = build_layout.robot_half_widths()
+    w1, w2 = (layout['walls'][f'dorm_corridor_gate_mx{i}'] for i in (1, 2))
+    gap = math.dist(w1[2:4], w2[0:2]) - w1[4]          # walls are extended by thickness / 2
+    assert gap == pytest.approx(0.84, abs=0.005)
+    assert width['agile'] + 0.34 < gap and gap / 2 < half['heavy']
+    fence = math.atan2(w2[3] - w1[1], w2[2] - w1[0])
+    stairs = math.atan2(-17.847 + 6.175, 55.215 - 41.577)   # the long flight (OSM 162852684)
+    assert abs(math.cos(fence - stairs)) < 0.02             # square to the corridor
+
+
+def test_street_furniture_keeps_clear_of_stops(layout):
+    """Lamp posts, litter bins and benches are 3 m or more from every stop, bay and spawn."""
+    stops = [v['spawn'][:2] for v in layout['robots'].values()]
+    for loc in layout['locations'].values():
+        stops += [loc['pose'][:2]] + [b[:2] for b in (loc.get('bays') or {}).values()]
+    things = [((v[0] + v[2]) / 2, (v[1] + v[3]) / 2) for n, v in layout['walls'].items()
+              if n.startswith(('lamp_', 'bin_'))] + [b[:2] for b in layout['benches']]
+    assert len(things) > 50
+    for p in things:
+        assert min(math.dist(p, s) for s in stops) >= 3.0, p
 
 
 def test_committed_world_matches_the_layout(layout):

@@ -5,6 +5,45 @@ görüldü, nasıl ölçüldü, Görev 1 ne yaptı, sizin için öneri. **Sizin 
 dokunulmadı;** öneriler en fazla tek koşuda denendi, karar sahibinde. Günlük:
 [PROGRESS.md](PROGRESS.md).
 
+## 2026-12-18 (akşam) — Sunum eklentileri: sokak eşyaları, ikinci dar geçit, sepetler, RViz (herkes)
+
+**Dünya** ([KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.7): ekip kararıyla haritada olmayan eşyalar
+eklendi: 66 lamba direği, 40 bank, 20 çöp kutusu, 55 çim ağacı ve kütüphanenin batısındaki uzun
+merdivenle 1. Erkek Yurdu arasındaki koridorda, 0.84 m kapılı bir çitle **ikinci dar geçit**
+(yalnız agile). Eşyalar yol,
+patika, durak, yaya rotası ve kapanabilir bölgelerden uzak; yeni dar boşluk açmıyor. Konumlar,
+yayalar, bölgeler aynı.
+
+- **Görev 2:** plan haritası (`maps/campus.*`) ve haritalama turu yeniden üretildi (heavy %84.4,
+  agile %75.9). Batı yolunda artık yol boyunca lamba direkleri ve banklar var, ama yetmedi: ilk
+  denemede heavy aynı yerde yine kayboldu (gerçekte (−59.7, −6.9), AMCL'e göre (−78.8, 33.6));
+  GNSS / ışın önerisi (aşağıdaki not) geçerli.
+- **Görev 2 ve Görev 3: dar kapılar yarı yarıya geçiliyor** (bilinen sorun 18, KAMPUS_PLANI §6.7).
+  agile 0.80 m kafe kapısını da 0.84 m koridor kapısını da 4 denemede 2'şer kez geçti; takıldığında
+  kapının ağzında RPP "collision ahead" veriyor. AMCL'in yan hatası (0.15–0.2 m) kapıdaki payla
+  (0.155–0.175 m) aynı büyüklükte. Konum doğruluğu (Görev 2) ya da kapıya düz yaklaşma / kapıda
+  yavaşlama (Görev 3) bunu çözer; kapıyı daha da açmak heavy'yi de içeri alır.
+- **Görev 3:** `pedestrians.yaml` ya da `closures.yaml` değişirse dünyayı yeniden üretin
+  (`build_layout.py`, `generate_world.py`, Görev 2'nin iki komutu; KAMPUS_PLANI §7): eşyalar
+  onlardan uzak tutuluyor, `test_pedestrians.py` bankları da denetliyor. agile'ın planlayıcısı
+  yemekhane tarafından kafe tarafına çitli kapıdan geçebilir; kapıyı kapanabilir bölge yapmak
+  isterseniz merkezi (47.51, −14.62).
+- **Görev 4:** konum adları ve yerleri aynı; agile için yemekhane ile kafe arasında Nav2
+  mesafeleri kısalabilir (çitli kapı).
+
+**Kargo sepetleri** ([ROBOTLAR.md](ROBOTLAR.md) §7): iki robotun üstünde koli dolu sepet. Yalnız
+görsel, kütlesi ve çarpışması yok, **hiçbir LiDAR görmüyor** (Gazebo görünürlük bayrağı +
+LiDAR maskesi; ölçüldü). Taramalar, SLAM, AMCL ve Nav2 sepetsiz hâlle aynı.
+
+**RViz:** `sim.launch.py` artık `campus_markers.py`'yi de açıyor (`markers:=false` ile kapanır):
+`/campus/markers` (durak ve bina adları, yükleme noktaları, dar geçitler, kapanabilir bölgeler),
+`/campus/live_markers` (robot etiketleri: model, durum, taşınan koli, sıradaki durak;
+`/fleet/robot_status` ve `/<ns>/plan_execution`'dan; yayalar), `/campus/plan_markers`
+(`/fleet/plans` numaralı rota). Ortak RViz ayarına
+(`campus_delivery_bringup/rviz/campus_delivery.rviz`) bu üç ekran "campus markers" grubu olarak
+eklendi ve açılış görünümü bütün kampüsü gösterecek şekilde uzaklaştırıldı; başka ekrana
+dokunulmadı. INTERFACES.md'ye bu konular ve `/<ns>/gps/fix` eklendi.
+
 ## 2026-12-18 — Yeni robotlar, GNSS ve batı yolunun asıl nedeni (Görev 2 ve Görev 3)
 
 **Robotlar değişti** ([ROBOTLAR.md](ROBOTLAR.md)): heavy Husarion Panther gövdeli (0.81 × 0.85 m,

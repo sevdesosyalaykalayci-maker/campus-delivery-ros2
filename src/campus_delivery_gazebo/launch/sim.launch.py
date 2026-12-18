@@ -4,6 +4,9 @@ Start Gazebo with the South Campus world and spawn both robots.
 ros2 launch campus_delivery_gazebo sim.launch.py            # with GUI
 ros2 launch campus_delivery_gazebo sim.launch.py gui:=false # headless server only
 ros2 launch campus_delivery_gazebo sim.launch.py use_nvidia:=true  # hybrid laptop: NVIDIA GPU
+
+Also starts campus_markers.py (RViz markers of the places, narrow passages, robots,
+pedestrians and plans); markers:=false leaves it out.
 """
 import os
 
@@ -39,6 +42,11 @@ def _setup(context):
              parameters=[{'config_file': os.path.join(pkg, 'config', 'bridge_common.yaml')}],
              output='screen'),
     ]
+
+    if LaunchConfiguration('markers').perform(context).lower() == 'true':
+        actions.append(Node(package='campus_delivery_gazebo', executable='campus_markers.py',
+                            name='campus_markers', parameters=[{'use_sim_time': True}],
+                            output='screen'))
 
     for robot in ROBOTS:
         x, y, yaw = layout['robots'][robot]['spawn']
@@ -81,5 +89,8 @@ def generate_launch_description():
         DeclareLaunchArgument('odom_tf', default_value='true',
                               description='publish wheel-odometry TF from Gazebo '
                                           '(false when the EKF runs)'),
+        DeclareLaunchArgument('markers', default_value='true',
+                              description='RViz markers: places, narrow passages, robot '
+                                          'labels, pedestrians, plans (campus_markers.py)'),
         OpaqueFunction(function=_setup),
     ])

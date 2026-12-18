@@ -54,6 +54,7 @@ Durum işaretleri: ✅ bitti · 🟡 devam ediyor · ⬜ başlanmadı
 | 1.2 | **Agile** robot: Clearpath Jackal gövdesi, 0.51×0.43 m, 4 tekerlek (skid-steer), 18 kg, kapasite 8–20 kg, max 1.2 m/s | ✅ Jackal gövdeli ([ROBOTLAR.md](docs/ROBOTLAR.md), 2026-12-18; ilk sürüm sarhoş tekerli 0.42×0.32 m) |
 | 1.3 | Sensörler: 2D LiDAR (`gpu_lidar`), IMU, tekerlek enkoderleri (joint_state + diff-drive odometrisi), GNSS (`navsat`, `/<ns>/gps/fix`) | ✅ (GNSS 2026-12-18; lokalizasyona bağlanması Görev 2) |
 | 1.4 | `ros_gz_bridge` ile `/<ns>/scan`, `/<ns>/imu`, `/<ns>/odom`, `/<ns>/tf`, `/<ns>/cmd_vel`, `/clock` | ✅ |
+| 1.4b | Sunum için robotların üstünde koli taşıyan kargo sepetleri (yalnız görsel, LiDAR'lar görmüyor) ve RViz işaretleri (durak adları, dar geçitler, robot etiketleri, yayalar, planlar) | ✅ 2026-12-18 ([ROBOTLAR.md](docs/ROBOTLAR.md) §7, `campus_markers.py`) |
 | 1.5 | Teleop ile iki robotu ayrı ayrı sürüp RViz'de lazer + TF kontrolü | ⬜ |
 | 1.6 | (İsteğe bağlı) robot_localization EKF: tekerlek odometrisi + IMU füzyonu | ⬜ |
 
@@ -65,10 +66,10 @@ Durum işaretleri: ✅ bitti · 🟡 devam ediyor · ⬜ başlanmadı
 |---|----|-------|
 | 2.1 | Şematik ilk dünya: meydan, binalar, yollar, dar geçit, dağıtım merkezi | ✅ ilk sürüm |
 | 2.2 | Gerçek yerleşimi oturt: OpenStreetMap / Google Earth'ten ölçekli plan → bina konumları (Kuzey/Güney Kampüs meydanı, Kare Blok, Albert Long Hall, Kütüphane, Yemekhane, M Blok vb.) | 🟡 gerçek ölçekli dünya, ekip kararıyla Güney Meydan çevresine küçültüldü; ekip dosyaları taşındı ([KAMPUS_PLANI.md](docs/KAMPUS_PLANI.md) §6, §6.5, §6.6); kalan: dar çit boşlukları ([PROGRESS.md](docs/PROGRESS.md) bilinen sorun 14) |
-| 2.3 | Statik engeller: banklar, ağaçlar, duvarlar, saksılar | 🟡 birkaç tane var |
+| 2.3 | Statik engeller: banklar, ağaçlar, duvarlar, saksılar | ✅ haritadan duvar, çit, merdiven, 29 ağaç; 2026-12-18'de uydurma 66 lamba direği, 40 bank, 20 çöp kutusu, 55 çim ağacı ([KAMPUS_PLANI.md](docs/KAMPUS_PLANI.md) §6.7) |
 | 2.4 | Teslimat noktaları (≥6) + dağıtım merkezi → `campus_layout.yaml` (`locations`) tek kaynak | ✅ ilk sürüm |
-| 2.5 | Dar geçitler (≤0.7 m): sadece agile robotun sığacağı en az 2 kısa yol | ✅ 1 tane: kafe bahçesi kapısı (0.80 m; agile Jackal olunca 0.70 m'den açıldı) |
-| 2.6 | Yollar farklı genişlikte; kapanabilir yol (bariyer modeli, servis ile ekle/kaldır) | ⬜ |
+| 2.5 | Dar geçitler (≤0.7 m): sadece agile robotun sığacağı en az 2 kısa yol | ✅ 2 tane: kafe bahçesi kapısı 0.80 m (agile Jackal olunca 0.70 m'den açıldı) ve uzun merdivenle 1. Erkek Yurdu arasındaki koridoru kesen çitteki kapı 0.84 m (2026-12-18, [KAMPUS_PLANI.md](docs/KAMPUS_PLANI.md) §6.7) |
+| 2.6 | Yollar farklı genişlikte; kapanabilir yol (bariyer modeli, servis ile ekle/kaldır) | ✅ yol genişlikleri OSM türünden (1.2–6 m); kapanabilir yol Görev 3'ün `closure_manager`'ı ile (Gazebo'da turuncu çit, `/fleet/blocked_paths`, PR #8) |
 
 **Çıktı:** `ros2 launch campus_delivery_gazebo sim.launch.py` ile kampüs + 2 robot açılıyor.
 

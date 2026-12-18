@@ -371,6 +371,74 @@ ve heavy'nin odometrisi (Görev 1, robot aşaması). CSV'ler:
 [results/2026-12-17_gorev1_amcl_deneme_kosu6_nav_metrics.csv](results/2026-12-17_gorev1_amcl_deneme_kosu6_nav_metrics.csv).
 Ekibe not: [gorev1_ekibe_notlar.md](gorev1_ekibe_notlar.md).
 
+### 6.7 Uydurma sokak eşyaları ve ikinci dar geçit (2026-12-18)
+
+Ekip kararı: dünya bundan sonra birebir Güney Kampüs olmak zorunda değil; sunum ve video için
+meydan daha canlı olsun, eksik dar geçit tamamlansın. Haritada olmayan şunlar eklendi:
+
+| Ne | Kaç | Nerede, nasıl |
+|---|---|---|
+| Lamba direği | 66 | yollar ve kaldırımlar boyunca ~20 m arayla, sırayla iki yanda, kolu yola bakıyor; 4.5 m |
+| Bank | 40 | patikalar boyunca ~16 m arayla, yüzü patikaya dönük; beton taban, ahşap oturak ve sırtlık |
+| Çöp kutusu | 20 | her ikinci bankın ucunda |
+| Ağaç (çim) | 55 | çimlerde, en az 5 m arayla; üç tepe biçimi (yuvarlak, servi, çift tepe). Haritadan gelen 29 ağaç yerinde |
+| Çitli dar geçit | 1 kapı | kütüphanenin batısındaki uzun merdivenle 1. Erkek Yurdu arasındaki 3.5 m'lik koridoru dik kesen 1.2 m'lik çit, ortasında **0.84 m** kapı |
+
+![Meydan, batı yolu ve çitli dar geçit](img/dunya_sokak_esyalari.jpg)
+
+**Nasıl yerleşiyor.** `tools/street_furniture.py`, ayarlar `data/campus_design.yaml` →
+`furniture` (tohumlu, deterministik). `build_layout.py` haritadan gelen her şeyi koyduktan sonra
+eşyaları yerleştiriyor ve `campus_layout.yaml`'a yazıyor: lamba ve çöp kutusu `lamp_*`, `bin_*`
+duvar satırı, bank `benches`, ağaç `trees`. Böylece Gazebo dünyası, Görev 2'nin plan haritası ve
+testler eşyaları başka bir şey değiştirmeden görüyor. Kurallar:
+
+- yol ve patikaların üstüne konmuyor (lamba kaldırım kenarına konabilir);
+- durak, yükleme noktası ve başlangıç noktasının 3 m'sine, yaya rotalarının 1.2 m'sine,
+  kapanabilir bölgelerin (Görev 3 `closures.yaml`) 1 m'sine, çitli kapının 4.5 m'sine girmiyor;
+- her eşya ya bir engele yaslanıyor (aradaki boşluk ≤ 0.3 m) ya da her engelden en az 1.6 m
+  uzakta duruyor. Yani **yeni dar boşluk açılmıyor**: robotun girip sıkışabileceği türden
+  boşluk yok (bilinen sorun 14'teki 32 eski boşluk yerinde, onlar haritadan).
+
+**LiDAR'lar görüyor.** Hepsi iki tarama düzlemini kesiyor: bankın beton tabanı agile'ın 0.29 m'lik
+düzlemini, sırtlığı ve kolçakları heavy'nin 0.51 m'lik düzlemini; lamba, çöp kutusu ve çit
+yerden yükseliyor. Çarpışma şekilleri plan haritasındakiyle aynı kutular.
+
+**İkinci dar geçit.** Plan "yalnız agile'ın sığacağı en az 2 kısa yol" istiyordu, kafe kapısı
+tek başınaydı. Uzun merdivenle 1. Erkek Yurdu arasındaki 3.5 m'lik düz koridor, kafe bahçesininki
+gibi bir çitle dik kesildi; ortasında 0.84 m kapı var. agile'ın izi 0.49 m (her yanda 0.175 m
+pay); heavy'nin planlayıcısı robotu 0.435 m yarıçaplı daire sayıyor, aralığın yarısı (0.42 m)
+bundan küçük, yani heavy buradan plan yapamıyor ve merdivenin kütüphane tarafındaki koridoru
+kullanıyor. Kayıtlı haritada aynı iş soruldu, (44.5, −12.0) → (50.6, −17.2), düz çizgide 8.0 m:
+agile kapıdan **8.1 m**, heavy merdivenlerin etrafından **51.1 m** yol buldu. `build_layout.py`
+her durağa iki robotun da ulaştığını yine denetliyor (kafe bahçesine yalnız agile).
+
+Önce iki merdivenin uçları arasına dikme sırası denendi (önce 0.80, sonra 0.84 m aralık), ama sıra
+yola ~46° çapraz duruyordu: agile önünde 0.84 m değil, kabaca 0.3 m'lik eğik bir yarık gördü ve
+6 geçişin 5'inde takıldı. Kapı bu yüzden koridora, yola dik olarak taşındı.
+
+**Dar kapılar yarı yarıya geçiliyor (bilinen sorun 18).** agile kayıtlı haritada (AMCL) iki kapı
+arasında 3'er kez gidip geldi:
+
+| Kapı | Kapıdan geçmeye çalıştı | Geçti | Takıldı ya da yol bulamadı |
+|---|---|---|---|
+| Koridor kapısı, 0.84 m | 4 | 2 | 2 (sonraki 2 denemede etrafından dolaştı, ulaştı) |
+| Kafe bahçesi kapısı, 0.80 m | 4 | 2 | 2 |
+
+Takıldığında agile kapının ağzında duruyor ve Nav2'nin denetleyicisi (RPP) sürekli "collision
+ahead" veriyor. Neden: AMCL'in yan hatası (0.15–0.2 m) kapıdaki payla (0.155–0.175 m) aynı
+büyüklükte. Rota haritaya göre kapının ortasından geçse de, robotun gerçek konumuna göre bir
+kenara kayıyor. Bir kez takıldıktan sonra LiDAR kapıyı haritada tıkalı işaretliyor ve plan
+etrafından dolaşıyor. Gerçekte 0.43 m'lik Jackal 0.80 m'den rahat geçer; kısıt simülasyondaki
+konum doğruluğu ve denetleyici. Daha geniş kapı heavy'yi de içeri alır (aralığın yarısı
+0.435 m'yi geçince heavy'nin planlayıcısı geçer). Çözüm Görev 2'de (konum doğruluğu: GNSS,
+daha çok ışın) ve Görev 3'te (kapıya düz yaklaşma, kapıda yavaşlama).
+
+**Ekip dosyaları.** Görev 2'nin plan haritası ve haritalama turu yeniden üretildi (heavy
+yüzeylerin %84.4'ünü, agile %75.9'unu 60'ar noktada görüyor). Yaya rotaları ve kapanabilir
+bölgeler değişmedi; `test_pedestrians.py` artık bankları da denetliyor. Eşyalar yaya rotalarından
+ve bölgelerden uzak tutulduğu için onlar değişirse dünya yeniden üretilmeli (§7). Eşyasız dünya
+`legacy/no_furniture_world/` altında.
+
 ## 7. Yeniden üretme
 
 ```bash
@@ -391,9 +459,11 @@ ros2 run campus_delivery_slam map_quality --export-plan maps/campus --plan-resol
 ros2 run campus_delivery_slam make_tour -o config/mapping_tour.yaml --max-points 60
 ```
 
-Konum, depo, başlangıç noktası, virajlı yol ya da kafe bahçesi değişecekse
-`data/campus_design.yaml` düzenlenir, sonra son üç komut çalıştırılır. Çıktılar deterministiktir
-(aynı girdiyle aynı dosyalar).
+Konum, depo, başlangıç noktası, virajlı yol, kafe bahçesi, dikmeli geçit ya da sokak eşyaları
+(`furniture`) değişecekse `data/campus_design.yaml` düzenlenir, sonra son üç komut çalıştırılır.
+Sokak eşyaları `build_layout.py` içinde yeniden yerleşir; yaya rotaları ya da kapanabilir bölgeler
+(Görev 3) değişirse de yeniden üretmek gerekir, çünkü eşyalar onlardan uzak tutuluyor. Çıktılar
+deterministiktir (aynı girdiyle aynı dosyalar).
 
 Gerekenler: `python3-opencv`, `python3-numpy`, `python3-pil`, `python3-yaml`, `ghostscript`,
 `fonts-dejavu-core`. Bu araçlar çalışma zamanında kullanılmaz ve paketle kurulmaz.
