@@ -15,6 +15,7 @@ Plus, once for the fleet (each can be switched off with <arg>:=false):
                        and Gazebo fences (closure_mode:=keepout|physical|both)
   speed_zone_manager (+ speed_filter_info_server) speed_zones slow zones -> SpeedFilter
   plan_executor        executor         /fleet/plans -> /<ns>/follow_waypoints
+  gate_clearer         gate_clearer     near a narrow gate: clear old marks (global costmap)
   nav_metrics          metrics          CSV in metrics_dir
 Velocity chain: controller/behaviors -> cmd_vel_nav -> traffic_manager -> cmd_vel_gated
                 -> velocity_smoother -> cmd_vel_smoothed -> collision_monitor -> /<ns>/cmd_vel
@@ -44,6 +45,7 @@ NODES = [
      [('cmd_vel', 'cmd_vel_nav'), ('cmd_vel_smoothed', 'cmd_vel')]),
 ]
 SMOOTHER_IN_GATED = ('cmd_vel', 'cmd_vel_gated')
+BT_NAV_TO_POSE = 'navigate_to_pose_pedestrian_aware.xml'
 
 
 def render_params(ns: str, values: dict) -> str:
@@ -54,6 +56,9 @@ def render_params(ns: str, values: dict) -> str:
     # Nodes run in /<ns>, so parameter keys must be rooted at the namespace
     # (same as nav2's RewrittenYaml root_key), e.g. heavy: {controller_server: ...}.
     params = {ns: yaml.safe_load(text)}
+    # our behavior tree: wait for pedestrians before backing up / spinning (known issue 17)
+    params[ns]['bt_navigator']['ros__parameters']['default_nav_to_pose_bt_xml'] = \
+        os.path.join(share, 'behavior_trees', BT_NAV_TO_POSE)
     out = os.path.join(tempfile.gettempdir(), f'campus_delivery_nav2_{ns}.yaml')
     with open(out, 'w') as f:
         yaml.safe_dump(params, f, sort_keys=False)
@@ -149,6 +154,14 @@ def _setup(context):
             package='nav2_lifecycle_manager', executable='lifecycle_manager',
             name='lifecycle_manager_filters', output='screen',
             parameters=[{**sim, 'autostart': True, 'node_names': filter_nodes}]))
+    if _flag(context, 'gate_clearer'):
+        # robots that fit through a gate: footprint narrower than the narrowest gate (0.80 m)
+        fits = [r for r in robots if 2 * min(min(abs(x), abs(y)) for x, y in yaml.safe_load(
+            robot_values[r]['footprint'])) < 0.80]
+        if fits:
+            actions.append(Node(
+                package='campus_delivery_navigation', executable='gate_clearer',
+                name='gate_clearer', output='screen', parameters=[{**sim, 'robots': fits}]))
     if _flag(context, 'executor'):
         actions.append(Node(
             package='campus_delivery_navigation', executable='plan_executor',
@@ -182,6 +195,9 @@ def generate_launch_description():
                                           '(Gazebo fences only, robots must see them) or both'),
         DeclareLaunchArgument('speed_zones', default_value='true',
                               description='slow zones (speed_zone_manager + SpeedFilter)'),
+        DeclareLaunchArgument('gate_clearer', default_value='true',
+                              description='clear old marks from the global costmap near '
+                                          'narrow gates (robots that fit through them)'),
         DeclareLaunchArgument('executor', default_value='true',
                               description='run /fleet/plans with follow_waypoints'),
         DeclareLaunchArgument('metrics', default_value='true',

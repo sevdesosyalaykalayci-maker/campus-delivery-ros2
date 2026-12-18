@@ -7,7 +7,11 @@ bt_navigator:
     robot_base_frame: ${ns}/base_footprint
     odom_topic: /${ns}/odometry/filtered
     bt_loop_duration: 10
-    default_server_timeout: 20
+    # ms to wait for a server to ACCEPT a BT action goal (planner, controller). 20 (Nav2
+    # default) was too short under sim load (RTF ~0.3): "Timed out while waiting for action
+    # server to acknowledge goal request for compute_path_to_pose" aborted navigate_to_pose
+    # without any recovery (sim 2026-12-18, agile's dining_hall legs).
+    default_server_timeout: 200
     wait_for_service_timeout: 1000
     action_server_result_timeout: 900.0
     navigators: ["navigate_to_pose", "navigate_through_poses"]
@@ -98,7 +102,8 @@ local_costmap:
           obstacle_min_range: 0.0
       robots_layer:
         # The OTHER robots, drawn from their TF pose (robot_obstacle_scan -> /${ns}/robots_scan).
-        # Needed because heavy's LiDAR (0.68 m) passes over agile (top ~0.23 m).
+        # Needed because heavy's LiDAR (0.51 m, Panther) passes over agile's body (Jackal; its
+        # cargo basket is invisible to every LiDAR).
         # Separate ObstacleLayer = own grid: its full-circle clearing only erases old robot
         # positions, never real obstacles from the LiDAR layer.
         plugin: "nav2_costmap_2d::ObstacleLayer"
@@ -168,7 +173,8 @@ global_costmap:
           obstacle_min_range: 0.0
       robots_layer:
         # The OTHER robots, drawn from their TF pose (robot_obstacle_scan -> /${ns}/robots_scan).
-        # Needed because heavy's LiDAR (0.68 m) passes over agile (top ~0.23 m).
+        # Needed because heavy's LiDAR (0.51 m, Panther) passes over agile's body (Jackal; its
+        # cargo basket is invisible to every LiDAR).
         # Separate ObstacleLayer = own grid: its full-circle clearing only erases old robot
         # positions, never real obstacles from the LiDAR layer.
         plugin: "nav2_costmap_2d::ObstacleLayer"
@@ -203,9 +209,12 @@ planner_server:
       downsample_costmap: false
       downsampling_factor: 1
       allow_unknown: true
-      max_iterations: 1000000
+      # real-scale world: 1 M iterations / 2 s were not enough for heavy -> dining_hall
+      # (the slope's no-go area cuts the straight line, A* searches wide). 4 M finds it in
+      # ~1.4 s offline; under sim load the 2 s limit hit first (known issue 12, 2026-12-12).
+      max_iterations: 4000000
       max_on_approach_iterations: 1000
-      max_planning_time: 2.0
+      max_planning_time: 5.0
       cost_travel_multiplier: 2.0
       use_final_approach_orientation: false
       smoother:
@@ -311,3 +320,8 @@ collision_monitor:
       type: "scan"
       topic: "/${ns}/robots_scan"
       enabled: true
+      # 0 = never "invalid source" for this one. robots_scan is a helper (the other robot,
+      # drawn from TF); if it stalls, the robot must NOT be stopped - the real LiDAR source
+      # above still guards it, and the robots_layer in the costmaps still has the other robot.
+      # (known issue 13, 2026-12-12: a stalled robot_obstacle_scan stopped both robots)
+      source_timeout: 0.0

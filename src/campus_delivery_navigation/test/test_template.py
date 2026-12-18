@@ -84,3 +84,44 @@ def test_speed_filter_feeds_this_robots_controller():
         topic = glob['speed_filter']['speed_limit_topic']
         assert topic == f'/{ns}/speed_limit'
         assert p['controller_server']['ros__parameters']['speed_limit_topic'] == topic
+
+
+def test_planner_has_room_for_the_real_scale_world():
+    # known issue 12: heavy -> dining_hall needs ~4 M iterations / ~1.4 s offline
+    for ns in ('heavy', 'agile'):
+        gb = render(ns)['planner_server']['ros__parameters']['GridBased']
+        assert gb['max_iterations'] >= 4000000 and gb['max_planning_time'] >= 5.0
+
+
+def test_stalled_robots_scan_never_stops_the_robot():
+    # known issue 13: only the real LiDAR may stop a robot as "invalid source"
+    for ns in ('heavy', 'agile'):
+        cm = render(ns)['collision_monitor']['ros__parameters']
+        assert cm['robots']['source_timeout'] == 0.0
+        assert cm['scan'].get('source_timeout', cm['source_timeout']) > 0.0
+
+
+def test_pedestrian_aware_behavior_tree_waits_first():
+    import re
+    xml = (PKG / 'behavior_trees' / 'navigate_to_pose_pedestrian_aware.xml').read_text()
+    launch = (PKG / 'launch' / 'navigation.launch.py').read_text()
+    assert 'navigate_to_pose_pedestrian_aware.xml' in launch
+    rr = xml[xml.index('<RoundRobin'):xml.index('</RoundRobin>')]
+    order = re.findall(r'<(Sequence|Wait|BackUp|Spin)\b', rr)
+    assert order == ['Sequence', 'Wait', 'BackUp', 'Wait', 'Spin']
+
+
+def test_bt_server_ack_timeout_survives_sim_load():
+    # 20 ms aborted agile's goals under load; keep it well above that
+    for ns in ('heavy', 'agile'):
+        assert render(ns)['bt_navigator']['ros__parameters']['default_server_timeout'] >= 100
+
+
+def test_nodes_do_not_shadow_rclpy_node_properties():
+    # rclpy.Node has read-only properties; assigning one crashes the node at start-up
+    import re
+    reserved = ('clients', 'services', 'publishers', 'subscriptions', 'timers', 'guards',
+                'waitables', 'executor', 'handle')
+    for f in (PKG / 'campus_delivery_navigation').glob('*.py'):
+        for name in reserved:
+            assert not re.search(rf'self\.{name}\s*=', f.read_text()), (f.name, name)

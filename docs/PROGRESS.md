@@ -8,7 +8,7 @@ Her anlamlı adımdan sonra bu dosya güncellenir, commit edilir ve push edilir.
 
 | Görev | Konu | Paketler | Sahibi | Dal öneki |
 |-------|------|----------|--------|-----------|
-| Görev 1 | Dünya + robotlar | `campus_delivery_gazebo`, `campus_delivery_description` | ? | `gorev1-dunya/` |
+| Görev 1 | Dünya + robotlar | `campus_delivery_gazebo`, `campus_delivery_description` | Hüseyin | `gorev1-dunya/` |
 | Görev 2 | SLAM + lokalizasyon + harita birleştirme | `campus_delivery_slam` | Sude | `gorev2-slam/` |
 | Görev 3 | Nav2 + engelden kaçınma | `campus_delivery_navigation` | sevde | `gorev3-nav/` |
 | Görev 4 | Görev atama + rota | `campus_delivery_tasks`, `campus_delivery_interfaces` | ? | `gorev4-gorev-atama/` |
@@ -340,6 +340,23 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
   depo sürerken heavy `NAVIGATING`, park hâlinde `IDLE`. `east_walkway` çiti depo engineering'de tam bölgenin kenarına park ettiği
   için hiç konamadı (güvenlik kuralı) → senaryoda `garden_gate` ile değiştirildi. agile'da 1 çarpışma (min 0.017 m, 475 s), açık.
 
+### 2026-12-11 — Görev 1: sahiplik + KT0 (Hüseyin'in makinesi, Windows 11 + WSL2)
+- Görev 1'i Hüseyin üstlendi (dal öneki `gorev1-dunya/`).
+- **KT0 ✅** WSL2 içinde ayrı bir Ubuntu 24.04 dağıtımında (`ros2-jazzy`): temiz klon, `rosdep check` eksiksiz,
+  `colcon build` 7/7, `colcon test` 117 testten 116 (tek hata yine `test_mobile_depot.py:295` E302),
+  `bringup.launch.py gui:=false` → iki robotta Nav2 aktif, `/map` ve iki LiDAR geliyor.
+- Gerçek zaman oranı: `gui:=false` (RViz açık) ≈ **0.81**, Gazebo GUI + RViz ≈ 0.58 (Ryzen 7 6800H, 16 iş parçacığı).
+  Darboğaz GPU değil işlemci: yük ortalaması ~43, Python düğümlerinin çoğu %50–80.
+- **WSL kullanacaklar için notlar:**
+  - Hibrit laptopta Mesa varsayılan olarak yazılımla çiziyor (`llvmpipe`). `~/.bashrc`'ye
+    `export GALLIUM_DRIVER=d3d12` ve `export MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA` →
+    `glxinfo -B`: "D3D12 (NVIDIA GeForce RTX 3050 Laptop GPU)", OpenGL 4.6. Projedeki `use_nvidia:=true` (PRIME) WSL'de etkisiz.
+  - Pencere başlığında `[WARN:COPY MODE]` görünürse WSLg yavaş moda düşmüştür: pencereler görev çubuğunda durur ama
+    ekrana gelmez. Çözüm: `wsl --shutdown`, sonra yeniden başlat.
+  - Repo Linux dosya sisteminde olmalı (`~/campus-delivery-ros2`); `/mnt/c` altında derleme çok yavaş.
+- Sıradaki Görev 1 işleri: dağıtım merkezinde robot başına yükleme noktası (`bays`), spawn ↔ dağıtım merkezi yerleşimi
+  (bilinen sorun 11), gerçek ölçekli kampüs (bilinen sorun 5, H2).
+
 ### 2026-12-11 — Görev 1: Güney Kampüs ölçekli planı, H1 (dal `gorev1-dunya/kampus-plani`)
 - **Kaynaklar:** OpenStreetMap (bina çokgenleri, yollar, merdivenler) + Boğaziçi oryantiring haritası (1:4000; haritacı
   Büşra Nur Kulakoğlu, 2017; güncelleme Mehmet Akif Öğrenir, Mart 2026; oryantiringci arkadaşlarımızın desteğiyle).
@@ -513,6 +530,48 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
     2'şer kezinde geçti → bilinen sorun 18.
   - Simülasyon hızı bu dizüstünde gerçek zamanın ~0.5'i (önceki koşu 0.5–0.9).
 
+### 2026-12-18 — Görev 3: yeni dünya ve robotlara göre final düzeltmeleri (dal `gorev3-nav/final-duzeltmeler`)
+- **Birleştirme:** Hüseyin'in PR #15, #16, #17'si `main`'de (dünya, Panther/Jackal, sokak eşyaları). Açık kalan PR #11
+  (Görev 1 sahipliği + WSL2 KT0 notu) bu dala birleştirildi. PR #14 (dağıtım merkezi `bays`) artık gereksiz:
+  aynı değerler `campus_layout.yaml`'da zaten var, Hüseyin kapatabilir.
+- **Bilinen sorun 12 (planlayıcı):** SmacPlanner2D `max_iterations` 4 M, `max_planning_time` 5 s (K17).
+- **Bilinen sorun 13 (`robots_scan` takılması):** `collision_monitor`'da `robots` kaynağı `source_timeout: 0.0`
+  (Jazzy'de bu kaynak "invalid source" saymaz, LiDAR kaynağı 1 s ile korur); `robot_obstacle_scan` zamanlayıcısı duvar
+  saatinde, kendi TF'i yokken de boş tarama yayınlıyor ve logluyor (K18).
+- **Bilinen sorun 17 (yayayla tıkanma):** kendi BT'miz `behavior_trees/navigate_to_pose_pedestrian_aware.xml`:
+  kurtarma sırası temizle → 5 s bekle → 0.3 m geri → 5 s bekle → dön (varsayılanda önce dönüyordu) (K16).
+- **Bilinen sorun 18 (dar kapılar, Görev 3 tarafı):** `gates.py` kapıları `campus_layout.yaml` duvarlarından buluyor
+  (`campus_markers.py` ile aynı kural); `plan_executor` `narrow_only` durağın (`garden_cafe`) önüne kapının 1.5 m
+  dışında kapıya dönük, arkasına 1.5 m içinde dışarı dönük poz ekliyor (`gate_approach:=false` ile kapanır; bu
+  pozlar `missed_stops`'a girmez). İki kapıya %35 yavaş bölge (`garden_gate`, `dorm_corridor_gate`) (K15).
+- **Belgeler:** `gorev3_kararlar.md` K15–K18 ve eski ölçüler (footprint, LiDAR yüksekliği, bays) güncellendi;
+  `interfaces/navigation.md` §3 (kapı pozları), §5, §6, §8, §9b.
+- **Testler (cloud, ROS'suz):** yeni `test_gates.py` (kapılar, pozların duvardan uzaklığı, kapı yavaş bölgeleri) ve
+  `test_template.py` ekleri geçti; flake8/pep257 temiz.
+- **Ubuntu (sevde'nin makinesi, ayrı klasör `~/claude/final_ws`):** build 7/7; `colcon test` 158 test, 1 hata (eski
+  Görev 4 E302, `test_mobile_depot.py:295`), navigation 60/60. Başsız açılış (`localization:=true`): iki `bt_navigator`
+  aktif ve yeni BT'yi hatasız yükledi, `max_iterations` 4 M, `robots.source_timeout` 0.0, iki `robots_scan` 10 Hz,
+  `plan_executor` "gate approach for garden_cafe" yazdı; agile'a kafe planı `garden_cafe:gate_in -> garden_cafe` olarak
+  gitti, robot yola çıktı. Makine yükü yüksekti (~0.25 m/s), kapıya varmadan durduruldu: kapı geçişi henüz ölçülmedi.
+- **Simülasyon testleri (2026-12-18, `~/claude/final_ws`, başsız, kayıtlı harita + AMCL, RTF ~0.3–0.5; robotlar
+  test yerine ışınlanıp `initialpose` verildi, başta AMCL–Gazebo farkı < 0.3 m). Üç tur, her turdan sonra düzeltme:**
+
+  | Test | Önce | 1. tur | 2. tur | 3. tur (son, `1de154b`) |
+  |------|------|--------|--------|------------------------|
+  | Kafe kapısı girişi (agile, plan_executor) | 2/4 | 3/4 | 3/3 | **4/4**, temas 0, en az boşluk 0.12–0.14 m |
+  | Kafe kapısı çıkışı | — | 0/3 (kapıda çapraz takılma) | 3/3 | **4/4**, temas 0 |
+  | Koridor kapısı (agile, `navigate_to_pose`) | 2/4 | 2/4 | 4/4 kapıdan, 3/4 hedef, 2 kez 48 m dolaşma | **4/4**, dolaşma 0, 1 hafif temas (0.01 m) |
+  | heavy → yemekhane, yayalar açık | ~100 s kilit, 6 temas | 2/2 vardı, kilit yok, 3 temas (bekle → geri sırası çalıştı) | — | — |
+  | `robot_obstacle_scan` öldürülünce | robotlar durur | durmadı, yeniden başlayınca 10 Hz | — | — |
+
+  - 1. turdan sonra: çıkışa da düz geçiş (iki poz). 2. turdan sonra: agile payı 1 cm, `gate_clearer`. 3. turdan önce:
+    `gate_clearer` açılış hatası (`self.clients` rclpy'de salt okunur) ve `default_server_timeout` 20 → 200 ms
+    (yük altında planlayıcı 20 ms'de kabul edemeyince hedef kurtarmasız düşüyordu; 2. turda 6, 3. turda 1 kez).
+  - Kalanlar: koridorda A→B yönü zor (13–15 kurtarma, 1 hafif temas); yemekhanede yaya teması (yaya robota yürüyor,
+    Görev 1 yaya rotası önerisi açık); `gate_clearer` her temizlikte filtrelerin yeniden abone olduğunu logluyor
+    (zararsız). Yük altında `ros2 topic pub --once` ile gönderilen planlar ara sıra kayboldu (test düzeni).
+  - Dosyalar sevde'nin makinesinde: `~/claude/final_ws/results_2026-12-18/` (CSV + loglar).
+
 ## Bilinen sorunlar
 
 | # | Sorun | Etki | Kimde |
@@ -528,13 +587,13 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
 | 10 | ~~Test yayaları ışınlanan silindirler~~ ✅ yürüme animasyonlu Gazebo insanları (2026-12-17, [KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.6). Kalan: insanların fiziği yok (robot itemez, LiDAR görür); dikkatli olanlar robot önünde durarak "kibar" davranıyor | düşük | Görev 1 |
 | 11 | Dağıtım merkezi spawn noktalarına çok yakın; teleop'ta iki robot da köşesine çarptı. Çarpışma/teker kayması SLAM haritasını kalıcı kaydırıyor (bkz. 2026-12-07 deneyleri) → bilinen pozlu birleştirmede çift duvar. Gerçek ölçekli dünyada başlangıç noktaları depo köşelerinden ≥ 9 m uzakta (Görev 1, H2) | orta | Görev 2 (+ Görev 1: spawn/bina yerleşimi) |
 | 7 | `planner_server` heavy→bahçe bazen `TIMEOUT (207)` döndürüyor (büyük harita + bilinmeyen alan); "yol yok" ile aynı anlam ama süre 2 s | düşük | Görev 3 |
-| 12 | Gerçek ölçekli dünyada heavy yemekhaneye yol bulamıyor: SmacPlanner2D `max_iterations` (1 M) ve `max_planning_time` (2 s) yetmiyor; 4 M ile 1.4 s'de buluyor (2026-12-12) | yüksek | Görev 3 (`nav2_template.yaml`) |
-| 13 | `robot_obstacle_scan` bir denemede açılışta takıldı → `collision_monitor` "invalid source" ile robotları durdurdu; aralıklı, nedeni bilinmiyor (2026-12-12) | yüksek | Görev 3 |
+| 12 | Gerçek ölçekli dünyada heavy yemekhaneye yol bulamıyor: SmacPlanner2D `max_iterations` (1 M) ve `max_planning_time` (2 s) yetmiyor; 4 M ile 1.4 s'de buluyor (2026-12-12). 🔧 2026-12-18: `max_iterations` 4 M, `max_planning_time` 5 s (dal `gorev3-nav/final-duzeltmeler`, K17) | yüksek | Görev 3 (`nav2_template.yaml`) |
+| 13 | `robot_obstacle_scan` bir denemede açılışta takıldı → `collision_monitor` "invalid source" ile robotları durdurdu; aralıklı, nedeni bilinmiyor (2026-12-12). 🔧 2026-12-18: `robots` kaynağı `source_timeout: 0.0` (takılırsa robot durmaz), düğüm duvar saatiyle çalışıyor ve TF yokken de yayınlıyor (K18) | yüksek | Görev 3 |
 | 14 | Çit ile bina/merdiven arasında 1.3 m'den dar boşluklar: geniş dünyada 90, küçük dünyada 32 (2026-12-17). Geniş dünyada agile Kare Blok yolunda böyle bir boşlukta U dönüşünde takıldı; o yer artık dünyanın dışında. 2026-12-18'de eklenen sokak eşyaları yeni boşluk açmıyor (yerleştirme kuralı, [KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.7); eski 32'si yerinde | orta | Görev 1 (üreteçte dar boşlukları kapat) |
 | 15 | SLAM modunda birleşik harita 0.05 m'de 42 M hücre: bu dizüstünde planlayıcılar uzak hedefe yol bulamıyor, ~6 GB bellek. Küçük dünyada (2026-12-17) ~12 M hücre; SLAM modunda yeniden denenmedi | orta | Görev 2/3 (birleştirici 0.10 m ya da önce haritalama) |
 | 16 | heavy, depodan Rektörlük'e giden batı yolunda (göbekli kavşak çevresi) AMCL konumunu kaybediyor: hata 1 m'den 5–7 m'ye büyüyor, sonra 10–58 m'lik yanlış sıçrama (2026-12-17/18, kutu robotla 6, Panther'le 1 koşunun hepsinde). **Neden bulundu (2026-12-18):** harita dünyayla uyuşuyor ve odometri doğru; yer 2D LiDAR için boş: 720 ışından yalnız 45–71'i 20 m içinde bir şeye çarpıyor, `max_beams: 60` ile AMCL'e 3–6 ölçüm kalıyor. Öneriler: GNSS'i konum tahminine katmak (robotlarda hazır), heavy için `max_beams` 360–720, kurtarma parçacıkları ([gorev1_ekibe_notlar.md](gorev1_ekibe_notlar.md)) | yüksek | Görev 2 (AMCL, GNSS füzyonu) |
-| 17 | heavy `dining_hall` durağına yaklaşırken, rotası durağın içinden geçen telefona bakan yaya `ped_6` ile ~100 s birbirini tıkadı; Nav2 kurtarma hareketlerinde 6 temas (en derin −0.08 m, 2026-12-18). Yaya rotası kaydırılabilir (Görev 1) ya da kurtarma hareketleri yayaya karşı ayarlanabilir (Görev 3) | orta | Görev 3 (+ Görev 1: yaya rotası) |
-| 18 | Dar kapılarda agile yarı yarıya takılıyor: kayıtlı haritada (AMCL) 0.80 m kafe kapısını da 0.84 m koridor kapısını da 4 denemede 2'şer kez geçti (2026-12-18). Takılınca kapının ağzında RPP "collision ahead"; AMCL'in yan hatası (0.15–0.2 m) kapıdaki payla (0.155–0.175 m) aynı büyüklükte. Kapıyı daha açmak heavy'yi de içeri alır ([KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.7) | orta | Görev 2 (konum doğruluğu) + Görev 3 (kapıya düz yaklaşma, yavaşlama) |
+| 17 | heavy `dining_hall` durağına yaklaşırken, rotası durağın içinden geçen telefona bakan yaya `ped_6` ile ~100 s birbirini tıkadı; Nav2 kurtarma hareketlerinde 6 temas (en derin −0.08 m, 2026-12-18). Yaya rotası kaydırılabilir (Görev 1) ya da kurtarma hareketleri yayaya karşı ayarlanabilir (Görev 3). 🔧 2026-12-18: kurtarma sırası önce 5 s bekle, sonra geri, en son dön (`behavior_trees/`, K16). Sim: 2/2 vardı, kilit yok, ama yayalar robota yürüyünce 1–2 temas kalıyor | orta | Görev 3 (+ Görev 1: yaya rotası) |
+| 18 | Dar kapılarda agile yarı yarıya takılıyor: kayıtlı haritada (AMCL) 0.80 m kafe kapısını da 0.84 m koridor kapısını da 4 denemede 2'şer kez geçti (2026-12-18). Takılınca kapının ağzında RPP "collision ahead"; AMCL'in yan hatası (0.15–0.2 m) kapıdaki payla (0.155–0.175 m) aynı büyüklükte. Kapıyı daha açmak heavy'yi de içeri alır ([KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.7). 🔧 2026-12-18 (Görev 3 tarafı, K15): her kapı geçişi kapı ekseninde iki pozla düz, iki kapıda %35 yavaş bölge, agile payı 1 cm, kapı yakınında global costmap temizliği. Sim (3. tur): kafe giriş 4/4, çıkış 4/4, koridor 4/4 (önce 2/4) | orta | Görev 2 (konum doğruluğu) + Görev 3 (kapıya düz yaklaşma, yavaşlama) |
 
 ## Sıradaki adımlar
 

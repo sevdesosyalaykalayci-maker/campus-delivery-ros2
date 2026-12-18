@@ -116,3 +116,31 @@ def test_pedestrian_attention():
     # next step would be inside the body: nobody walks through a robot
     assert not may_step((-0.6, 0.0), (0.2, 0.0), False, robot, 0.25, 1.2)
     assert may_step((5.0, 5.0), (5.5, 5.0), True, robot, 0.25, 1.2)
+
+
+def test_gate_crossings_around_a_stop_and_on_the_way():
+    from campus_delivery_navigation.gates import Gate
+    from campus_delivery_navigation.plan_executor import add_gate_crossings, target_index
+    locs = {'dc': (0.0, 0.0, 0.0), 'cafe': (10.0, 0.0, 0.0), 'lib': (5.0, 5.0, 0.0),
+            'far': (5.0, -10.0, 0.0)}
+    cafe_gate = Gate('garden', (8.0, 0.0), (1.0, 0.0), 0.8, ((8.0, -3.0), (8.0, 3.0)))
+    corridor = Gate('corr', (5.0, -5.0), (0.0, 1.0), 0.84, ((3.0, -5.0), (7.0, -5.0)))
+    wps = add_gate_crossings(plan_to_waypoints(['dc', 'cafe', 'lib', 'far'], locs),
+                             {'cafe': cafe_gate}, [corridor], 1.5, start=(0.0, 0.0))
+    assert [w.location for w in wps] == [
+        'dc', 'cafe:gate_in', 'cafe:gate_in', 'cafe', 'cafe:gate_out', 'cafe:gate_out', 'lib',
+        'corr:cross', 'corr:cross', 'far']
+    # in: west of the gate -> east, both facing east; out: the other way, facing west
+    assert [w.pose for w in wps[1:3]] == [(6.5, 0.0, 0.0), (9.5, 0.0, 0.0)]
+    assert [w.pose[:2] for w in wps[4:6]] == [(9.5, 0.0), (6.5, 0.0)]
+    assert abs(abs(wps[4].pose[2]) - math.pi) < 1e-9
+    # corridor crossed southwards on lib -> far
+    assert [w.pose[:2] for w in wps[7:9]] == [(5.0, -3.5), (5.0, -6.5)]
+    assert [w.aux for w in wps] == [False, True, True, False, True, True, False, True, True,
+                                    False]
+    # status / plan_execution name the real stop while driving to a gate pose
+    assert [target_index(wps, i) for i in range(10)] == [0, 3, 3, 3, 6, 6, 6, 9, 9, 9]
+    # last stop: nothing to leave for; robot already inside the yard: no way in
+    last = add_gate_crossings(plan_to_waypoints(['cafe'], locs), {'cafe': cafe_gate}, [],
+                              1.5, start=(9.0, 1.0))
+    assert [w.location for w in last] == ['cafe']

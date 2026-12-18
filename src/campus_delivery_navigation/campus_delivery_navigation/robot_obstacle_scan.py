@@ -1,7 +1,7 @@
 """
 robot_obstacle_scan: let every robot "see" the other robots in its costmaps.
 
-Problem: heavy's 2D LiDAR is at 0.68 m and agile's body ends at ~0.23 m, so heavy's scan
+Problem: heavy's 2D LiDAR is at 0.51 m and agile's (Jackal) body is lower, so heavy's scan
 never hits agile and heavy can drive into it.  Solution: both robots already share one TF
 tree, so we know where every robot is.  For each robot <ns> this node publishes a
 *virtual* laser scan ``/<ns>/robots_scan`` (frame ``<ns>/base_footprint``) whose rays stop
@@ -17,12 +17,21 @@ own grid, this clearing never erases real obstacles seen by the LiDAR layer.
 ROS parameters: robots (all robot namespaces), bodies (flat [length, width] per robot),
 rate (Hz), range_max (m), num_rays, margin (m added to each side of a body),
 max_tf_age (s: a robot whose TF is older than this is ignored).
+
+Robustness (known issue 13, 2026-12-12: once the node was alive but published nothing and
+collision_monitor stopped both robots with "invalid source"):
+- the timer runs on the steady (wall) clock, so it fires even if /clock starts late or
+  jumps; the messages still carry ROS (sim) time stamps;
+- every robot gets a scan on every tick, also while its own TF is missing (then all rays
+  are inf = "no other robot", stamped with the current ROS time);
+- a missing TF is logged (throttled) instead of silently skipping the robot.
 """
 import math
 from typing import Sequence, Tuple
 
 import numpy as np
 import rclpy
+from rclpy.clock import Clock, ClockType
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from rclpy.time import Time
@@ -82,7 +91,7 @@ class RobotObstacleScan(Node):
     def __init__(self):
         super().__init__('robot_obstacle_scan')
         self.robots = list(self.declare_parameter('robots', ['heavy', 'agile']).value)
-        bodies = list(self.declare_parameter('bodies', [1.00, 0.75, 0.42, 0.32]).value)
+        bodies = list(self.declare_parameter('bodies', [0.81, 0.85, 0.51, 0.43]).value)
         self.margin = float(self.declare_parameter('margin', 0.05).value)
         self.range_max = float(self.declare_parameter('range_max', 8.0).value)
         n = int(self.declare_parameter('num_rays', 720).value)
@@ -97,7 +106,7 @@ class RobotObstacleScan(Node):
         self.pubs = {r: self.create_publisher(LaserScan, f'/{r}/robots_scan',
                                               qos_profile_sensor_data)
                      for r in self.robots}
-        self.create_timer(1.0 / rate, self._tick)
+        self.create_timer(1.0 / rate, self._tick, clock=Clock(clock_type=ClockType.STEADY_TIME))
 
     def _lookup(self, robot: str):
         """(pose in map, stamp) of <robot>/base_footprint, or None if TF is missing."""
@@ -111,10 +120,15 @@ class RobotObstacleScan(Node):
     def _tick(self):
         poses = {r: self._lookup(r) for r in self.robots}
         for robot in self.robots:
+            boxes = []
             if poses[robot] is None:
+                # no pose yet (e.g. AMCL not initialised): publish "nothing seen" so the
+                # consumers keep a live source
+                self.get_logger().warn(f'no TF map -> {robot}/base_footprint yet',
+                                       throttle_duration_sec=10.0)
+                self._publish(robot, self.get_clock().now(), boxes)
                 continue
             own, stamp = poses[robot]
-            boxes = []
             for other in self.robots:
                 if other == robot or poses[other] is None:
                     continue
@@ -122,17 +136,20 @@ class RobotObstacleScan(Node):
                 if abs((stamp - other_stamp).nanoseconds) * 1e-9 > self.max_tf_age:
                     continue  # stale TF: that robot is probably not running
                 boxes.append((*relative(own, pose), *self.body[other]))
-            msg = LaserScan()
-            msg.header.frame_id = f'{robot}/base_footprint'
-            msg.header.stamp = stamp.to_msg()
-            msg.angle_min = self.angle_min
-            msg.angle_max = self.angle_min + self.angle_inc * (len(self.angles) - 1)
-            msg.angle_increment = self.angle_inc
-            msg.range_min = 0.0
-            msg.range_max = self.range_max
-            msg.ranges = ray_box_ranges(self.angles, boxes, self.range_max).astype(
-                np.float32).tolist()
-            self.pubs[robot].publish(msg)
+            self._publish(robot, stamp, boxes)
+
+    def _publish(self, robot: str, stamp: Time, boxes):
+        msg = LaserScan()
+        msg.header.frame_id = f'{robot}/base_footprint'
+        msg.header.stamp = stamp.to_msg()
+        msg.angle_min = self.angle_min
+        msg.angle_max = self.angle_min + self.angle_inc * (len(self.angles) - 1)
+        msg.angle_increment = self.angle_inc
+        msg.range_min = 0.0
+        msg.range_max = self.range_max
+        msg.ranges = ray_box_ranges(self.angles, boxes, self.range_max).astype(
+            np.float32).tolist()
+        self.pubs[robot].publish(msg)
 
 
 def main():
