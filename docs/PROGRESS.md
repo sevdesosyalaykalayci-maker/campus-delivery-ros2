@@ -547,7 +547,12 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
 - **Belgeler:** `gorev3_kararlar.md` K15–K18 ve eski ölçüler (footprint, LiDAR yüksekliği, bays) güncellendi;
   `interfaces/navigation.md` §3 (kapı pozları), §5, §6, §8, §9b.
 - **Testler (cloud, ROS'suz):** yeni `test_gates.py` (kapılar, pozların duvardan uzaklığı, kapı yavaş bölgeleri) ve
-  `test_template.py` ekleri geçti; flake8/pep257 temiz. Ubuntu derleme/test sonucu aşağıda.
+  `test_template.py` ekleri geçti; flake8/pep257 temiz.
+- **Ubuntu (sevde'nin makinesi, ayrı klasör `~/claude/final_ws`):** build 7/7; `colcon test` 158 test, 1 hata (eski
+  Görev 4 E302, `test_mobile_depot.py:295`), navigation 60/60. Başsız açılış (`localization:=true`): iki `bt_navigator`
+  aktif ve yeni BT'yi hatasız yükledi, `max_iterations` 4 M, `robots.source_timeout` 0.0, iki `robots_scan` 10 Hz,
+  `plan_executor` "gate approach for garden_cafe" yazdı; agile'a kafe planı `garden_cafe:gate_in -> garden_cafe` olarak
+  gitti, robot yola çıktı. Makine yükü yüksekti (~0.25 m/s), kapıya varmadan durduruldu: kapı geçişi henüz ölçülmedi.
 - **Sıradaki:** simde ölçüm: agile kafe kapısı 4 deneme (önce 2/4), yemekhane durağında heavy + `ped_6`.
 
 ## Bilinen sorunlar
