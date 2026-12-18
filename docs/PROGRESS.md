@@ -553,7 +553,24 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
   aktif ve yeni BT'yi hatasız yükledi, `max_iterations` 4 M, `robots.source_timeout` 0.0, iki `robots_scan` 10 Hz,
   `plan_executor` "gate approach for garden_cafe" yazdı; agile'a kafe planı `garden_cafe:gate_in -> garden_cafe` olarak
   gitti, robot yola çıktı. Makine yükü yüksekti (~0.25 m/s), kapıya varmadan durduruldu: kapı geçişi henüz ölçülmedi.
-- **Sıradaki:** simde ölçüm: agile kafe kapısı 4 deneme (önce 2/4), yemekhane durağında heavy + `ped_6`.
+- **Simülasyon testleri (2026-12-18, `~/claude/final_ws`, başsız, kayıtlı harita + AMCL, RTF ~0.3–0.5; robotlar
+  test yerine ışınlanıp `initialpose` verildi, başta AMCL–Gazebo farkı < 0.3 m). Üç tur, her turdan sonra düzeltme:**
+
+  | Test | Önce | 1. tur | 2. tur | 3. tur (son, `1de154b`) |
+  |------|------|--------|--------|------------------------|
+  | Kafe kapısı girişi (agile, plan_executor) | 2/4 | 3/4 | 3/3 | **4/4**, temas 0, en az boşluk 0.12–0.14 m |
+  | Kafe kapısı çıkışı | — | 0/3 (kapıda çapraz takılma) | 3/3 | **4/4**, temas 0 |
+  | Koridor kapısı (agile, `navigate_to_pose`) | 2/4 | 2/4 | 4/4 kapıdan, 3/4 hedef, 2 kez 48 m dolaşma | **4/4**, dolaşma 0, 1 hafif temas (0.01 m) |
+  | heavy → yemekhane, yayalar açık | ~100 s kilit, 6 temas | 2/2 vardı, kilit yok, 3 temas (bekle → geri sırası çalıştı) | — | — |
+  | `robot_obstacle_scan` öldürülünce | robotlar durur | durmadı, yeniden başlayınca 10 Hz | — | — |
+
+  - 1. turdan sonra: çıkışa da düz geçiş (iki poz). 2. turdan sonra: agile payı 1 cm, `gate_clearer`. 3. turdan önce:
+    `gate_clearer` açılış hatası (`self.clients` rclpy'de salt okunur) ve `default_server_timeout` 20 → 200 ms
+    (yük altında planlayıcı 20 ms'de kabul edemeyince hedef kurtarmasız düşüyordu; 2. turda 6, 3. turda 1 kez).
+  - Kalanlar: koridorda A→B yönü zor (13–15 kurtarma, 1 hafif temas); yemekhanede yaya teması (yaya robota yürüyor,
+    Görev 1 yaya rotası önerisi açık); `gate_clearer` her temizlikte filtrelerin yeniden abone olduğunu logluyor
+    (zararsız). Yük altında `ros2 topic pub --once` ile gönderilen planlar ara sıra kayboldu (test düzeni).
+  - Dosyalar sevde'nin makinesinde: `~/claude/final_ws/results_2026-12-18/` (CSV + loglar).
 
 ## Bilinen sorunlar
 
@@ -575,8 +592,8 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
 | 14 | Çit ile bina/merdiven arasında 1.3 m'den dar boşluklar: geniş dünyada 90, küçük dünyada 32 (2026-12-17). Geniş dünyada agile Kare Blok yolunda böyle bir boşlukta U dönüşünde takıldı; o yer artık dünyanın dışında. 2026-12-18'de eklenen sokak eşyaları yeni boşluk açmıyor (yerleştirme kuralı, [KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.7); eski 32'si yerinde | orta | Görev 1 (üreteçte dar boşlukları kapat) |
 | 15 | SLAM modunda birleşik harita 0.05 m'de 42 M hücre: bu dizüstünde planlayıcılar uzak hedefe yol bulamıyor, ~6 GB bellek. Küçük dünyada (2026-12-17) ~12 M hücre; SLAM modunda yeniden denenmedi | orta | Görev 2/3 (birleştirici 0.10 m ya da önce haritalama) |
 | 16 | heavy, depodan Rektörlük'e giden batı yolunda (göbekli kavşak çevresi) AMCL konumunu kaybediyor: hata 1 m'den 5–7 m'ye büyüyor, sonra 10–58 m'lik yanlış sıçrama (2026-12-17/18, kutu robotla 6, Panther'le 1 koşunun hepsinde). **Neden bulundu (2026-12-18):** harita dünyayla uyuşuyor ve odometri doğru; yer 2D LiDAR için boş: 720 ışından yalnız 45–71'i 20 m içinde bir şeye çarpıyor, `max_beams: 60` ile AMCL'e 3–6 ölçüm kalıyor. Öneriler: GNSS'i konum tahminine katmak (robotlarda hazır), heavy için `max_beams` 360–720, kurtarma parçacıkları ([gorev1_ekibe_notlar.md](gorev1_ekibe_notlar.md)) | yüksek | Görev 2 (AMCL, GNSS füzyonu) |
-| 17 | heavy `dining_hall` durağına yaklaşırken, rotası durağın içinden geçen telefona bakan yaya `ped_6` ile ~100 s birbirini tıkadı; Nav2 kurtarma hareketlerinde 6 temas (en derin −0.08 m, 2026-12-18). Yaya rotası kaydırılabilir (Görev 1) ya da kurtarma hareketleri yayaya karşı ayarlanabilir (Görev 3). 🔧 2026-12-18: kurtarma sırası önce 5 s bekle, sonra geri, en son dön (`behavior_trees/`, K16); simde doğrulanacak | orta | Görev 3 (+ Görev 1: yaya rotası) |
-| 18 | Dar kapılarda agile yarı yarıya takılıyor: kayıtlı haritada (AMCL) 0.80 m kafe kapısını da 0.84 m koridor kapısını da 4 denemede 2'şer kez geçti (2026-12-18). Takılınca kapının ağzında RPP "collision ahead"; AMCL'in yan hatası (0.15–0.2 m) kapıdaki payla (0.155–0.175 m) aynı büyüklükte. Kapıyı daha açmak heavy'yi de içeri alır ([KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.7). 🔧 2026-12-18 (Görev 3 tarafı, K15): her kapı geçişi kapı ekseninde iki pozla düz, iki kapıda %35 yavaş bölge, agile payı 1 cm, kapı yakınında global costmap temizliği. Sim: kafe giriş 3/3, çıkış 3/3 (önce 2/4 ve 0/3), koridor 4/4 kapıdan geçti, 3/4 hedefe | orta | Görev 2 (konum doğruluğu) + Görev 3 (kapıya düz yaklaşma, yavaşlama) |
+| 17 | heavy `dining_hall` durağına yaklaşırken, rotası durağın içinden geçen telefona bakan yaya `ped_6` ile ~100 s birbirini tıkadı; Nav2 kurtarma hareketlerinde 6 temas (en derin −0.08 m, 2026-12-18). Yaya rotası kaydırılabilir (Görev 1) ya da kurtarma hareketleri yayaya karşı ayarlanabilir (Görev 3). 🔧 2026-12-18: kurtarma sırası önce 5 s bekle, sonra geri, en son dön (`behavior_trees/`, K16). Sim: 2/2 vardı, kilit yok, ama yayalar robota yürüyünce 1–2 temas kalıyor | orta | Görev 3 (+ Görev 1: yaya rotası) |
+| 18 | Dar kapılarda agile yarı yarıya takılıyor: kayıtlı haritada (AMCL) 0.80 m kafe kapısını da 0.84 m koridor kapısını da 4 denemede 2'şer kez geçti (2026-12-18). Takılınca kapının ağzında RPP "collision ahead"; AMCL'in yan hatası (0.15–0.2 m) kapıdaki payla (0.155–0.175 m) aynı büyüklükte. Kapıyı daha açmak heavy'yi de içeri alır ([KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.7). 🔧 2026-12-18 (Görev 3 tarafı, K15): her kapı geçişi kapı ekseninde iki pozla düz, iki kapıda %35 yavaş bölge, agile payı 1 cm, kapı yakınında global costmap temizliği. Sim (3. tur): kafe giriş 4/4, çıkış 4/4, koridor 4/4 (önce 2/4) | orta | Görev 2 (konum doğruluğu) + Görev 3 (kapıya düz yaklaşma, yavaşlama) |
 
 ## Sıradaki adımlar
 
