@@ -35,9 +35,11 @@ from action_msgs.msg import GoalStatus, GoalStatusArray
 from ament_index_python.packages import get_package_share_directory
 from campus_delivery_interfaces.msg import DeliveryPlan, PlanStop, RobotStatus
 from campus_delivery_navigation.gates import (crossed_gate, crossing_poses, Gate,
-                                              gates_from_walls, side, stop_gates)
+                                              gates_from_walls, path_gate_crossing, side,
+                                              stop_gates)
 from geometry_msgs.msg import PoseStamped
 from nav2_msgs.action import FollowWaypoints
+from nav_msgs.msg import Path
 import rclpy
 from rclpy.action import ActionClient
 from rclpy.node import Node
@@ -128,6 +130,16 @@ def add_gate_crossings(waypoints: Sequence[Waypoint], at_stop: Dict[str, Gate],
     return out
 
 
+def insert_crossing(ex: 'Execution', i: int, gate: Gate, toward, dist: float):
+    """Insert a straight crossing of ``gate`` before waypoint i; shift retry counters."""
+    pair = [Waypoint(f'{gate.name}:cross', tuple(p), [], aux=True)
+            for p in crossing_poses(gate, toward, dist)]
+    ex.waypoints[i:i] = pair
+    n = len(pair)
+    ex.attempts = {(k + n if k >= i else k): v for k, v in ex.attempts.items()}
+    ex.missed = [k + n if k >= i else k for k in ex.missed]
+
+
 def target_index(waypoints: Sequence[Waypoint], i: int) -> int:
     """Index of the stop the robot is heading for at waypoint i (skips gate poses)."""
     for k in range(max(i, 0), len(waypoints)):
@@ -171,6 +183,8 @@ class Execution:
     goal_handle: object = None
     base: int = 0                                      # index of waypoint 0 of the goal
     attempts: Dict[int, int] = field(default_factory=dict)
+    gen: int = 0               # goal generation: callbacks of a replaced goal are ignored
+    handled: set = field(default_factory=set)   # (waypoint id, gate) crossings added late
 
 
 class PlanExecutor(Node):
@@ -234,6 +248,11 @@ class PlanExecutor(Node):
                 lambda m, r=r: self.nav_active.__setitem__(
                     r, nav_goal_active([s.status for s in m.status_list])), 10)
         self.create_subscription(DeliveryPlan, '/fleet/plans', self._on_plan, 10)
+        # gates the PLANNED path goes through (not only those the straight line cuts)
+        for r in self.robots:
+            if self.on_the_way.get(r):
+                self.create_subscription(Path, f'/{r}/plan',
+                                         lambda m, r=r: self._on_nav_path(r, m), 10)
         self.create_timer(0.5, self._publish_status)
 
     def _position(self, r):
@@ -280,10 +299,37 @@ class PlanExecutor(Node):
         self._send(r, ex, 0)
         self._report(r, ex)
 
+    def _on_nav_path(self, r, msg: Path):
+        """Planner path of robot r: add a straight crossing for a gate it goes through."""
+        ex = self.exec.get(r)
+        if ex is None or ex.state != 'running' or ex.goal_handle is None:
+            return
+        i = ex.current_wp
+        if i >= len(ex.waypoints) or ex.waypoints[i].aux:
+            return
+        pos = self._position(r)
+        if pos is None or not msg.poses:
+            return
+        pts = [(p.pose.position.x, p.pose.position.y) for p in msg.poses]
+        hit = path_gate_crossing(pts, self.on_the_way[r], pos)
+        if hit is None:
+            return
+        gate, behind = hit
+        key = (id(ex.waypoints[i]), gate.name)
+        if key in ex.handled:
+            return
+        ex.handled.add(key)
+        insert_crossing(ex, i, gate, behind, self.gate_dist)
+        self.get_logger().info(f'[{r}] path to {ex.waypoints[i + 2].location} goes through '
+                               f'{gate.name}: straight crossing added, resending')
+        self._send(r, ex, i)        # the new goal replaces the running one
+
     def _send(self, r, ex: Execution, start: int):
         """Send waypoints[start:] (waypoint_follower stops at the first failure)."""
         if ex.state != 'running' or self.exec.get(r) is not ex:
             return
+        ex.gen += 1
+        gen = ex.gen
         ex.base = ex.current_wp = start
         goal = FollowWaypoints.Goal()
         for w in ex.waypoints[start:]:
@@ -294,11 +340,16 @@ class PlanExecutor(Node):
             p.pose.orientation.w = math.cos(w.pose[2] / 2)
             goal.poses.append(p)
         fut = self.wp_clients[r].send_goal_async(
-            goal, feedback_callback=lambda fb, ex=ex: self._on_feedback(r, ex, fb))
-        fut.add_done_callback(lambda f, ex=ex: self._on_accepted(r, ex, f))
+            goal, feedback_callback=lambda fb, ex=ex: (
+                gen == ex.gen and self._on_feedback(r, ex, fb)))
+        fut.add_done_callback(lambda f, ex=ex: self._on_accepted(r, ex, f, gen))
 
-    def _on_accepted(self, r, ex: Execution, fut):
+    def _on_accepted(self, r, ex: Execution, fut, gen: int = 0):
         handle = fut.result()
+        if gen != ex.gen:                   # replaced (gate crossing added) meanwhile
+            if handle.accepted:
+                handle.cancel_goal_async()
+            return
         if not handle.accepted:
             ex.state = 'failed'
             self._report(r, ex)
@@ -307,7 +358,8 @@ class PlanExecutor(Node):
         if ex.state == 'canceled':          # replaced before it was accepted
             handle.cancel_goal_async()
             return
-        handle.get_result_async().add_done_callback(lambda f: self._on_result(r, ex, f))
+        handle.get_result_async().add_done_callback(
+            lambda f: gen == ex.gen and self._on_result(r, ex, f))
 
     def _on_feedback(self, r, ex: Execution, fb):
         i = ex.base + int(fb.feedback.current_waypoint)

@@ -2,7 +2,8 @@ import math
 import os
 
 from campus_delivery_navigation.gates import (crossed_gate, crossing_poses, Gate,
-                                              gates_from_walls, nearest_gate, stop_gates)
+                                              gates_from_walls, nearest_gate,
+                                              path_gate_crossing, stop_gates)
 import pytest
 import yaml
 
@@ -107,3 +108,17 @@ def test_every_gate_has_an_enabled_slow_zone_around_it():
                                        g.center[1] + g.normal[1]), 1.5)
         for p in (g.center, near, far):
             assert any(_inside(p, z['polygon']) and z['percent'] <= 50 for z in zones), g.name
+
+
+def test_path_through_a_gate_is_found_even_if_the_straight_line_misses_it():
+    g = Gate('corr', (0.0, 0.0), (0.0, 1.0), 0.84, ((-2.0, 0.0), (2.0, 0.0)))
+    # detour: east, north through the gate at x = 0, then far east again
+    path = [(10.0, -5.0), (5.0, -5.0), (0.0, -3.0), (0.0, -0.1), (0.05, 0.2), (0.0, 3.0),
+            (10.0, 5.0)]
+    gate, behind = path_gate_crossing(path, [g], (10.0, -5.0))
+    assert gate is g and behind[1] > 0.5
+    # robot already in the crossing (< 2.5 m), or the path never comes near the gate
+    assert path_gate_crossing(path, [g], (0.0, -1.0)) is None
+    assert path_gate_crossing([(5.0, -5.0), (5.0, 5.0)], [g], (5.0, -5.0)) is None
+    # robot on the far side already: the gate is behind it
+    assert path_gate_crossing(path[4:], [g], (0.0, 3.0)) is None

@@ -144,3 +144,17 @@ def test_gate_crossings_around_a_stop_and_on_the_way():
     last = add_gate_crossings(plan_to_waypoints(['cafe'], locs), {'cafe': cafe_gate}, [],
                               1.5, start=(9.0, 1.0))
     assert [w.location for w in last] == ['cafe']
+
+
+def test_late_gate_crossing_is_inserted_before_the_current_stop():
+    from campus_delivery_navigation.gates import Gate
+    from campus_delivery_navigation.plan_executor import Execution, insert_crossing
+    locs = {'dc': (0.0, 0.0, 0.0), 'lib': (5.0, 5.0, 0.0), 'far': (5.0, -10.0, 0.0)}
+    ex = Execution(1, None, plan_to_waypoints(['dc', 'lib', 'far'], locs), 0.0)
+    ex.attempts, ex.missed = {1: 1, 2: 1}, [0]
+    corridor = Gate('corr', (5.0, 0.0), (0.0, 1.0), 0.84, ((3.0, 0.0), (7.0, 0.0)))
+    insert_crossing(ex, 1, corridor, (5.0, 5.0), 1.5)
+    assert [w.location for w in ex.waypoints] == ['dc', 'corr:cross', 'corr:cross', 'lib',
+                                                  'far']
+    assert [w.pose[:2] for w in ex.waypoints[1:3]] == [(5.0, -1.5), (5.0, 1.5)]
+    assert ex.attempts == {3: 1, 4: 1} and ex.missed == [0]

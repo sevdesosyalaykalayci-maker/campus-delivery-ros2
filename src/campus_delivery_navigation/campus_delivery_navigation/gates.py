@@ -118,3 +118,28 @@ def stop_gates(layout: dict, max_gate_dist: float = 6.0) -> Dict[str, Gate]:
         if gate is not None:
             out[name] = gate
     return out
+
+
+def path_gate_crossing(path: Sequence[Point], gates: Sequence[Gate], robot: Point,
+                       near: float = 0.4, min_dist: float = 2.5
+                       ) -> Optional[Tuple[Gate, Point]]:
+    """
+    Return (gate, a point behind it) for the first gate the planned ``path`` goes through.
+
+    Catches gates that the straight line between two stops does not cut (full demo run
+    2026-12-18: the planner sent agile from the cafe through the corridor gate on its way to
+    albert_long_hall; with no straight crossing it got stuck in the gate).  A gate counts if
+    the path passes within ``near`` of its centre, the robot is on the other side and still
+    at least ``min_dist`` away (else it is already in the crossing).
+    """
+    for k, p in enumerate(path):
+        for g in gates:
+            if math.dist(p, g.center) >= near:
+                continue
+            behind = next((q for q in path[k:] if abs(side(g, q)) > 0.5), None)
+            if behind is None or side(g, behind) * side(g, robot) >= 0.0:
+                continue
+            if math.dist(robot, g.center) < min_dist:
+                continue
+            return g, behind
+    return None
