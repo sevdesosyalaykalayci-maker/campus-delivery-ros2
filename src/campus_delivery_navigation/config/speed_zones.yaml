@@ -36,3 +36,16 @@ zones:
     polygon: [[47.03, 10.78], [52.29, 6.16], [58.9, 13.66], [53.64, 18.29]]
     percent: 50
     enabled: false
+  # Narrow agile-only gates (Görev 3, 2026-12-18, known issue 18): 5 m across the gate x 3 m
+  # along the wall, centred on the gate (gates.py finds the gates in campus_layout.yaml).
+  # agile drives through at 35 % (0.21 m/s): RPP's collision check looks less far ahead and
+  # the 1 Hz replanning sees the posts in the LiDAR before the body reaches them.
+  # heavy never plans through them (footprint 0.87 m > gap 0.80 / 0.84 m).
+  garden_gate:              # 0.80 m gate of the COFFEE 1863 garden (garden_cafe stop)
+    polygon: [[66.06, -27.74], [68.11, -29.94], [71.77, -26.53], [69.72, -24.33]]
+    percent: 35
+    enabled: true
+  dorm_corridor_gate:       # 0.84 m gate between the long stairs and 1. Erkek Yurdu
+    polygon: [[46.59, -11.86], [44.64, -14.14], [48.44, -17.39], [50.39, -15.11]]
+    percent: 35
+    enabled: true

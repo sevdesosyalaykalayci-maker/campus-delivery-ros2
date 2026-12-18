@@ -5,6 +5,10 @@ plan_executor: run Task 4's multi-stop plans with Nav2 (item 6).
         -> stop names -> poses (campus_layout.yaml locations; a location's ``bays.<robot>``
            pose wins over its ``pose`` so two robots at one place do not queue; consecutive
            stops at the same place are merged into one waypoint)
+        -> every gate crossing is driven straight: two poses on the gate's axis, before and
+           behind it, facing the way through (gates.py): around a stop behind a gate
+           (``narrow_only``) in and out, and on any leg that crosses a gate this robot fits
+           through (parameters gate_approach, gate_approach_dist)
         -> /<robot_id>/follow_waypoints (nav2_msgs/action/FollowWaypoints, frame "map";
            waypoint_follower waits 2 s at every waypoint = load / unload)
 
@@ -30,6 +34,8 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from action_msgs.msg import GoalStatus, GoalStatusArray
 from ament_index_python.packages import get_package_share_directory
 from campus_delivery_interfaces.msg import DeliveryPlan, PlanStop, RobotStatus
+from campus_delivery_navigation.gates import (crossed_gate, crossing_poses, Gate,
+                                              gates_from_walls, side, stop_gates)
 from geometry_msgs.msg import PoseStamped
 from nav2_msgs.action import FollowWaypoints
 import rclpy
@@ -48,6 +54,7 @@ class Waypoint:
     location: str
     pose: Pose2D
     stops: List[int] = field(default_factory=list)   # indices into the plan's stops
+    aux: bool = False        # gate approach pose, not a stop (never "missed")
 
 
 def robot_locations(layout_locations: Dict[str, dict], robot: str,
@@ -80,6 +87,56 @@ def plan_to_waypoints(stop_locations: Sequence[str],
         else:
             out.append(Waypoint(name, tuple(locations[name]), [i]))
     return out
+
+
+def add_gate_crossings(waypoints: Sequence[Waypoint], at_stop: Dict[str, Gate],
+                       on_the_way: Sequence[Gate], dist: float,
+                       start: Optional[Tuple[float, float]] = None) -> List[Waypoint]:
+    """
+    Insert straight gate crossings (pairs of aux waypoints) into a waypoint list.
+
+    ``at_stop``: location -> gate it lies behind; the robot enters before the stop (unless it
+    already stands on that side, within 6 m) and leaves after it (unless it is the last stop).
+    ``on_the_way``: other gates; a leg whose straight line crosses one of their fences gets a
+    crossing.  ``start``: the robot's position (map) when the plan begins, if known.
+    """
+    out: List[Waypoint] = []
+
+    def cross(gate: Gate, toward, name):
+        for pose in crossing_poses(gate, toward, dist):
+            out.append(Waypoint(name, tuple(pose), [], aux=True))
+
+    prev = start
+    for k, w in enumerate(waypoints):
+        here = (w.pose[0], w.pose[1])
+        gate = None if w.aux else at_stop.get(w.location)
+        if gate is not None:
+            already_in = (prev is not None and side(gate, prev) * side(gate, here) > 0.0
+                          and math.dist(prev, here) < 6.0)
+            if not already_in:
+                cross(gate, here, f'{w.location}:gate_in')
+        elif prev is not None:
+            other = crossed_gate(prev, here, on_the_way)
+            if other is not None:
+                cross(other, here, f'{other.name}:cross')
+        out.append(w)
+        prev = here
+        if gate is not None and k < len(waypoints) - 1:
+            outside = (2 * gate.center[0] - here[0], 2 * gate.center[1] - here[1])
+            cross(gate, outside, f'{w.location}:gate_out')
+            prev = out[-1].pose[:2]
+    return out
+
+
+def target_index(waypoints: Sequence[Waypoint], i: int) -> int:
+    """Index of the stop the robot is heading for at waypoint i (skips gate poses)."""
+    for k in range(max(i, 0), len(waypoints)):
+        if not waypoints[k].aux:
+            return k
+    for k in range(min(i, len(waypoints)) - 1, -1, -1):
+        if not waypoints[k].aux:
+            return k
+    return 0
 
 
 # action_msgs/GoalStatus STATUS_ACCEPTED, STATUS_EXECUTING, STATUS_CANCELING
@@ -125,7 +182,8 @@ class PlanExecutor(Node):
             get_package_share_directory('campus_delivery_gazebo'), 'config',
             'campus_layout.yaml')
         with open(layout_file) as f:
-            layout_locations = yaml.safe_load(f)['locations']
+            layout = yaml.safe_load(f)
+        layout_locations = layout['locations']
         bays_file = self.declare_parameter('bays_file', '').value or os.path.join(
             get_package_share_directory('campus_delivery_navigation'), 'config', 'bays.yaml')
         extra = {}
@@ -133,6 +191,25 @@ class PlanExecutor(Node):
             with open(bays_file) as f:
                 extra = (yaml.safe_load(f) or {}).get('bays', {}) or {}
         self.locations = {r: robot_locations(layout_locations, r, extra) for r in self.robots}
+        # straight crossings of narrow gates (known issue 18); false = old behaviour
+        self.gate_approach = bool(self.declare_parameter('gate_approach', True).value)
+        self.gate_dist = float(self.declare_parameter('gate_approach_dist', 1.5).value)
+        self.at_stop = stop_gates(layout) if self.gate_approach else {}
+        robots_file = os.path.join(get_package_share_directory('campus_delivery_navigation'),
+                                   'config', 'robots.yaml')
+        with open(robots_file) as f:
+            robot_values = yaml.safe_load(f)
+        gates = gates_from_walls(layout.get('walls', {}) or {}) if self.gate_approach else []
+        self.on_the_way = {}
+        for r in self.robots:
+            fp = yaml.safe_load(str(robot_values.get(r, {}).get('footprint', '[]'))) or []
+            width = 2 * min((min(abs(x), abs(y)) for x, y in fp), default=0.0)
+            self.on_the_way[r] = [g for g in gates if width < g.gap
+                                  and g not in self.at_stop.values()]
+            self.get_logger().info(f'[{r}] gates to cross straight: '
+                                   f'{[g.name for g in self.on_the_way[r]]}')
+        for place, g in self.at_stop.items():
+            self.get_logger().info(f'gate approach for {place}: {g.name} at {g.center}')
         for place, per_robot in extra.items():
             self.get_logger().info(f'bays at {place}: {per_robot}')
         self.max_retries = int(self.declare_parameter('max_retries', 3).value)
@@ -159,6 +236,14 @@ class PlanExecutor(Node):
         self.create_subscription(DeliveryPlan, '/fleet/plans', self._on_plan, 10)
         self.create_timer(0.5, self._publish_status)
 
+    def _position(self, r):
+        """Return (x, y) of robot r in map, or None without TF."""
+        try:
+            t = self.tf_buffer.lookup_transform('map', f'{r}/base_footprint', Time())
+        except tf2_ros.TransformException:
+            return None
+        return t.transform.translation.x, t.transform.translation.y
+
     def _now(self) -> float:
         return self.get_clock().now().nanoseconds * 1e-9
 
@@ -176,7 +261,9 @@ class PlanExecutor(Node):
             self.exec.pop(r, None)
             return
         try:
-            wps = plan_to_waypoints([s.location for s in plan.stops], self.locations[r])
+            wps = add_gate_crossings(
+                plan_to_waypoints([s.location for s in plan.stops], self.locations[r]),
+                self.at_stop, self.on_the_way[r], self.gate_dist, self._position(r))
         except KeyError as e:
             self.get_logger().error(f'[{r}] plan rejected: {e}')
             return
@@ -243,14 +330,21 @@ class PlanExecutor(Node):
         i = failed[0] if failed else ex.current_wp
         ex.attempts[i] = ex.attempts.get(i, 0) + 1
         nxt = i
-        if ex.attempts[i] > self.max_retries:
-            ex.missed.append(i)
+        # a gate pose is only a help: one retry, then straight on to the stop
+        limit = min(1, self.max_retries) if ex.waypoints[i].aux else self.max_retries
+        if ex.attempts[i] > limit:
+            if not ex.waypoints[i].aux:     # a skipped gate pose is not a missed stop
+                ex.missed.append(i)
             nxt = i + 1
+            # stop given up (e.g. gate closed): its gate exit poses are pointless too
+            while (nxt < len(ex.waypoints) and ex.waypoints[nxt].aux
+                    and ex.waypoints[nxt].location == f'{ex.waypoints[i].location}:gate_out'):
+                nxt += 1
             self.get_logger().warn(f'[{r}] giving up stop(s) {ex.waypoints[i].stops} '
                                    f'at {ex.waypoints[i].location}')
         else:
             self.get_logger().warn(f'[{r}] {ex.waypoints[i].location} failed, retry '
-                                   f'{ex.attempts[i]}/{self.max_retries} in '
+                                   f'{ex.attempts[i]}/{limit} in '
                                    f'{self.retry_delay:.0f} s')
         if nxt >= len(ex.waypoints):
             ex.current_wp = len(ex.waypoints)
@@ -270,7 +364,7 @@ class PlanExecutor(Node):
     def _report(self, r, ex: Execution):
         data = {
             'plan': ex.plan_no, 'state': ex.state,
-            'current_stop': ex.waypoints[min(ex.current_wp, len(ex.waypoints) - 1)].stops[0]
+            'current_stop': ex.waypoints[target_index(ex.waypoints, ex.current_wp)].stops[0]
             if ex.state == 'running' else None,
             'stops': [f'{"P" if s.action == PlanStop.PICKUP else "D"}:{s.request_id}'
                       f'@{s.location}' for s in ex.plan.stops],
@@ -302,7 +396,7 @@ class PlanExecutor(Node):
                     msg.state = RobotStatus.IDLE
             else:
                 msg.state = RobotStatus.BLOCKED if self.yielding[r] else RobotStatus.NAVIGATING
-                wp = ex.waypoints[min(ex.current_wp, len(ex.waypoints) - 1)]
+                wp = ex.waypoints[target_index(ex.waypoints, ex.current_wp)]
                 msg.current_target_location = wp.location
                 msg.onboard_request_ids = onboard_after(
                     [(s.action, s.request_id) for s in ex.plan.stops], wp.stops[0])

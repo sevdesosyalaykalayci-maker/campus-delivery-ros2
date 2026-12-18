@@ -21,9 +21,10 @@ cevaplar; yeni bir karar alınınca buraya bir satır eklenir.
 | 10 | Kapanan yolda Gazebo'da fiziksel çit (`closure_mode`) | ✅ `main` | PR #8 |
 | 11 | Robot başına yükleme noktası (`bays`) desteği | ✅ `main` | PR #8 |
 | 12 | Senaryo çalıştırıcı (`scenario_runner`, `scenario.launch.py`) | ✅ `main` | PR #8 |
-| 13 | Büyük küçüğe yol verir, aynı hedef kuralı, dağıtım merkezinde yan yana yükleme (`config/bays.yaml`) | ⏳ açık | `gorev3-nav/yol-verme-yukleme` |
-| 14 | Depo modu uyumu: `plan_execution`/`robot_status` sözleşmesi, plan dışı hedeflerde durum, istek göndermeyen senaryo (`depot.yaml`) | ⏳ açık | `gorev3-nav/yol-verme-yukleme` |
+| 13 | Büyük küçüğe yol verir, aynı hedef kuralı, dağıtım merkezinde yan yana yükleme (`config/bays.yaml`) | ✅ `main` | PR #13 |
+| 14 | Depo modu uyumu: `plan_execution`/`robot_status` sözleşmesi, plan dışı hedeflerde durum, istek göndermeyen senaryo (`depot.yaml`) | ✅ `main` | PR #13 |
 | 15 | Kayıtlı harita (AMCL, `localization:=true`) modunda ölçüm | ✅ yapıldı (sonuç PROGRESS 2026-12-11) | — |
+| 16 | Hüseyin'in yeni dünyası ve robotlarına göre final düzeltmeleri: planlayıcı sınırı, `robots_scan` takılması, yayaya karşı kurtarma sırası, dar kapılara düz yaklaşma + kapı yavaş bölgeleri (K15–K18) | ⏳ PR | `gorev3-nav/final-duzeltmeler` |
 | — | Rapor işleri: RPP/MPPI ve planlayıcı karşılaştırması, metrik grafikleri | ⏸ ertelendi (sevde: sistem birleşince) | — |
 
 ## 2. Kararlar
@@ -45,6 +46,7 @@ cevaplar; yeni bir karar alınınca buraya bir satır eklenir.
 
 ### K4. Footprint: dikdörtgen, gövde + 3 cm
 - **Seçilen:** poligon footprint (heavy 1.06×0.81 m, agile 0.48×0.38 m); `robot_radius` = çevrel yarıçap (0.67 / 0.31).
+- **Güncelleme (Görev 1, 2026-12-18):** robotlar Panther / Jackal gövdeli → footprint heavy 0.87×0.91 m, agile 0.57×0.49 m (`robot_radius` 0.63 / 0.38; agile payı 2026-12-18'de 1 cm'e indi → 0.53×0.45 m, 0.35, bkz. K15); kapılar 0.80 ve 0.84 m. heavy'nin gövdesi (0.81 m) 0.84 m kapıya fiziksel olarak sığardı, planlayıcıyı footprint'in 0.87 m genişliği dışarıda tutuyor (`test_gates.py` denetler).
 - **Alternatif:** dairesel `robot_radius`.
 - **Neden:** ilk sürümde heavy dairesel (r 0.62) idi; daire 1.24 m genişlik varsayar, gerçek gövde 0.81 m. Dikdörtgen gerçeğe uygun, dar yolları gereksiz kapatmaz ve 0.70 m kapı farkını doğru verir. Inflation: heavy 1.10 m (geniş yolları tercih etsin), agile 0.70 m (dar yollar ucuz kalsın).
 
@@ -96,6 +98,29 @@ cevaplar; yeni bir karar alınınca buraya bir satır eklenir.
 ### K14. Tekrarlanabilir senaryo (PR #8)
 - **Seçilen:** `scenario_runner` + `config/scenarios/demo.yaml`: sim zamanına göre kargo istekleri ve yol kapatma/açma.
 - **Neden:** elle `ros2 topic pub` ile yapılan testler her seferinde farklı zamanda oluyordu; aynı senaryo + `nav_metrics` = karşılaştırılabilir koşu (rapor deneyleri bunun üstüne kurulacak).
+
+### K15. Dar kapılar: düz yaklaşma + yavaş bölge (2026-12-18, bilinen sorun 18)
+- **Sorun:** agile 0.80 m kafe kapısını ve 0.84 m koridor kapısını AMCL ile 4 denemede 2'şer kez geçti; kapı ağzında RPP "collision ahead". AMCL'in yan hatası (0.15–0.2 m) kapıdaki pay (0.155–0.175 m) kadar; robot kapıya çapraz geliyordu. (Görev 2'nin PR #20'si, `max_beams` 360, ile kapı çevresinde yan hata ort. 0.05 m; Görev 3'ün sim ölçümleri 60 ışınla yapıldı.)
+- **Seçilen:** (1) `plan_executor` her kapı geçişini kapı ekseninde iki pozla (kapının 1.5 m önü ve arkası, ikisi de geçiş yönüne bakar) düz sürdürür: `narrow_only` durağa girerken ve çıkarken, ayrıca düz çizgisi bir kapı çitini kesen bacaklarda (`gates.py`, kapılar `campus_layout.yaml` duvarlarından).
+- **Sim ölçümü 1 (2026-12-18, yalnız giriş pozu varken):** kafe girişi 3/4 (önce 2/4), çıkış 0/3: robot kapının ortasında 0.13 m yana kaymış, 20–30° dönmüş takıldı; AMCL hatası 0.02–0.07 m, yani sorun konum değil çapraz geçiş. Bu yüzden çıkışa da aynı düz geçiş eklendi. Koridor kapısı (doğrudan `navigate_to_pose`, kapı pozu yok) 2/4.
+- **Sim ölçümü 2 (giriş + çıkış düz geçiş):** kafe girişi 3/3, çıkışı 3/3, temas 0. Koridor kapısı agile payı 1 cm ile (çalışırken verildi) 4/4 kapıdan geçti, 3/4 hedefe vardı (biri kapının 2.3 m ötesinde takıldı). Bu yüzden agile footprint payı 3 cm → 1 cm (`robots.yaml`). Ayrıca iki koşuda agile'ın global costmap'inde kapı açıklığı eski LiDAR izleriyle tamamen dolu kaldı (haritada boş) ve planlayıcı 48 m dolaştı; global costmap temizlenince 8 m'lik kapı yolu geri geldi → `gate_clearer`: kapıya 15 m yakın, kapıdan geçebilen robotun global costmap'i en çok 15 s'de bir temizlenir (yerel costmap ve collision_monitor'a dokunmaz).
+- **Sim ölçümü 3 (dosyalar olduğu gibi):** kafe girişi 4/4, çıkışı 4/4 (temas 0); koridor 4/4, dolaşma yok, 1 hafif temas. Ayrıca `default_server_timeout` 200 ms (yük altında 20 ms'lik kabul süresi hedefleri kurtarmasız düşürüyordu). (2) İki kapıya %35 yavaş bölge (`speed_zones.yaml`): RPP'nin çarpışma kontrolü daha kısa mesafeye bakar, 1 Hz yeniden planlama LiDAR'ın gördüğü direkleri gövde gelmeden alır.
+- **Alternatif:** kapıyı açmak (heavy de girer, Görev 1 reddetti), MPPI (yoldan sapabilir, ama rapor karşılaştırmasına kadar ertelendi), AMCL'i iyileştirmek (Görev 2'nin işi, GNSS önerisi açık).
+- **Sınır:** koridor kapısı bir durağa ait değil (kısayol); orada yalnız yavaş bölge var. Ölçüm (4 deneme/kapı) Ubuntu'da tekrarlanacak.
+
+### K16. Kurtarma sırası: önce bekle (2026-12-18, bilinen sorun 17)
+- **Sorun:** heavy yemekhane durağında yaya `ped_6` ile ~100 s tıkandı, Nav2'nin Spin/BackUp kurtarmalarında 6 temas.
+- **Seçilen:** kendi BT'miz (`behavior_trees/navigate_to_pose_pedestrian_aware.xml`, Nav2 Jazzy varsayılanının kopyası): temizle → **5 s bekle** → 0.3 m geri → 5 s bekle → 90° dön. Varsayılan: temizle → dön → bekle → geri.
+- **Neden:** yaya kendiliğinden geçer; önce dönmek 0.87×0.91 m gövdeyi yayaya savuruyor. Yeniden planlama ve bağlam kurtarmaları aynı. Alternatif: yaya rotasını kaydırmak (Görev 1'in seçimi, dokunulmadı).
+
+### K17. Planlayıcı sınırları (2026-12-18, bilinen sorun 12)
+- **Seçilen:** `max_iterations` 1 M → 4 M, `max_planning_time` 2 → 5 s (Hüseyin'in ölçümü: heavy → yemekhane 4 M ile ~1.4 s).
+- **Neden:** gerçek ölçekli dünyada yamaçtaki sürülemeyen alan düz hattı kesiyor, A* geniş arıyor. Bedeli: gerçekten yol yoksa (heavy → bahçe) "yol yok" cevabı 5 s'ye kadar sürebilir.
+
+### K18. `robots_scan` takılırsa robot durmasın (2026-12-18, bilinen sorun 13)
+- **Sorun:** `robot_obstacle_scan` bir açılışta canlı ama yayınsız kaldı, `collision_monitor` "invalid source" ile iki robotu durdurdu.
+- **Seçilen:** `collision_monitor`'da `robots` kaynağı `source_timeout: 0.0` (Jazzy: bu kaynak hiç "geçersiz" sayılmaz; gerçek LiDAR kaynağı 1 s ile korumaya devam eder). Düğüm: zamanlayıcı duvar saatinde (geç başlayan `/clock` onu durduramaz), kendi TF'i yokken de boş tarama yayınlar ve bunu loglar.
+- **Bedeli:** düğüm gerçekten durursa `collision_monitor` diğer robotun son görülen yerini tutar (costmap'teki `robots_layer` da öyle); LiDAR, traffic_manager ve costmap'ler korumaya devam eder.
 
 ## 3. Açık konular
 

@@ -81,6 +81,12 @@ Yürütücü (Görev 4, H6) bunu şöyle Nav2'ye çevirir:
 
 1. Her `PlanStop.location` adı `campus_layout.yaml` `locations[ad].pose` ile `[x, y, yaw]`'a çevrilir.
 2. Ardışık **aynı konumdaki** duraklar tek waypoint olur (ör. aynı yerde iki pickup).
+2b. Dar kapı geçişleri düz sürülür (2026-12-18, bilinen sorun 18): her geçiş için kapı ekseninde, kapının 1.5 m
+   önünde ve 1.5 m arkasında, ikisi de geçiş yönüne bakan **iki kapı pozu** eklenir. Kapının arkasındaki durağa
+   (`narrow_only`, ör. `garden_cafe`) girerken ve (son durak değilse) çıkarken; ayrıca düz çizgisi bir kapının
+   çitini kesen her bacakta, robot kapıya sığıyorsa. Kapılar `campus_layout.yaml` `walls`'tan bulunur (`gates.py`). Bu pozlar durak değildir:
+   `current_stop` sıradaki gerçek durağı gösterir, `missed_stops`'a girmez, 1 yeniden denemeden sonra atlanır.
+   Kapatmak için `plan_executor` parametresi `gate_approach:=false`.
 3. `/<robot_id>/follow_waypoints` aksiyonuna `poses: PoseStamped[]` (`frame_id: map`) gönderilir.
 4. Feedback `current_waypoint` = şu anki durak indeksi; sonuçta `missed_waypoints` (Jazzy: `WaypointStatus[]`, hata kodu ile) atlanan duraklardır → Görev 4 yeniden atar.
 5. Durakta yükleme/boşaltma süresi şimdilik `waypoint_pause_duration: 2000` ms (Nav2 parametresi); farklı süre gerekiyorsa yürütücü waypoint başına ayrı `navigate_to_pose` kullanır.
@@ -130,7 +136,8 @@ Robot boyutu değişirse (Görev 1, URDF) `body`, `robot_radius` ve `footprint` 
 
 ## 5. Robotların birbirini görmesi (madde 1)
 
-heavy'nin LiDAR'ı 0.68 m'de, agile'ın üst yüzeyi ~0.23 m'de: heavy agile'ı **göremez**.
+heavy'nin LiDAR'ı 0.51 m'de (Panther), agile'ın (Jackal) gövdesi ondan alçak ve kargo sepeti LiDAR'a görünmez:
+heavy agile'ı **göremez**. (Kutu robotlarda 0.68 m / ~0.23 m idi.)
 Çözüm: `robot_obstacle_scan` her robot için diğerlerinin TF pozundan sanal bir tarama (`/<ns>/robots_scan`)
 üretir; iki costmap'te ayrı bir `ObstacleLayer` (`robots_layer`) bunu işler. Katmanın kendi ızgarası
 olduğu için her güncellemede tüm daireyi temizler (eski robot konumu kalmaz) ama LiDAR katmanındaki
@@ -151,8 +158,8 @@ gerçek engelleri silmez. `robot_awareness:=false` ile kapatılır.
    noktası (robotun bulunduğu yerden başlayan planlar; Görev 4'ün mesafe sorguları sayılmaz). Bekleyen robot hedefe
    6 m'den uzaksa yürümeye devam eder.
 
-**Yükleme noktaları (`config/bays.yaml`):** dağıtım merkezinde heavy (−11.0, −10.2), agile (−8.0, −10.5), yan yana, 3 m
-arayla. `campus_layout.yaml`'da `bays` varsa o geçerli (Görev 1). Sadece `plan_executor`'dan geçen duraklar için.
+**Yükleme noktaları (`config/bays.yaml`):** dağıtım merkezinde heavy (−61.0, 91.2), agile (−58.0, 91.5), yan yana, 3 m
+arayla (gerçek ölçekli dünya; şematik dünyadaki (−11.0, −10.2) / (−8.0, −10.5) `legacy/schematic_world/`'da). `campus_layout.yaml`'da `bays` varsa o geçerli (Görev 1). Sadece `plan_executor`'dan geçen duraklar için.
 Görev 4'ün depo modu kendi pozlarını doğrudan `navigate_to_pose` ile kullanır: depo (heavy) durağın 2.5 m soluna,
 binadan ≥2.5 m (dağıtım merkezinde ≈(−12.5, −9.5)), taşıyıcı (agile) 2.5 m sağına (≈(−7.5, −10.5)). İki düzen aynı
 fikirde (heavy solda, agile sağda); agile'ın `plan_executor` ile dağıtım merkezine dönüşü (−8.0, −10.5)'e gider, yükleme
@@ -166,14 +173,14 @@ Bekleme Nav2 hedefini iptal etmez; robot sadece durur. Bu yüzden `progress_chec
 
 İki robotun da footprint'i dikdörtgen poligon (gövde + 3 cm). Planlayıcı (SmacPlanner2D) ve RPP bunu kullanır:
 heavy'nin (Panther) iç yarıçapı 0.435 m, yani en az 0.87 m boşluk ister ve 0.80 m bahçe kapısından **hiç plan
-üretmez** (`ComputePathToPose` hata 207). agile (Jackal, iç yarıçap 0.245 m) geçer. (2026-12-18'e kadar kutu
+üretmez** (`ComputePathToPose` hata 207). agile (Jackal, iç yarıçap 0.225 m: gövde + 1 cm, 2026-12-18) geçer. (2026-12-18'e kadar kutu
 robotlar: 0.405 / 0.19 m, kapı 0.70 m.) Görev 4 bunu `narrow_only` yerine kullanabilir:
 plan yok ⇒ `math.inf`. Inflation: heavy 1.10 m (geniş yollar tercih), agile 0.70 m (dar yollar ucuz).
 
 ## 8. Yürüyen öğrenciler (madde 4)
 
 - Robotlar yayaları **sadece LiDAR ile** görür (local + global costmap obstacle_layer, 1 Hz yeniden planlama, RPP çarpışma kontrolü).
-- `collision_monitor` (Nav2) son güvenlik katmanı: footprint'i mevcut hızla ileri simüle eder, temasa `collision_time` kala yavaşlatır/durdurur (LiDAR + `robots_scan`).
+- `collision_monitor` (Nav2) son güvenlik katmanı: footprint'i mevcut hızla ileri simüle eder, temasa `collision_time` kala yavaşlatır/durdurur (LiDAR + `robots_scan`). `robots_scan` kaynağında `source_timeout: 0.0`: bu yardımcı kaynak takılırsa robot durdurulmaz (2026-12-18, bilinen sorun 13); kurtarma sırası önce bekle, sonra geri, en son dön (`behavior_trees/`, bilinen sorun 17).
 - Test aracı: `ros2 launch campus_delivery_navigation pedestrians.launch.py` → `config/pedestrians.yaml`'daki 6 öğrenci
   (r 0.25 m, 1.7 m silindir, 0.7–1.2 m/s, gidip gelir). `attentive: false` olanlar (ped_2, ped_3, ped_6) robotu fark etmez,
   sadece gövdesine girmeden durur; kaçmak robotun işi. Gazebo servisleri `/world/south_campus/{create,set_pose}` köprülenir.
@@ -213,7 +220,8 @@ beklemez, sim saati başlar başlamaz sayar.
 `speed_zone_manager`, `config/speed_zones.yaml`'daki etkin bölgeleri `/speed_filter_mask` olarak yayınlar (hücre değeri =
 `max_vel_x`'in yüzdesi). Global costmap'teki Nav2 `SpeedFilter` robot bölgedeyken `/<ns>/speed_limit` yayınlar, RPP hızını sınırlar.
 Örtüşen bölgelerde düşük olan geçerli. Bölgeler: `campus_square` %60, `distribution_center` %40, `student_center_entrance` %50,
-`dining_hall_entrance` %50, `library_entrance` %50 (başta kapalı). Çalışırken `/fleet/speed_zones` ile `enable:<id>` / `disable:<id>`.
+`dining_hall_entrance` %50, `library_entrance` %50 (başta kapalı), dar kapılar `garden_gate` ve `dorm_corridor_gate` %35
+(2026-12-18; kapı çevresinde 5 × 3 m, agile 0.21 m/s). Çalışırken `/fleet/speed_zones` ile `enable:<id>` / `disable:<id>`.
 
 Ek olarak `collision_monitor` içindeki `SlowNear` dairesi (heavy 1.3 m, agile 0.7 m; `robots.yaml` `slowdown_radius`) içinde
 en az 4 nokta varsa (yaya, diğer robot, dar geçitte duvar) hız yarıya düşer.
