@@ -44,6 +44,7 @@ NODES = [
      [('cmd_vel', 'cmd_vel_nav'), ('cmd_vel_smoothed', 'cmd_vel')]),
 ]
 SMOOTHER_IN_GATED = ('cmd_vel', 'cmd_vel_gated')
+BT_NAV_TO_POSE = 'navigate_to_pose_pedestrian_aware.xml'
 
 
 def render_params(ns: str, values: dict) -> str:
@@ -54,6 +55,9 @@ def render_params(ns: str, values: dict) -> str:
     # Nodes run in /<ns>, so parameter keys must be rooted at the namespace
     # (same as nav2's RewrittenYaml root_key), e.g. heavy: {controller_server: ...}.
     params = {ns: yaml.safe_load(text)}
+    # our behavior tree: wait for pedestrians before backing up / spinning (known issue 17)
+    params[ns]['bt_navigator']['ros__parameters']['default_nav_to_pose_bt_xml'] = \
+        os.path.join(share, 'behavior_trees', BT_NAV_TO_POSE)
     out = os.path.join(tempfile.gettempdir(), f'campus_delivery_nav2_{ns}.yaml')
     with open(out, 'w') as f:
         yaml.safe_dump(params, f, sort_keys=False)

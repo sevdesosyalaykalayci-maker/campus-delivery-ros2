@@ -5,6 +5,9 @@ plan_executor: run Task 4's multi-stop plans with Nav2 (item 6).
         -> stop names -> poses (campus_layout.yaml locations; a location's ``bays.<robot>``
            pose wins over its ``pose`` so two robots at one place do not queue; consecutive
            stops at the same place are merged into one waypoint)
+        -> a stop behind a narrow gate (``narrow_only``) gets a straight approach: a pose in
+           front of the gate before it and one behind the gate (facing out) after it
+           (gates.py; parameters gate_approach, gate_approach_dist)
         -> /<robot_id>/follow_waypoints (nav2_msgs/action/FollowWaypoints, frame "map";
            waypoint_follower waits 2 s at every waypoint = load / unload)
 
@@ -30,6 +33,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from action_msgs.msg import GoalStatus, GoalStatusArray
 from ament_index_python.packages import get_package_share_directory
 from campus_delivery_interfaces.msg import DeliveryPlan, PlanStop, RobotStatus
+from campus_delivery_navigation.gates import gate_approaches
 from geometry_msgs.msg import PoseStamped
 from nav2_msgs.action import FollowWaypoints
 import rclpy
@@ -48,6 +52,7 @@ class Waypoint:
     location: str
     pose: Pose2D
     stops: List[int] = field(default_factory=list)   # indices into the plan's stops
+    aux: bool = False        # gate approach pose, not a stop (never "missed")
 
 
 def robot_locations(layout_locations: Dict[str, dict], robot: str,
@@ -80,6 +85,39 @@ def plan_to_waypoints(stop_locations: Sequence[str],
         else:
             out.append(Waypoint(name, tuple(locations[name]), [i]))
     return out
+
+
+def add_gate_approaches(waypoints: Sequence[Waypoint],
+                        approaches: Dict[str, Tuple[Pose2D, Pose2D]]) -> List[Waypoint]:
+    """
+    Wrap every stop at a location in ``approaches`` in its gate poses.
+
+    The gate's outside pose goes before the stop, its inside pose (facing out) after it;
+    no inside pose after the last waypoint (nothing to leave for).
+    """
+    out: List[Waypoint] = []
+    for k, w in enumerate(waypoints):
+        gate = approaches.get(w.location)
+        if gate is None or w.aux:
+            out.append(w)
+            continue
+        outside, inside = gate
+        out.append(Waypoint(f'{w.location}:gate_in', tuple(outside), [], aux=True))
+        out.append(w)
+        if k < len(waypoints) - 1:
+            out.append(Waypoint(f'{w.location}:gate_out', tuple(inside), [], aux=True))
+    return out
+
+
+def target_index(waypoints: Sequence[Waypoint], i: int) -> int:
+    """Index of the stop the robot is heading for at waypoint i (skips gate poses)."""
+    for k in range(max(i, 0), len(waypoints)):
+        if not waypoints[k].aux:
+            return k
+    for k in range(min(i, len(waypoints)) - 1, -1, -1):
+        if not waypoints[k].aux:
+            return k
+    return 0
 
 
 # action_msgs/GoalStatus STATUS_ACCEPTED, STATUS_EXECUTING, STATUS_CANCELING
@@ -125,7 +163,8 @@ class PlanExecutor(Node):
             get_package_share_directory('campus_delivery_gazebo'), 'config',
             'campus_layout.yaml')
         with open(layout_file) as f:
-            layout_locations = yaml.safe_load(f)['locations']
+            layout = yaml.safe_load(f)
+        layout_locations = layout['locations']
         bays_file = self.declare_parameter('bays_file', '').value or os.path.join(
             get_package_share_directory('campus_delivery_navigation'), 'config', 'bays.yaml')
         extra = {}
@@ -133,6 +172,12 @@ class PlanExecutor(Node):
             with open(bays_file) as f:
                 extra = (yaml.safe_load(f) or {}).get('bays', {}) or {}
         self.locations = {r: robot_locations(layout_locations, r, extra) for r in self.robots}
+        # straight approach through narrow gates (known issue 18); false = old behaviour
+        self.gate_approach = bool(self.declare_parameter('gate_approach', True).value)
+        gate_dist = float(self.declare_parameter('gate_approach_dist', 1.5).value)
+        self.approaches = gate_approaches(layout, gate_dist) if self.gate_approach else {}
+        for place, (outside, inside) in self.approaches.items():
+            self.get_logger().info(f'gate approach for {place}: in {outside}, out {inside}')
         for place, per_robot in extra.items():
             self.get_logger().info(f'bays at {place}: {per_robot}')
         self.max_retries = int(self.declare_parameter('max_retries', 3).value)
@@ -176,7 +221,9 @@ class PlanExecutor(Node):
             self.exec.pop(r, None)
             return
         try:
-            wps = plan_to_waypoints([s.location for s in plan.stops], self.locations[r])
+            wps = add_gate_approaches(
+                plan_to_waypoints([s.location for s in plan.stops], self.locations[r]),
+                self.approaches)
         except KeyError as e:
             self.get_logger().error(f'[{r}] plan rejected: {e}')
             return
@@ -243,14 +290,21 @@ class PlanExecutor(Node):
         i = failed[0] if failed else ex.current_wp
         ex.attempts[i] = ex.attempts.get(i, 0) + 1
         nxt = i
-        if ex.attempts[i] > self.max_retries:
-            ex.missed.append(i)
+        # a gate pose is only a help: one retry, then straight on to the stop
+        limit = min(1, self.max_retries) if ex.waypoints[i].aux else self.max_retries
+        if ex.attempts[i] > limit:
+            if not ex.waypoints[i].aux:     # a skipped gate pose is not a missed stop
+                ex.missed.append(i)
             nxt = i + 1
+            # stop given up (e.g. gate closed): its gate exit pose is pointless too
+            if (nxt < len(ex.waypoints) and ex.waypoints[nxt].aux
+                    and ex.waypoints[nxt].location == f'{ex.waypoints[i].location}:gate_out'):
+                nxt += 1
             self.get_logger().warn(f'[{r}] giving up stop(s) {ex.waypoints[i].stops} '
                                    f'at {ex.waypoints[i].location}')
         else:
             self.get_logger().warn(f'[{r}] {ex.waypoints[i].location} failed, retry '
-                                   f'{ex.attempts[i]}/{self.max_retries} in '
+                                   f'{ex.attempts[i]}/{limit} in '
                                    f'{self.retry_delay:.0f} s')
         if nxt >= len(ex.waypoints):
             ex.current_wp = len(ex.waypoints)
@@ -270,7 +324,7 @@ class PlanExecutor(Node):
     def _report(self, r, ex: Execution):
         data = {
             'plan': ex.plan_no, 'state': ex.state,
-            'current_stop': ex.waypoints[min(ex.current_wp, len(ex.waypoints) - 1)].stops[0]
+            'current_stop': ex.waypoints[target_index(ex.waypoints, ex.current_wp)].stops[0]
             if ex.state == 'running' else None,
             'stops': [f'{"P" if s.action == PlanStop.PICKUP else "D"}:{s.request_id}'
                       f'@{s.location}' for s in ex.plan.stops],
@@ -302,7 +356,7 @@ class PlanExecutor(Node):
                     msg.state = RobotStatus.IDLE
             else:
                 msg.state = RobotStatus.BLOCKED if self.yielding[r] else RobotStatus.NAVIGATING
-                wp = ex.waypoints[min(ex.current_wp, len(ex.waypoints) - 1)]
+                wp = ex.waypoints[target_index(ex.waypoints, ex.current_wp)]
                 msg.current_target_location = wp.location
                 msg.onboard_request_ids = onboard_after(
                     [(s.action, s.request_id) for s in ex.plan.stops], wp.stops[0])

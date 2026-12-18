@@ -116,3 +116,19 @@ def test_pedestrian_attention():
     # next step would be inside the body: nobody walks through a robot
     assert not may_step((-0.6, 0.0), (0.2, 0.0), False, robot, 0.25, 1.2)
     assert may_step((5.0, 5.0), (5.5, 5.0), True, robot, 0.25, 1.2)
+
+
+def test_gate_approaches_wrap_the_stop_behind_the_gate():
+    from campus_delivery_navigation.plan_executor import add_gate_approaches, target_index
+    locs = {'dc': (0.0, 0.0, 0.0), 'cafe': (10.0, 0.0, 0.0), 'lib': (5.0, 5.0, 0.0)}
+    gate = {'cafe': ((7.0, 0.0, 0.0), (9.0, 0.0, math.pi))}
+    wps = add_gate_approaches(plan_to_waypoints(['dc', 'cafe', 'lib'], locs), gate)
+    assert [w.location for w in wps] == ['dc', 'cafe:gate_in', 'cafe', 'cafe:gate_out', 'lib']
+    assert [w.aux for w in wps] == [False, True, False, True, False]
+    assert wps[1].stops == [] and wps[2].stops == [1]
+    # status / plan_execution name the real stop while driving to a gate pose
+    assert [target_index(wps, i) for i in range(5)] == [0, 2, 2, 4, 4]
+    # nothing to leave for after the last stop
+    last = add_gate_approaches(plan_to_waypoints(['dc', 'cafe'], locs), gate)
+    assert [w.location for w in last] == ['dc', 'cafe:gate_in', 'cafe']
+    assert target_index(last, 3) == 2

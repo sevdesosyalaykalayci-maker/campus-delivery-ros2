@@ -1,0 +1,101 @@
+import math
+import os
+
+from campus_delivery_navigation.gates import (approach_poses, Gate, gate_approaches,
+                                              gates_from_walls, nearest_gate)
+import pytest
+import yaml
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def _layout():
+    with open(os.path.join(HERE, '..', '..', 'campus_delivery_gazebo', 'config',
+                           'campus_layout.yaml')) as f:
+        return yaml.safe_load(f)
+
+
+def _wall_clearance(p, walls):
+    """Free distance from p to the nearest wall surface."""
+    best = math.inf
+    for x1, y1, x2, y2, t, *_ in walls.values():
+        dx, dy = x2 - x1, y2 - y1
+        L2 = dx * dx + dy * dy
+        s = max(0.0, min(1.0, ((p[0] - x1) * dx + (p[1] - y1) * dy) / L2)) if L2 else 0.0
+        best = min(best, math.hypot(p[0] - x1 - s * dx, p[1] - y1 - s * dy) - t / 2)
+    return best
+
+
+def test_gate_between_two_wall_pieces():
+    walls = {'yard_mx1': [0.0, 0.0, 2.0, 0.0, 0.2, 1.0],
+             'yard_mx2': [3.0, 0.0, 5.0, 0.0, 0.2, 1.0],
+             'other': [0.0, 5.0, 5.0, 5.0, 0.2, 1.0]}
+    (g,) = gates_from_walls(walls)
+    assert g.name == 'yard'
+    assert g.center == pytest.approx((2.5, 0.0))
+    assert g.gap == pytest.approx(0.8)
+    assert abs(g.normal[0]) < 1e-9 and abs(abs(g.normal[1]) - 1.0) < 1e-9
+
+
+def test_approach_poses_face_the_gate_from_outside_and_leave_it_facing_out():
+    g = Gate('g', (0.0, 0.0), (0.0, -1.0), 0.8)          # normal sign does not matter
+    outside, inside = approach_poses(g, (0.5, 3.0), 1.5)  # the stop is north of the gate
+    assert outside[:2] == pytest.approx((0.0, -1.5))
+    assert outside[2] == pytest.approx(math.pi / 2)       # facing north, into the yard
+    assert inside[:2] == pytest.approx((0.0, 1.5))
+    assert inside[2] == pytest.approx(-math.pi / 2)       # facing south, out of the yard
+
+
+def test_nearest_gate_respects_max_distance():
+    g = Gate('g', (10.0, 0.0), (1.0, 0.0), 0.8)
+    assert nearest_gate((12.0, 0.0), [g], 6.0) is g
+    assert nearest_gate((30.0, 0.0), [g], 6.0) is None
+    assert nearest_gate((0.0, 0.0), [], 6.0) is None
+
+
+def test_world_gates_are_agile_only():
+    layout = _layout()
+    gates = gates_from_walls(layout['walls'])
+    assert {g.name for g in gates} >= {'garden_cafe', 'dorm_corridor_gate'}
+    with open(os.path.join(HERE, '..', 'config', 'robots.yaml')) as f:
+        robots = yaml.safe_load(f)
+
+    def footprint_width(ns):          # narrowest side of the Nav2 footprint
+        fp = yaml.safe_load(robots[ns]['footprint'])
+        return 2 * min(min(abs(x), abs(y)) for x, y in fp)
+    for g in gates:
+        # the planner keeps heavy out (its body alone, 0.81 m, would fit the 0.84 m gate)
+        assert footprint_width('agile') + 0.2 < g.gap < footprint_width('heavy')
+
+
+def test_every_narrow_only_stop_gets_a_free_straight_approach():
+    layout = _layout()
+    approaches = gate_approaches(layout, 1.5)
+    narrow = [n for n, e in layout['locations'].items() if e.get('narrow_only')]
+    assert narrow and set(approaches) == set(narrow)
+    for name, (outside, inside) in approaches.items():
+        stop = layout['locations'][name]['pose']
+        # outside pose is farther from the stop than the inside pose
+        assert math.dist(outside[:2], stop[:2]) > math.dist(inside[:2], stop[:2])
+        # both poses leave room for agile's footprint (circumscribed 0.38 m) + margin
+        for p in (outside, inside):
+            assert _wall_clearance(p, layout['walls']) > 0.38 + 0.5
+
+
+def _inside(p, poly):
+    x, y, inside = p[0], p[1], False
+    for (x1, y1), (x2, y2) in zip(poly, poly[1:] + poly[:1]):
+        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+            inside = not inside
+    return inside
+
+
+def test_every_gate_has_an_enabled_slow_zone_around_it():
+    layout = _layout()
+    with open(os.path.join(HERE, '..', 'config', 'speed_zones.yaml')) as f:
+        zones = [z for z in yaml.safe_load(f)['zones'].values() if z['enabled']]
+    for g in gates_from_walls(layout['walls']):
+        outside, inside = approach_poses(g, (g.center[0] + g.normal[0],
+                                             g.center[1] + g.normal[1]), 1.5)
+        for p in (g.center, outside, inside):
+            assert any(_inside(p, z['polygon']) and z['percent'] <= 50 for z in zones), g.name
