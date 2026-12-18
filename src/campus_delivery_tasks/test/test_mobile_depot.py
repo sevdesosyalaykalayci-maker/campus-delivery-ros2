@@ -292,11 +292,13 @@ def test_reload_at_last_stop_keeps_the_stop():
     assert all_delivered(plan, pending)
     assert [t.depot_stop for t in plan.tours].count(0) >= 2
 
+
 def test_dynamic_loop_delivers_everything():
     """Offline version of the node's dynamic mode: parcels arrive, replan at each reload."""
     import os
     import yaml
-    from campus_delivery_tasks.mobile_depot import build_planner, ParcelGenerator, replan_from
+    from campus_delivery_tasks.mobile_depot import (build_planner, delivery_candidates,
+                                                    ParcelGenerator, replan_from)
     here = os.path.dirname(os.path.abspath(__file__))
     with open(os.path.join(here, '..', 'config', 'mobile_depot_dynamic.yaml')) as f:
         mission = yaml.safe_load(f)
@@ -305,7 +307,7 @@ def test_dynamic_loop_delivers_everything():
         layout = yaml.safe_load(f)
     dyn = mission['dynamic']
     planner, _ = build_planner(mission, layout, time_limit_s=0.2)
-    gen = ParcelGenerator(sorted(layout['locations']), dyn['seed'])
+    gen = ParcelGenerator(delivery_candidates(layout), dyn['seed'])
     pending, t, pos, nxt, done = gen.make(dyn['initial_parcels']), 0.0, 'distribution_center', \
         dyn['every_s'], []
 
@@ -331,3 +333,100 @@ def test_dynamic_loop_delivers_everything():
         pending = [d for d in pending if d.delivery_id not in ids]
         done += ids
     assert sorted(done) == sorted(f'P{i}' for i in range(1, dyn['max_parcels'] + 1))
+
+
+def _campus():
+    import os
+    import yaml
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, '..', 'config', 'mobile_depot_dynamic.yaml')) as f:
+        mission = yaml.safe_load(f)
+    with open(os.path.join(here, '..', '..', 'campus_delivery_gazebo', 'config',
+                           'campus_layout.yaml')) as f:
+        layout = yaml.safe_load(f)
+    return mission, layout
+
+
+def test_pinned_parcels_stay_in_first_tour():
+    """Parcels already on board are delivered in the first tour, after the top-up."""
+    sched = [DepotStop('mid', 0.0)]
+    ds = deliveries(['w1', 'e1', 'e2', 'w2', 'm1'])
+    plan = MobileDepotPlanner(sched, carrier(start_location='e3'), DIST, LOCS).plan(
+        ds, pinned=['D0', 'D3'])
+    assert all_delivered(plan, ds)
+    first = {d.delivery_id for d in plan.tours[0].deliveries}
+    assert {'D0', 'D3'} <= first and len(first) <= 3
+    with pytest.raises(ValueError):
+        MobileDepotPlanner(sched, carrier(capacity=1), DIST, LOCS).plan(ds, pinned=['D0', 'D3'])
+
+
+def test_top_up_when_the_depot_is_on_the_way():
+    """Carrier at m1 with one parcel for e1; depot parked at mid holds one for e2."""
+    from campus_delivery_tasks.mobile_depot import check_top_up
+    planner = MobileDepotPlanner([DepotStop('mid', 0.0)], carrier(), DIST, LOCS)
+    on_board, at_depot = [Delivery('A', 'e1')], [Delivery('B', 'e2')]
+    chk = check_top_up(planner, on_board, at_depot, 'm1', 100.0)
+    assert chk.reload and chk.extra == ['B']
+    assert chk.gain_s > 30.0
+    first = chk.plan.tours[0]
+    assert first.depot_location == 'mid'
+    assert {d.delivery_id for d in first.deliveries} == {'A', 'B'}
+    # continue = m1 -> e1, back to mid, -> e2 ; top up = m1 -> mid -> e1 -> e2
+    cont = 100 + DIST('m1', 'e1') + 5 + DIST('e1', 'mid') + 10 + DIST('mid', 'e2') + 5
+    assert chk.continue_finish_s == pytest.approx(cont, abs=1e-6)
+
+
+def test_no_top_up_for_a_long_detour():
+    """The depot is far west and the on-board parcel is next door: carry on."""
+    from campus_delivery_tasks.mobile_depot import check_top_up
+    planner = MobileDepotPlanner([DepotStop('west', 0.0)], carrier(), DIST, LOCS)
+    chk = check_top_up(planner, [Delivery('A', 'e2')], [Delivery('B', 'w1')], 'e1', 0.0)
+    assert not chk.reload
+    assert [d.delivery_id for d in chk.continue_order] == ['A']
+    # nothing on the depot: never turn back
+    chk = check_top_up(planner, [Delivery('A', 'e2')], [], 'e1', 0.0)
+    assert not chk.reload and chk.plan is None
+
+
+def test_top_up_respects_the_margin():
+    """A gain smaller than min_gain_s is not worth turning back for."""
+    from campus_delivery_tasks.mobile_depot import check_top_up
+    planner = MobileDepotPlanner([DepotStop('mid', 0.0)], carrier(), DIST, LOCS)
+    chk = check_top_up(planner, [Delivery('A', 'e1')], [Delivery('B', 'e2')], 'm1', 0.0)
+    assert chk.reload
+    chk = check_top_up(planner, [Delivery('A', 'e1')], [Delivery('B', 'e2')], 'm1', 0.0,
+                       min_gain_s=chk.gain_s + 1.0)
+    assert not chk.reload
+
+
+def test_delivery_candidates_and_random_deliveries():
+    from campus_delivery_tasks.mobile_depot import build_planner, delivery_candidates
+    mission, layout = _campus()
+    cands = delivery_candidates(layout)
+    assert 'distribution_center' not in cands
+    assert 'garden_cafe' in cands and len(cands) == len(layout['locations']) - 1
+    mission = {**mission, 'random_deliveries': {'count': 6, 'seed': 2}}
+    _, ds = build_planner(mission, layout)
+    assert [d.delivery_id for d in ds] == [f'R{i}' for i in range(1, 7)]
+    assert all(d.location in cands for d in ds)
+    _, again = build_planner(mission, layout)
+    assert ds == again                      # the seed makes it repeatable
+
+
+def test_simulated_top_up_saves_time():
+    """Offline dynamic mission (seed 4, 15 parcels): topping up on the way pays off."""
+    from campus_delivery_tasks.mobile_depot import (build_planner, delivery_candidates,
+                                                    ParcelGenerator, simulate)
+    mission, layout = _campus()
+    planner, _ = build_planner(mission, layout)
+    gen = ParcelGenerator(delivery_candidates(layout), 4)
+    parcels = [(0.0, d) for d in gen.make(5)] + [
+        (20.0 * (i + 1), d) for i, d in enumerate(gen.make(10))]
+    plain = simulate(planner, parcels, top_up=False)
+    smart = simulate(planner, parcels, top_up=True)
+    ids = sorted(d.delivery_id for _, d in parcels)
+    assert sorted(plain.delivered) == ids and sorted(smart.delivered) == ids
+    assert smart.top_ups >= 1
+    assert smart.finish_s < plain.finish_s - 60.0
+    for r in (plain, smart):
+        assert r.reloads >= len(ids) / planner.cfg.capacity
