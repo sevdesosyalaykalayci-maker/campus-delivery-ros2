@@ -1,0 +1,15 @@
+# Geographic frame of the simulated South Campus (Görev 1), read by the offline tools in tools/.
+# x = east, y = north (ENU, REP-103), metres.  See docs/KAMPUS_PLANI.md.
+
+# Origin: centre of the South Square (Güney Meydan) = the node where its five footpaths meet
+# (OpenStreetMap node 1745943277).
+origin: {lat: 41.0835749, lon: 29.0525287}
+
+# Simulated area in the frame above (the Phase 2 world boundary): the square, Perkins /
+# Anderson / Rektörlük, the road down past the Rektörlük, Güney Yemekhane and the
+# switchback road down to y = -215 m.
+window: {x_min: -240.0, x_max: 90.0, y_min: -215.0, y_max: 100.0}
+
+# Area downloaded from OpenStreetMap: [south, west, north, east] in degrees
+# (window + margin; tools/osm_fetch.py).
+osm_bbox: [41.0795, 29.0455, 41.0862, 29.0560]

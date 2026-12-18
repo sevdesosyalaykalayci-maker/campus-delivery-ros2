@@ -4,6 +4,7 @@ map_quality: score saved maps against the ground-truth world (tolerant IoU, see 
 ros2 run campus_delivery_slam map_quality ~/campus_delivery_maps/deneyA
 ros2 run campus_delivery_slam map_quality ~/campus_delivery_maps/deneyA --tol 0.1 --png figs/
 ros2 run campus_delivery_slam map_quality --export-plan ~/campus_delivery_maps/plan/campus
+ros2 run campus_delivery_slam map_quality --export-plan maps/campus --plan-resolution 0.1
 
 For a folder written by save_maps.sh it scores campus.yaml (merged map, frame "map") and
 <ns>.yaml (robot map, frame <ns>/map: moved to "map" by the robot's spawn position).
@@ -59,6 +60,8 @@ def main():
     ap.add_argument('maps', nargs='*', help='map .yaml files or save_maps.sh folders')
     ap.add_argument('--export-plan', metavar='PREFIX',
                     help='write the perfect map of the world plan to PREFIX.pgm/.yaml')
+    ap.add_argument('--plan-resolution', type=float, default=0.05,
+                    help='cell size of --export-plan [m] (0.1 for the real-scale campus)')
     ap.add_argument('--tol', type=float, default=0.15, help='match tolerance [m]')
     ap.add_argument('--layout', default=os.path.join(
         get_package_share_directory('campus_delivery_gazebo'), 'config', 'campus_layout.yaml'))
@@ -69,7 +72,7 @@ def main():
     if a.export_plan:
         prefix = os.path.expanduser(a.export_plan)
         os.makedirs(os.path.dirname(prefix) or '.', exist_ok=True)
-        save_map(*plan_grid(layout), prefix)
+        save_map(*plan_grid(layout, a.plan_resolution), prefix)
         print(f'plan map -> {prefix}.pgm/.yaml')
     files = []
     for m in a.maps:

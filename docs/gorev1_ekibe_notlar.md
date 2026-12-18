@@ -1,0 +1,75 @@
+# Görev 1'den ekibe notlar
+
+Görev 1 (dünya + robotlar) çalışırken başka görevlerin alanına giren bulgular. Her not: ne
+görüldü, nasıl ölçüldü, Görev 1 ne yaptı, sizin için öneri. **Sizin ayar dosyalarınıza
+dokunulmadı;** öneriler en fazla tek koşuda denendi, karar sahibinde. Günlük:
+[PROGRESS.md](PROGRESS.md).
+
+## 2026-12-17 — Kayıtlı haritada lokalizasyon (Görev 2: `amcl.yaml`, Görev 3: kafe kapısı)
+
+**Ne görüldü.** Küçük dünyanın ilk hâlinde (x −80…90) dört uçtan uca koşu (kayıtlı harita +
+AMCL, demo senaryosu, 14 yaya, headless, bu dizüstü; ayrıntı
+[KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.6):
+
+- **heavy**, her koşuda depodan Rektörlük'e giden batı yolunda, göbekli kavşak çevresinde
+  (≈ x −55…−60, y 25…−8) konumunu kaybetti. Gazebo'daki gerçek konum ile AMCL tahmini birlikte
+  kaydedildi: ~50 m'lik yolda fark 1 m'den 6 m'ye çıktı, sonra filtre 37–47 m öteye yanlış
+  yakınsadı; ardından bütün hedefler düştü. Robot devrilmemişti, yakında yaya yoktu.
+- **agile**, iki koşuda 0.70 m'lik kafe bahçesi kapısından geçemedi. Kapı önünde takıldığı
+  sırada konum hatası 1–1.5 m idi; agile'ın bu kapıdan sığması için hata ~0.16 m'nin altında olmalı (bilinen sorun 9
+  ile aynı tür). 5. ve 6. koşularda kapıdan sorunsuz geçti (kapının 3 m yakınında hata ort. 0.2 m;
+  4. koşuda ort. 0.6, en çok 1.7 m), yani koşudan koşuya değişiyor.
+
+**Dünya tarafındaki neden ve Görev 1'in düzeltmesi.** Pencere küçültülürken üreteç kenara değen
+duvar ve merdivenleri kırpmak yerine tamamen atıyordu. Batı yolunun yanındaki 3 merdiven ve 1 duvar
+(x −63…−84, y 0…48) haritadan da dünyadan da çıkmıştı: (−57, 15) çevresinde 20 m içinde (heavy'nin
+LiDAR menzili) dolu hücre geniş dünyada 218, küçük dünyada 67 idi. Düzeltme (aynı gün):
+
+- `build_layout.py` duvar ve merdivenleri pencere kenarında kırpıyor (`clip_line_to_window`).
+- Pencere batıya 20 m açıldı: x −100…90 (190 × 180 m). Anderson Hall'un doğu kısmı ve batı
+  yolunun yanındaki merdiven ve çitler artık içeride. Aynı noktada 218 dolu hücre (geniş dünyayla
+  aynı). Konumlar, yayalar ve bölgeler yerinde kaldı.
+- Sonuç (5. koşu): agile 6/6, heavy yine aynı yerde kayboldu (hata 0.6 m'den 7 m'ye, sonra
+  43 m'lik sıçrama). Yani dünya tarafı tek başına neden değil.
+
+**Asıl neden ne olabilir.** Gerçek konum kaydına göre heavy o yolda hızlı (~0.7 m/s) giderken AMCL
+tahmini gerçek yolun yalnız %83–97'si kadar ilerliyor (10 s'lik dilimler, üç koşu). Yol boyunca
+uzanan çit ve merdivenler yana kaymayı düzeltiyor ama ileri-geri konumu sabitlemiyor; tahmin
+tekerlek odometrisine kalıyor ve geride düşüyor. heavy skid-steer olduğu için odometrisi yolu kısa
+ölçüyor olabilir (bilinen sorun 4). Görev 1 bunu robot aşamasında doğrudan ölçecek.
+
+**Görev 2'ye öneriler** (`src/campus_delivery_slam/config/amcl.yaml`):
+
+1. **Kurtarma parçacıklarını açmak.** `recovery_alpha_slow` ve `recovery_alpha_fast` şu an 0, yani
+   filtre yanlış yere yakınsayınca kendi başına geri dönemiyor (heavy'nin 47 m'lik sıçraması
+   böyle kaldı). Augmented MCL (Thrun, Probabilistic Robotics, §8.3.5) için ROS AMCL belgesinin
+   önerdiği değerler: `recovery_alpha_slow: 0.001`, `recovery_alpha_fast: 0.1`. Risk: birbirine
+   benzeyen yerlerde ara sıra sıçrama; uzun bir koşuda denenmeli.
+2. **heavy için daha çok ışın.** `max_beams: 60`, heavy'nin 720 ışınlık LiDAR'ından her 12.'sini
+   (6°) kullanıyor. Tenha yerlerde engel gören ışın sayısı çok azalıyor; heavy için 120 denenebilir
+   (`localization.launch.py` zaten robot başına `laser_max_range` veriyor, aynı yerden verilebilir).
+3. **heavy'nin odometri gürültüsü.** heavy skid-steer, dönüşte kayıyor (bilinen sorun 4). `alpha1`
+   ve `alpha3` (dönüşten dönme, ilerlemeden ilerleme) heavy için 0.2'den yükseltilirse parçacık
+   bulutu kaymayı kapsar. Değer, Görev 2'nin `localization_error` ölçümüyle seçilmeli.
+
+**Denendi (6. koşu, tek koşu, dosya değişmeden):** heavy'de 1 ve 2 birlikte açıldı. heavy batı
+yolundan Rektörlük'e teslim etti (gidişte hata 3.9 m'ye çıkıp 0.6 m'ye geri düştü), dönüşte aynı
+yolda yine kayboldu (hata 1 → 5 m, sonra 10–15 m): heavy 2/6, agile 6/6. Varsayılan ayarla koşudan
+koşuya heavy 1/6 ile 4/6 arasında değiştiği için tek koşuyla kesin değil; yardımcı ama tek başına
+çözüm değil. 3. öneri (odometri gürültüsü) yukarıdaki bulguya en çok uyan, henüz denenmedi.
+
+Uyarı: AMCL ayarını çalışırken `ros2 param set` ile değiştirmek parçacık filtresini (0, 0)'dan
+yeniden başlatıyor. Ardından `/<robot>/initialpose` gönderilmeli; ilk denemede bu yapılmadı, heavy
+kendini 100 m uzakta sandı ve depodan çıkamadı (o koşu sayılmadı).
+
+Ölçüm için Görev 2'nin `localization_error` düğümü yeterli; Görev 1'in kullandığı gerçek konum
+kaydı aynı şeyi yapıyor (Gazebo `/world/south_campus/dynamic_pose/info` + AMCL `amcl_pose`).
+
+**Görev 3'e (kafe kapısı).** Kapı 0.70 m, agile'ın Nav2 izi 0.38 m: konum hatası 0.16 m'yi
+geçince robot haritada kapı kenarına değiyor ve kapının önünde sıkışıyor (1. ve 4. koşu). AMCL
+iyileşmeden de yardımcı olabilecekler: kapıdan ~2 m önce kapıya dik bir ara nokta (robot hizalanıp yavaşlarken AMCL
+güncellenir), kapı çevresinde yavaş bölge (`speed_zones.yaml`).
+
+**Kimde:** AMCL ayarı Görev 2 (sude), kapı yaklaşımı Görev 3 (sevde). Dünya tarafı Görev 1'de
+kapandı; heavy'nin odometri ölçümü Görev 1'in robot aşamasında. Yeni bulgu olursa bu dosyaya
+eklenecek.

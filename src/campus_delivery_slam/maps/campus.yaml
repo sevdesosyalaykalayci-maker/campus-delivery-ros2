@@ -1,7 +1,11 @@
+# Plan map of the square-only South Campus world (Görev 1, 2026-12-17): the map a perfect
+# SLAM would build, from campus_layout.yaml at 0.10 m (map_quality --export-plan
+# --plan-resolution 0.1).  Not a SLAM run: replace it with a saved map (save_maps.sh)
+# once the world is mapped.  Older maps: legacy/schematic_world/, legacy/wide_world/.
 image: campus.pgm
 mode: trinary
-resolution: 0.050
-origin: [-46.000, -39.000, 0]
+resolution: 0.1
+origin: [-101.0, -81.0, 0.0]
 negate: 0
 occupied_thresh: 0.65
 free_thresh: 0.196

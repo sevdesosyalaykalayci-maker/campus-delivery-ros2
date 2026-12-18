@@ -338,6 +338,129 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
   depo sürerken heavy `NAVIGATING`, park hâlinde `IDLE`. `east_walkway` çiti depo engineering'de tam bölgenin kenarına park ettiği
   için hiç konamadı (güvenlik kuralı) → senaryoda `garden_gate` ile değiştirildi. agile'da 1 çarpışma (min 0.017 m, 475 s), açık.
 
+### 2026-12-11 — Görev 1: Güney Kampüs ölçekli planı, H1 (dal `gorev1-dunya/kampus-plani`)
+- **Kaynaklar:** OpenStreetMap (bina çokgenleri, yollar, merdivenler) + Boğaziçi oryantiring haritası (1:4000; haritacı
+  Büşra Nur Kulakoğlu, 2017; güncelleme Mehmet Akif Öğrenir, Mart 2026; oryantiringci arkadaşlarımızın desteğiyle).
+  Atıflar [KAMPUS_PLANI.md](KAMPUS_PLANI.md) §1'de.
+- **Çerçeve:** x doğu, y kuzey; orijin Güney Meydan'ın merkezi (beş yaya yolunun buluştuğu OSM düğümü). Simülasyon alanı
+  **330 × 315 m** (x −240…90, y −215…100): meydan, Perkins / Anderson, Rektörlük yanından inen yol, Güney Yemekhane,
+  virajlı yol. `src/campus_delivery_gazebo/data/campus_frame.yaml`.
+- **Oryantiring haritası OSM'ye oturtuldu** (kontrol noktası seçmeden: kaba ölçek/dönme araması + OpenCV ECC): ölçek
+  1:4008, harita kuzeyden 2.1° dönük, birebir eşleşen 22 binada merkez farkı medyan 1.9 m; Dodge Hall, Rektörlük Konutu,
+  Natuk Birkan'da 10–13 m (H2'de uydudan kontrol). Karar: binalar OSM'den, ağaç / duvar / zemin türü haritadan.
+- **Çıktılar:** plan görseli `docs/img/kampus_plani.jpg`; 33 binanın köşe koordinatları `docs/kampus_binalari.csv` ve
+  tablosu KAMPUS_PLANI.md §5'te; pencerede 2.3 km araç yolu, 1.5 km yaya yolu, 509 m merdiven.
+- **Araçlar** `src/campus_delivery_gazebo/tools/` (çalışma zamanında kullanılmaz, kurulmaz): `osm_fetch.py`,
+  `georef_orienteering.py`, `campus_plan.py`, ortak `campus_geo.py` ve `orienteering_map.py`. Test `test_campus_geo.py` (4).
+- Dünya (`campus_layout.yaml`) **henüz değişmedi**. H2 kararları (döndürülmüş bina formatı, kampüs sınırı, virajlı yolun
+  yumuşatılması, sürülebilir alan, zemin dokuları, konumlar) ve Görev 2/3'e etkisi KAMPUS_PLANI.md §6'da.
+
+### 2026-12-11 — Görev 1: gerçek ölçekli Güney Kampüs dünyası, H2 (dal `gorev1-dunya/kampus-plani`)
+
+- `config/campus_layout.yaml` artık üretiliyor: `tools/build_layout.py` (OSM + oryantiring haritası
+  + elle tutulan `data/campus_design.yaml`). Ayrıntılar: [KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.
+- Dünya 330 × 315 m: 30 gerçek bina (43 döndürülmüş kutu), sürülemeyen alanların kenarında 1.0 m
+  çitler (836 parça, tek model), 36 merdiven engeli, 48 ağaç, oryantiring sınıflarından üretilmiş
+  tek zemin dokusu (asfalt, parke, çim, çalılık, orman toprağı). Virajlı yol 7 m yarıçaplı
+  dönüşlerle yeniden çizildi.
+- Konum anahtarları değişmedi; her birine gerçek binayı söyleyen `building` alanı eklendi.
+  Depo Kız Yurdu'nun kuzeyindeki açık sahada; başlangıç noktaları depodan ≥ 9 m uzakta
+  (bilinen sorun 11). `garden_cafe` 0.70 m kapılı duvarlı bahçede (yalnız agile).
+- `buildings` satırına 6. değer yaw eklendi; Görev 2'nin `map_metrics.reference_occupancy`
+  fonksiyonu buna göre güncellendi (ayrıca her engel yalnız çevresinde hesaplanıyor: 42 M hücrede
+  0.6 s).
+- Ölçümler (bu dizüstü, WSL): başsız açılış ~6 s, iki robotla gerçek zaman oranı ~0.95; SLAM +
+  birleştirici açıkken 0.5–0.75 (birleşik harita 0.05 m'de 42 M hücre). LiDAR'lar çitleri görüyor,
+  teleop ile iki robot da sürülebiliyor. `make_tour` yeni dünyada 15 dakikada bitmedi.
+- Testler: `test/test_world.py` (format, LiDAR yüksekliği, depo–başlangıç mesafesi, iki robotun
+  her konuma ulaşabilirliği, viraj yarıçapı, kapı genişliği, kayıtlı SDF'nin güncelliği).
+- Taşınmayan dosyalar (eski koordinatlar): `closures.yaml`, `speed_zones.yaml`,
+  `pedestrians.yaml`, `bays.yaml` (Görev 3), `mapping_tour.yaml`, `maps/campus.pgm` (Görev 2).
+  → 2026-12-12'de taşındı (aşağıda).
+
+### 2026-12-12 — Görev 1: ekip dosyaları yeni dünyaya taşındı, ilk uçtan uca deneme (dal `gorev1-dunya/kampus-plani`)
+
+- **Yedek:** değişen ekip dosyalarının şematik dünyadaki hâlleri `legacy/schematic_world/`
+  altında, depodaki yollarıyla birebir (`COLCON_IGNORE`: derlenmez). Geri dönüş komutu oradaki
+  README'de; aynı içerik git'te `202c921`. Ekip kararına göre biri silinir.
+- **Görev 3 (kimlikler aynı, yalnız koordinatlar):** `closures.yaml`, `speed_zones.yaml`,
+  `pedestrians.yaml`, `bays.yaml`; `test_barriers.py` depo duvarını artık
+  `campus_layout.yaml`'dan okuyor. Yeni yerler ve denetim: [KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.5.
+- **Görev 2:** `make_tour` büyük dünyada bitmiyordu → `tour_planner` görünürlüğü yalnız ışınların
+  çevresinde, erişilebilirliği `ndimage.label` ile hesaplıyor (eski dünyada birebir aynı sonuç,
+  22 s → 6 s); `make_tour --max-points`. `mapping_tour.yaml` yeniden üretildi: robot başına 60
+  nokta, heavy yüzeylerin %65'ini, agile %46'sını görüyor (4.5 dk, 1.5 GB). `map_quality
+  --plan-resolution`; `maps/campus.*` 0.10 m plan haritası (SLAM koşusu değil).
+- **Testler:** navigation 47, slam 39, gazebo 11 geçti; `ament_flake8` temiz.
+- **Uçtan uca, kayıtlı harita + AMCL** (`localization:=true`, demo senaryosu, headless, bu dizüstü,
+  RTF 0.2–0.65): agile **6/6** durak (0.70 m kapıdan kafe bahçesi dahil), heavy **5/6**
+  (mühendislik ve kütüphane teslim; yemekhaneye planlayıcı yol bulamadı). 15 hedef, ~1 km yol,
+  0 çarpışma, 3 ramak kala (agile, en yakın 0.04 m). CSV: [results/2026-12-12_gorev1_e2e_kayitli_harita_nav_metrics.csv](results/2026-12-12_gorev1_e2e_kayitli_harita_nav_metrics.csv).
+- **Bulunan sorunlar** (aşağıda bilinen sorunlar 12–15):
+  - heavy → yemekhane: SmacPlanner2D `max_iterations` 1 M'de duruyor (yamaçtaki sürülemeyen alan
+    doğrudan hattı kesiyor, A* geniş alan tarıyor). Simülasyonsuz ölçüm, aynı harita ve costmap:
+    4 M ile kütüphane → yemekhane 249.7 m 1.4 s'de, depo → yemekhane 287.7 m 1.35 s'de bulunuyor.
+    Simülasyon yükünde önce 2 s süre sınırına takılıp "no valid path found" diyor. Öneri
+    (Görev 3, `nav2_template.yaml`): `max_iterations: 4000000`, `max_planning_time: 5.0`.
+  - İlk AMCL denemesinde `robot_obstacle_scan` açılışta takıldı (süreç canlı, yayın yok) →
+    `collision_monitor` "invalid source" ile iki robotu depoda durdurdu. Aynı düğümün ikinci
+    kopyası başlatılınca robotlar yürüdü. Tekrar denemede açılış kopyası, yayıncı bazında kontrol
+    edilen ilk 25 dk boyunca yayın yaptı (yedek kopya yine açıktı). Aralıklı, nedeni bulunamadı.
+  - agile Kare Blok yolunda (7.3, −130.3) çit ucu ile merdiven arasındaki ~1.0–1.3 m boşlukta U
+    dönüşü yapamadı (RPP "collision ahead"); üçüncü denemede 14 kurtarma ile geçti. Dünyada çit
+    ile bina/merdiven arasında 1.3 m'den dar 90 nokta var → üreteçte dar boşlukları kapatmak (Görev 1).
+  - SLAM modu (haritalanmamış dünya, birleşik harita 0.05 m'de 42 M hücre): ~6 GB bellek, iki
+    planlayıcı da %100 CPU; heavy yalnız ilk hedefini (9.4 m) yaptı, agile depoda kaldı; uzak
+    hedeflerde "no valid path", `clear_entirely_global_costmap` zaman aşımı. CSV:
+    [results/2026-12-12_gorev1_e2e_slam_nav_metrics.csv](results/2026-12-12_gorev1_e2e_slam_nav_metrics.csv). Bu dizüstünde önce haritalama, sonra kayıtlı haritada teslimat.
+
+### 2026-12-17 — Görev 1: dünya Güney Meydan çevresine küçültüldü, yürüyen insanlar (dal `gorev1-dunya/kampus-plani`)
+
+- **Küçük dünya (ekip kararı):** pencere x −100…90, y −80…100 m (190 × 180 m, eskisinin %33'ü;
+  ilk hâli x −80'den başlıyordu, aşağıda). Kenara taşan binalar, duvarlar ve merdivenler
+  kırpılıyor. `engineering` → Rektörlük, `dining_hall` → 1. Erkek Yurdu, `kare_blok` → Kreş
+  (adlar aynı). Ayrıntı ve karşılaştırma: [KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.6.
+- **Yedek:** geniş dünyanın değişen dosyaları `legacy/wide_world/` altında (`8f5a0d2` ile bayt
+  bayt aynı, depo büyümez); geri dönüş README'de.
+- **Yürüyen insanlar (ROADMAP 5.1):** `campus_delivery_gazebo`'da Gazebo sistemi
+  `pedestrian_walker.cc`, CC0 insan modeli ve `pedestrians.launch.py`. `pedestrians.yaml`'daki
+  her yaya yürüme animasyonlu bir insan; dikkatli/dikkatsiz davranış `pedestrian_sim` ile aynı,
+  `/pedestrians/poses` yayımlanıyor. Görev 3'ün `pedestrians.launch.py`'si varsayılan olarak
+  bunu başlatıyor (`actors:=false`: eski silindirler); `pedestrian_sim.py` değişmedi.
+- **Görev 3'ün dosyaları:** `pedestrians.yaml` 14 yaya (ilk beşi yerinde, `ped_6` yeni
+  `dining_hall`'a, 8 yeni), `closures.yaml` `east_walkway` ve `speed_zones.yaml`
+  `dining_hall_entrance` yeni durakların yanına, `launch/pedestrians.launch.py` (yukarıda).
+- **Görev 2'nin dosyaları:** plan haritası (1920 × 1820, 3.5 MB) ve haritalama turu yeniden
+  üretildi: heavy yüzeylerin %81'ini, agile %79'unu 60'ar noktada görüyor (x −80 penceresinde
+  heavy %90'ı 53 noktada görüyordu; genişleyen alan için 60 nokta yetmiyor, `--max-points`
+  Görev 2'nin kararı).
+- **Testler:** gazebo 15 (yeni `test_pedestrians.py`: insan SDF'i, model, her yaya yolunun
+  duvar/çit/bina/ağaçtan ≥ 0.75 m uzakta olması), navigation 49, slam 41 geçti; değişen Python
+  dosyalarında `ament_flake8` temiz. tasks: 31 geçti, `test_flake8` `test_mobile_depot.py:295`'teki
+  eski bir boş satır uyarısıyla düşüyor (bu değişiklikten önce de vardı, Görev 4).
+- **Uçtan uca, kayıtlı harita + AMCL, 14 yaya** (dört koşu, ayrıntı [KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.6):
+  son koşuda agile 5/6, heavy 4/6 durak, 2 çarpışma (yayalardan uzakta), robotlar yayalara
+  çarpmadı. İlk koşularda bulunan yaya–robot karşılıklı beklemesi (160 s) yayanın 8 s sonra geri
+  dönmesiyle giderildi (en uzun durma 12 s). CSV: [results/2026-12-17_gorev1_kucuk_dunya_yayalar_nav_metrics.csv](results/2026-12-17_gorev1_kucuk_dunya_yayalar_nav_metrics.csv).
+- **Bulunan sorun** (bilinen sorun 16): heavy batı yolunda, göbekli kavşak çevresinde her koşuda
+  AMCL konumunu kaybediyor (gerçek konum kaydıyla doğrulandı: hata 1 → 6 m, sonra 37–47 m'lik
+  yanlış sıçrama; robot devrilmedi, yakında yaya yok). Bölge haritada tenhaydı; ilk tahmin
+  batıdaki binaların dışarıda kalmasıydı (aşağıda: asıl eksik kenarda atılan merdiven ve duvardı,
+  düzeltildi, ama konum kaybı sürüyor). agile kafe kapısında 1–1.5 m konum hatasıyla iki
+  koşuda geçemedi.
+- **Aynı gün, batıya genişletme:** üreteç pencere kenarına değen duvar ve merdivenleri atıyordu
+  (batı yolunun yanındaki 3 merdiven ve 1 duvar dünyada da haritada da yoktu). `build_layout.py`
+  artık kenarda kırpıyor; pencere batıya 20 m açıldı (x −100, 190 × 180 m). Konumlar, yayalar ve
+  bölgeler yerinde; plan haritası ve tur yeniden üretildi. Testler: gazebo 15, navigation 49, slam
+  41 geçti.
+- **5. koşu** (x −100): agile 6/6, heavy 1/6, 0 çarpışma; heavy aynı yerde yine kayboldu.
+  **6. koşu** (heavy AMCL'de `recovery_alpha_slow: 0.001`, `recovery_alpha_fast: 0.1`,
+  `max_beams: 120`, çalışırken verildi, dosya değişmedi): agile 6/6, heavy 2/6 (Rektörlük'e
+  teslim etti, dönüşte kayboldu), 0 çarpışma. O yolda AMCL tahmini gerçek yolun %83–97'si kadar
+  ilerliyor; heavy'nin odometrisi yolu kısa ölçüyor olabilir (robot aşamasında ölçülecek).
+  Ayrıntı [KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.6, ekibe not
+  [gorev1_ekibe_notlar.md](gorev1_ekibe_notlar.md).
+
 ## Bilinen sorunlar
 
 | # | Sorun | Etki | Kimde |
@@ -346,13 +469,18 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
 | 2 | ~~İki robot aynı anda gidince yol verme yok~~ ✅ `traffic_manager`. Kalan: heavy'nin agile'ın **tam yolunda park etmesi** (heavy hedefini bitirmiş) durumunda agile etrafından dolaşmalı, dar geçitte dolaşamaz → Görev 4 park noktalarını yol dışına koymalı | düşük | Görev 3/4 |
 | 3 | Bilinmeyen alanda plan (`allow_unknown`) → robot önce duvar arkasına plan yapıp sonra düzeltiyor; bahçe tam haritalanmadan heavy'ye "yol yok" cevabı garanti değil | orta | Görev 2/3 (önce haritala, sonra kayıtlı haritada çalış) |
 | 4 | heavy skid-steer kayması: kalibrasyon yaklaşık; EKF IMU ile düzeltiyor | düşük | Görev 1/2 |
-| 5 | Dünya şematik; gerçek kampüs ölçüleri yok | — | Görev 1 (H1–H2) |
+| 5 | ~~Dünya şematikti~~ ✅ Gerçek ölçekli dünya ([KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6) ve ekip dosyaları taşındı (§6.5); 2026-12-17'de Güney Meydan çevresine küçültüldü (§6.6); eski hâller `legacy/schematic_world/`, `legacy/wide_world/`. Kalan: yeni dünyanın gerçek SLAM haritası | — | Görev 1 (+ Görev 2: harita) |
 | 6 | CPU yükünde controller 20 Hz yerine ~12 Hz (NVIDIA ile tekrar ölçülmeli: `use_nvidia:=true`) | düşük | herkes |
 | 8 | Birleşik `/map`'te sahte çapraz duvar çizgisi (heavy LiDAR'ı yere çarpıyor olabilir: hızlanırken öne yatma) | orta | Görev 2 (+ Görev 1: LiDAR yüksekliği/eğimi) |
 | 9 | Uzun sürüşten sonra SLAM kayması 0.70 m bahçe kapısını haritada kapatıyor; agile garden_cafe'ye gidemiyor (uçtan uca test). 2026-12-09: agile'ın haritası doğu yarıda ~1 m kayıyor (çarpışmasız da) | orta | Görev 2 (kayıtlı harita + lokalizasyon) |
-| 10 | Test yayaları (`pedestrian_sim`) ışınlanan statik modeller; fiziksel çarpışma yok, sadece LiDAR görüyor. Robot önünde durarak "kibar" davranıyorlar | düşük | Görev 1 (`<actor>`) |
-| 11 | Dağıtım merkezi spawn noktalarına çok yakın; teleop'ta iki robot da köşesine çarptı. Çarpışma/teker kayması SLAM haritasını kalıcı kaydırıyor (bkz. 2026-12-07 deneyleri) → bilinen pozlu birleştirmede çift duvar | orta | Görev 2 (+ Görev 1: spawn/bina yerleşimi) |
+| 10 | ~~Test yayaları ışınlanan silindirler~~ ✅ yürüme animasyonlu Gazebo insanları (2026-12-17, [KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.6). Kalan: insanların fiziği yok (robot itemez, LiDAR görür); dikkatli olanlar robot önünde durarak "kibar" davranıyor | düşük | Görev 1 |
+| 11 | Dağıtım merkezi spawn noktalarına çok yakın; teleop'ta iki robot da köşesine çarptı. Çarpışma/teker kayması SLAM haritasını kalıcı kaydırıyor (bkz. 2026-12-07 deneyleri) → bilinen pozlu birleştirmede çift duvar. Gerçek ölçekli dünyada başlangıç noktaları depo köşelerinden ≥ 9 m uzakta (Görev 1, H2) | orta | Görev 2 (+ Görev 1: spawn/bina yerleşimi) |
 | 7 | `planner_server` heavy→bahçe bazen `TIMEOUT (207)` döndürüyor (büyük harita + bilinmeyen alan); "yol yok" ile aynı anlam ama süre 2 s | düşük | Görev 3 |
+| 12 | Gerçek ölçekli dünyada heavy yemekhaneye yol bulamıyor: SmacPlanner2D `max_iterations` (1 M) ve `max_planning_time` (2 s) yetmiyor; 4 M ile 1.4 s'de buluyor (2026-12-12) | yüksek | Görev 3 (`nav2_template.yaml`) |
+| 13 | `robot_obstacle_scan` bir denemede açılışta takıldı → `collision_monitor` "invalid source" ile robotları durdurdu; aralıklı, nedeni bilinmiyor (2026-12-12) | yüksek | Görev 3 |
+| 14 | Çit ile bina/merdiven arasında 1.3 m'den dar boşluklar: geniş dünyada 90, küçük dünyada 32 (2026-12-17). Geniş dünyada agile Kare Blok yolunda böyle bir boşlukta U dönüşünde takıldı; o yer artık dünyanın dışında | orta | Görev 1 (üreteçte dar boşlukları kapat) |
+| 15 | SLAM modunda birleşik harita 0.05 m'de 42 M hücre: bu dizüstünde planlayıcılar uzak hedefe yol bulamıyor, ~6 GB bellek. Küçük dünyada (2026-12-17) ~12 M hücre; SLAM modunda yeniden denenmedi | orta | Görev 2/3 (birleştirici 0.10 m ya da önce haritalama) |
+| 16 | heavy, depodan Rektörlük'e giden batı yolunda (göbekli kavşak çevresi) AMCL konumunu kaybediyor: hata 1 m'den 5–7 m'ye büyüyor, sonra 10–47 m'lik yanlış sıçrama; ardından hedefler düşüyor (2026-12-17, 6 koşunun 6'sında). Dünya tarafı düzeltildi (kenarda atılan merdiven ve duvar, pencere x −100; o bölge artık geniş dünyayla aynı) ama sorun sürüyor. O yolda AMCL tahmini gerçek yolun %83–97'si kadar ilerliyor: heavy'nin odometrisi yolu kısa ölçüyor olabilir. Kurtarma parçacıkları + 120 ışın tek koşuda kısmen yardım etti. Ayrıntı ve öneriler: [gorev1_ekibe_notlar.md](gorev1_ekibe_notlar.md) | yüksek | Görev 2 (AMCL) + Görev 1 (heavy odometrisi, robot aşaması) |
 
 ## Sıradaki adımlar
 

@@ -1,0 +1,20 @@
+# Walking students for navigation tests (item 4), until Task 1's <actor>s are in the world.
+# pedestrian_sim spawns a 0.25 m x 1.7 m cylinder per entry and moves it back and forth
+# along its waypoints (map/world frame, metres) at `speed` m/s.  Both LiDARs (0.26 m and
+# 0.68 m) see it.  Poses are published on /pedestrians/poses (geometry_msgs/PoseArray).
+# attentive: true  -> stops when a robot is in front of them (default)
+# attentive: false -> does not notice robots (phone); the robot has to avoid them.
+#                     Stops only when the next step would be inside a robot's body.
+#
+# Real-scale South Campus world (Görev 1, H2 - docs/KAMPUS_PLANI.md §6): same roles, new
+# paths, each >= 1 m from walls, hedges, trees and the garden gate.
+# The schematic-world version is kept in legacy/schematic_world/.
+radius: 0.25
+height: 1.7
+pedestrians:
+  ped_1: {speed: 0.9, waypoints: [[-48.0, 77.0], [-48.0, 90.0]]}      # crosses the depot exit lane
+  ped_2: {speed: 1.1, attentive: false, waypoints: [[-3.0, 10.0], [-3.0, -5.0]]}  # square, N-S
+  ped_3: {speed: 0.8, attentive: false, waypoints: [[-16.0, -9.0], [8.0, 3.0]]}   # square, diagonal
+  ped_4: {speed: 1.0, waypoints: [[58.0, -21.8], [70.0, -33.8]]}      # past the garden gate
+  ped_5: {speed: 0.7, waypoints: [[35.3, 54.5], [47.3, 44.5]]}        # student center
+  ped_6: {speed: 1.2, attentive: false, waypoints: [[-85.3, -97.5], [-76.3, -106.5]]}  # dining hall

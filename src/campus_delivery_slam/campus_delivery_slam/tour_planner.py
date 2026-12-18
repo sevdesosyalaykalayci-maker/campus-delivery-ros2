@@ -78,12 +78,13 @@ def _bfs(passable, start):
 
 def _visible(occ, edge, start, max_range, res, n_rays=720, smear=0.3):
     """
-    Return outline cells seen from ``start``: first obstacle cell along each ray.
+    Return flat indices of the outline cells seen from ``start``: first obstacle on each ray.
 
     Rays 0.5 deg apart are 17 cm apart at 20 m, so a ray hit also marks the outline cells
     within ``smear`` m of it (a LiDAR beam has width; SLAM fills such gaps too).
+    Only a window around the hits is dilated and only indices are kept, so a large world (the
+    real-scale campus: 10 M cells, thousands of candidates) needs no full grid per candidate.
     """
-    seen = np.zeros(occ.shape, bool)
     steps = np.arange(1, int(max_range / (0.5 * res))) * 0.5     # half-cell steps
     ang = np.linspace(0, 2 * math.pi, n_rays, endpoint=False)
     ii = np.rint(start[0] + np.outer(np.sin(ang), steps)).astype(int)
@@ -94,9 +95,16 @@ def _visible(occ, edge, start, max_range, res, n_rays=720, smear=0.3):
     first = np.argmax(hit, axis=1)
     rays = hit[np.arange(n_rays), first]
     hi, hj = ii[rays, first[rays]], jj[rays, first[rays]]
-    seen[hi, hj] = True
     k = max(1, int(round(smear / res)))
-    return ndimage.binary_dilation(seen, iterations=k) & edge
+    if hi.size == 0:
+        return np.zeros(0, np.int64)
+    i0, j0 = max(hi.min() - k - 1, 0), max(hj.min() - k - 1, 0)
+    i1, j1 = min(hi.max() + k + 2, occ.shape[0]), min(hj.max() + k + 2, occ.shape[1])
+    seen = np.zeros((i1 - i0, j1 - j0), bool)
+    seen[hi - i0, hj - j0] = True
+    seen = ndimage.binary_dilation(seen, iterations=k) & edge[i0:i1, j0:j1]
+    li, lj = np.nonzero(seen)
+    return (li + i0).astype(np.int64) * occ.shape[1] + (lj + j0)
 
 
 def _order(dist_fn, n):
@@ -151,7 +159,9 @@ def plan_tours(layout, robots=('heavy', 'agile'), res=0.1, spacing=3.0, clearanc
     for ns in robots:
         sx, sy, _ = layout['robots'][ns]['spawn']
         start = _cell(info, sx, sy)
-        reach[ns] = _bfs(d_obs > half_width[ns], start) >= 0
+        passable = d_obs > half_width[ns]
+        labels, _ = ndimage.label(passable)         # 4-connected, as _bfs
+        reach[ns] = (labels == labels[start]) if passable[start] else np.zeros(occ.shape, bool)
     # an outline cell belongs to the robots that can get within 1 m of it
     near = {ns: ndimage.binary_dilation(reach[ns], iterations=int(1.0 / res)) for ns in robots}
     target = {}
@@ -170,18 +180,22 @@ def plan_tours(layout, robots=('heavy', 'agile'), res=0.1, spacing=3.0, clearanc
     plan_points, plan_cov, plan_seen = {}, {}, {}
     for ns in robots:
         cand = np.argwhere(lattice & reach[ns] & (d_obs >= clearance))
-        views = [_visible(occ, edge, tuple(c), laser_range[ns], res) & target[ns]
-                 for c in cand]
-        total = int(target[ns].sum())
-        seen = np.zeros(occ.shape, bool)
+        tgt = target[ns].ravel()
+        views = []                                  # flat indices of the target cells seen
+        for c in cand:
+            v = _visible(occ, edge, tuple(c), laser_range[ns], res)
+            views.append(v[tgt[v]])
+        total = int(tgt.sum())
+        seen = np.zeros(tgt.size, bool)
         chosen = []
         while total and seen.sum() < coverage * total and len(chosen) < max_points:
-            gains = [int((v & ~seen).sum()) for v in views]
+            gains = [int(v.size - np.count_nonzero(seen[v])) for v in views]
             best = int(np.argmax(gains))
             if gains[best] == 0:
                 break
             chosen.append(tuple(cand[best]))
-            seen |= views[best]
+            seen[views[best]] = True
+        seen = seen.reshape(occ.shape)
         sx, sy, _ = layout['robots'][ns]['spawn']
         nodes = [_cell(info, sx, sy)] + chosen
         # geodesic distances for the ordering on a coarser grid (only the order depends on them)

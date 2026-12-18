@@ -59,14 +59,19 @@ def test_robot_locations_extra_bays_and_layout_priority():
 
 def test_bays_yaml_distribution_center_side_by_side():
     import os
-    path = os.path.join(os.path.dirname(__file__), '..', 'config', 'bays.yaml')
-    with open(path) as f:
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, '..', 'config', 'bays.yaml')) as f:
         dc = yaml.safe_load(f)['bays']['distribution_center']
+    with open(os.path.join(here, '..', '..', 'campus_delivery_gazebo', 'config',
+                           'campus_layout.yaml')) as f:
+        bx, by, sx, sy = yaml.safe_load(f)['buildings']['distribution_center'][:4]
     (hx, hy, _), (ax, ay, _) = dc['heavy'], dc['agile']
     # heavy circumscribed 0.67 + agile 0.31 + 1 m free between them
     assert math.hypot(hx - ax, hy - ay) > 0.67 + 0.31 + 1.0
-    # both in front of the building's north wall (y = -12) with room for the body
-    assert hy - 0.53 > -12.0 + 0.8 and ay - 0.24 > -12.0 + 0.8
+    # both outside the depot building (Task 1's layout) with room for the body: footprint
+    # half length (heavy 0.53, agile 0.24) + 0.8 m to the nearest wall
+    for (x, y, _), half in ((dc['heavy'], 0.53), (dc['agile'], 0.24)):
+        assert max(abs(x - bx) - sx / 2, abs(y - by) - sy / 2) > half + 0.8
 
 
 def test_nav_goal_active():

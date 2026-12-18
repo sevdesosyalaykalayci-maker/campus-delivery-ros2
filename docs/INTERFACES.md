@@ -98,14 +98,18 @@ Mesaj tanımları: `src/campus_delivery_interfaces/{msg,srv}` — `CargoRequest`
 
 ```yaml
 boundary:  {x_min, x_max, y_min, y_max, height}      # kampüs sınırı (map_merger ızgarası da buradan)
-buildings: {name: [cx, cy, sx, sy, h]}
-walls:     {name: [x1, y1, x2, y2, kalınlık, h]}
+buildings: {name: [cx, cy, sx, sy, h, yaw]}          # yaw (6. değer) isteğe bağlı, yoksa 0
+walls:     {name: [x1, y1, x2, y2, kalınlık, h]}     # hedge_*: çit, steps_*: merdiven
 trees:     [[x, y], ...]
 benches:   [[x, y, yaw], ...]
-locations: {name: {pose: [x, y, yaw], narrow_only: bool}}   # teslimat/alım noktaları (map çerçevesinde)
+locations: {name: {pose: [x, y, yaw], building: str, narrow_only: bool,
+                   bays: {robot: [x, y, yaw]}}}        # teslimat/alım noktaları (map çerçevesinde)
 robots:    {heavy: {spawn: [x, y, yaw]}, agile: {spawn: [x, y, yaw]}}
 ```
 
+- Bu dosya da üretilir: `tools/build_layout.py` (OSM + oryantiring haritası +
+  `data/campus_design.yaml`, bkz. [KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6). Konum/depo/başlangıç
+  değişikliği `campus_design.yaml`'da yapılır.
 - Dünya bu dosyadan üretilir: `python3 src/campus_delivery_gazebo/scripts/generate_world.py`
   (üretilen `worlds/south_campus.sdf` elle düzenlenmez).
 - `locations` isimleri `CargoRequest.pickup_location/dropoff_location` alanlarında kullanılır.
