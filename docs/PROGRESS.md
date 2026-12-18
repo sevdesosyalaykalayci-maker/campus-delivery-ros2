@@ -623,3 +623,19 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
   yüzden yeni sayılar daha yüksek. `mobile_depot_dynamic.yaml`'da `seed` 7 → 4 (ekstra yüklemeyi gösteren senaryo).
 - **Testler:** `test_mobile_depot.py` 28 test (6 yeni: sabitlenmiş koliler, yolda uğramanın kârlı/kârsız olduğu durumlar,
   eşik, rastgele hedef havuzu, çevrimdışı simülasyonda kazanç). `ament_flake8` temiz (eski E302 düzeltildi).
+- **Gazebo denemeleri (2026-12-18, GUI + RViz, `localization:=true`, NVIDIA, 15 koli seed 4):**
+  - 28 nokta çiftinin Nav2 yol uzunluğu 16 s'de hesaplandı, 0 hata.
+  - 1. koşu (yayasız): agile ilk seferde Albert Long Hall'a 3 koli götürdü, 2'sini teslim etti. Her teslimattan sonra
+    ekstra yükleme kontrolü çalıştı, iki kontrolde de uğramak daha geç bitiriyordu (1913 s'ye karşı 2052 / 2313 s),
+    uğramadı. Sonra iki robot da konumunu kaybetti (gerçek konuma göre AMCL hatası heavy 31 m, agile 20 m ve 161°):
+    "Failed to make progress", "Resulting plan has 0 poses", kurtarma dönüşleri. Aynı yere giden koliler ayrı hedef
+    olarak gönderiliyordu; artık tek plan (robotun durduğu yere verilen hedef boş yol üretebiliyor).
+  - 2. ve 3. açılış: iki Nav2'de de `controller_server` aktif olmadı. Sebep: önceki koşudan kalan iki Nav2 süreci
+    (aynı isimli düğümler). Hepsi öldürülüp `/dev/shm/fastrtps_*` silinince açıldı.
+  - 4. koşu (12 yaya, `ground_truth.launch.py` açık): agile dağıtım merkezinde yükleyip yola çıktı, t = 242 s'de
+    (gerçek konum −46,8, 72,8; Kız Yurdu kuzeydoğusu) AMCL tahmini **tek adımda 36 m** (−74,0, 96,7) noktasına sıçradı.
+    Hemen öncesinde hata 0,45–0,67 m. Bu sırada `initialpose` gelmedi, AMCL'de `recovery_alpha` kapalı. Bilinen sorun
+    #16 ile aynı belirti; teslimat kodu AMCL'e dokunmuyor. Konum kaybı bekçisi (hata > 3 m) koşuyu durdurdu. CSV'ler:
+    `~/campus_delivery_logs/topup_run3/loc_error_*.csv`.
+  - Sonuç: ekstra yükleme kararı simde doğru çalışıyor, ama kayıtlı haritada AMCL konumu kaybettiği için tam koşu
+    yapılamadı. Önce Görev 2'nin AMCL düzeltmesi (`max_beams`, GNSS füzyonu) ya da test için gerçek konumla lokalizasyon.
