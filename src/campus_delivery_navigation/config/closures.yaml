@@ -20,7 +20,7 @@ zones:
   square_center:          # junction of the paths in the middle of the South Square park
     polygon: [[-3.0, -6.0], [7.0, -6.0], [7.0, 2.0], [-3.0, 2.0]]
     closed: false
-  garden_gate:            # the 0.70 m gate of the walled garden (agile-only path)
+  garden_gate:            # the 0.80 m gate of the walled garden (agile-only path)
     polygon: [[68.87, -28.27], [70.05, -27.17], [68.95, -26.0], [67.78, -27.09]]
     barriers: [[68.95, -28.06, 68.0, -27.03]]     # 0.6 m outside the gate, along the wall
     closed: false

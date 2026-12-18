@@ -34,7 +34,7 @@ def _inscribed_radius(costmap_params):
 
 
 def test_heavy_cannot_fit_garden_gate_agile_can():
-    gate = 0.70
+    gate = 0.80      # garden gate (Görev 1 world, 2026-12-18)
     heavy = render('heavy')['global_costmap']['global_costmap']['ros__parameters']
     agile = render('agile')['global_costmap']['global_costmap']['ros__parameters']
     assert 2 * _inscribed_radius(heavy) > gate
@@ -62,7 +62,7 @@ def test_robots_yaml_has_traffic_and_body_fields():
     assert values['heavy']['priority'] < values['agile']['priority']
     for ns in ('heavy', 'agile'):
         length, width = values[ns]['body']
-        assert length >= width > 0
+        assert length > 0 and width > 0      # heavy (Panther) is wider than long
 
 
 def test_footprints_cover_the_real_bodies():

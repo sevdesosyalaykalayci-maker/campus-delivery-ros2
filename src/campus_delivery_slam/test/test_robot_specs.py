@@ -9,16 +9,17 @@ ROBOTS_YAML = os.path.join(os.path.dirname(__file__), '..', '..', 'campus_delive
 
 
 def test_body_is_the_real_size():
-    assert robot_specs.body('heavy', ROBOTS_YAML) == (1.00, 0.75)
-    assert robot_specs.body('agile', ROBOTS_YAML) == (0.42, 0.32)
+    # Husarion Panther and Clearpath Jackal bodies (Görev 1, 2026-12-18)
+    assert robot_specs.body('heavy', ROBOTS_YAML) == (0.81, 0.85)
+    assert robot_specs.body('agile', ROBOTS_YAML) == (0.51, 0.43)
 
 
 def test_scan_filter_box_is_body_plus_margin():
-    # these were the hard-coded values in slam.launch.py / localization.launch.py
-    assert robot_specs.scan_filter_box('heavy', ROBOTS_YAML) == (1.2, 0.95)
-    assert robot_specs.scan_filter_box('agile', ROBOTS_YAML) == (0.62, 0.52)
+    # body + 0.10 m per side (the box robots' values were (1.2, 0.95) / (0.62, 0.52))
+    assert robot_specs.scan_filter_box('heavy', ROBOTS_YAML) == (1.01, 1.05)
+    assert robot_specs.scan_filter_box('agile', ROBOTS_YAML) == (0.71, 0.63)
 
 
 def test_footprint_half_width_matches_nav2():
-    assert robot_specs.footprint_half_width('heavy', ROBOTS_YAML) == pytest.approx(0.405)
-    assert robot_specs.footprint_half_width('agile', ROBOTS_YAML) == pytest.approx(0.19)
+    assert robot_specs.footprint_half_width('heavy', ROBOTS_YAML) == pytest.approx(0.435)
+    assert robot_specs.footprint_half_width('agile', ROBOTS_YAML) == pytest.approx(0.245)

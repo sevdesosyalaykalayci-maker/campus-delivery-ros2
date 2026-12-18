@@ -13,6 +13,18 @@
       <render_engine>ogre2</render_engine>
     </plugin>
     <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
+    <plugin filename="gz-sim-navsat-system" name="gz::sim::systems::NavSat"/>
+
+    <!-- world origin = campus frame origin (data/campus_frame.yaml), x east, y north;
+         elevation unknown, 0 -->
+    <spherical_coordinates>
+      <surface_model>EARTH_WGS84</surface_model>
+      <world_frame_orientation>ENU</world_frame_orientation>
+      <latitude_deg>41.0835749</latitude_deg>
+      <longitude_deg>29.0525287</longitude_deg>
+      <elevation>0</elevation>
+      <heading_deg>0</heading_deg>
+    </spherical_coordinates>
 
     <scene>
       <ambient>0.6 0.6 0.6 1</ambient>
@@ -451,19 +463,19 @@
     </model>
     <model name="garden_cafe_mx1">
       <static>true</static>
-      <pose>66.291 -24.317 0.600 0 0 -0.8208</pose>
+      <pose>66.273 -24.299 0.600 0 0 -0.8208</pose>
       <link name="link">
-        <collision name="c"><geometry><box><size>7.000 0.200 1.200</size></box></geometry></collision>
-        <visual name="v"><geometry><box><size>7.000 0.200 1.200</size></box></geometry>
+        <collision name="c"><geometry><box><size>6.950 0.200 1.200</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>6.950 0.200 1.200</size></box></geometry>
           <material><ambient>0.6 0.6 0.55 1</ambient><diffuse>0.6 0.6 0.55 1</diffuse></material></visual>
       </link>
     </model>
     <model name="garden_cafe_mx2">
       <static>true</static>
-      <pose>71.540 -29.951 0.600 0 0 -0.8208</pose>
+      <pose>71.556 -29.970 0.600 0 0 -0.8207</pose>
       <link name="link">
-        <collision name="c"><geometry><box><size>7.000 0.200 1.200</size></box></geometry></collision>
-        <visual name="v"><geometry><box><size>7.000 0.200 1.200</size></box></geometry>
+        <collision name="c"><geometry><box><size>6.949 0.200 1.200</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>6.949 0.200 1.200</size></box></geometry>
           <material><ambient>0.6 0.6 0.55 1</ambient><diffuse>0.6 0.6 0.55 1</diffuse></material></visual>
       </link>
     </model>

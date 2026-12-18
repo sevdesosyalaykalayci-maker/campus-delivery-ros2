@@ -30,8 +30,20 @@ LAYOUT_FILE = os.path.join(PKG_DIR, 'config', 'campus_layout.yaml')
 CLASSES_FILE = os.path.join(DATA_DIR, 'ground', 'classes.png')
 ASPHALT = 7                                   # extra ground class (drivable)
 NONDRIVABLE = (gc.VEGETATION, gc.FOREST, gc.OUT_OF_BOUNDS)
-# half widths of the robot bodies [m] for the reachability check (robots.yaml body + 3 cm)
-ROBOT_HALF_WIDTH = {'heavy': 0.405, 'agile': 0.19}
+# Nav2 footprints of the robots (body + 3 cm), for the reachability check
+ROBOTS_FILE = os.path.join(PKG_DIR, '..', 'campus_delivery_navigation', 'config', 'robots.yaml')
+
+
+def robot_half_widths(path=ROBOTS_FILE):
+    """Inscribed half width [m] of each robot's footprint: it fits where obstacles are farther."""
+    with open(path) as f:
+        robots = yaml.safe_load(f)
+    out = {}
+    for name, v in robots.items():
+        poly = yaml.safe_load(v['footprint']) if isinstance(v['footprint'], str) else v['footprint']
+        out[name] = min(max(abs(p[1]) for p in poly), max(abs(p[0]) for p in poly))
+    return out
+
 TR = str.maketrans('çğıöşüÇĞİÖŞÜâÂîÎ', 'cgiosuCGIOSUaAiI')
 
 
@@ -557,7 +569,7 @@ def reachable_areas(layout, cls, g):
     """
     occ, f = obstacle_grid(layout, cls, g)
     reach = {}
-    for robot, half in ROBOT_HALF_WIDTH.items():
+    for robot, half in robot_half_widths().items():
         spawn = layout['robots'].get(robot, {}).get('spawn')
         if not spawn:
             continue

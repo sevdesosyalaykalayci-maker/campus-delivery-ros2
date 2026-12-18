@@ -53,10 +53,11 @@ extra_buildings:
   distribution_center: [-60.0, 95.0, 6.0, 4.0, 3.5, 0.0]
 
 # Walled garden of COFFEE 1863 (the out-of-bounds garden of the orienteering map) with a
-# 0.70 m gate: only the agile robot fits (narrow_only location garden_cafe).
+# 0.80 m gate: only the agile robot fits (narrow_only location garden_cafe).  The gate was
+# 0.70 m until 2026-12-18, when agile became the wider Jackal (team decision).
 enclosures:
   garden_cafe: {center: [75.5, -21.0], size: [18.0, 14.5], yaw: 0.75, gate_side: '-x',
-                gate_width: 0.70, thickness: 0.2, height: 1.2}
+                gate_width: 0.80, thickness: 0.2, height: 1.2}
 
 # Delivery places.  Keys are kept from the schematic world (other tasks use them);
 # `building` names the real building.  pose: [x, y, yaw], or near/toward/gap/shift (see

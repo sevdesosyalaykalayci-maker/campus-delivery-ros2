@@ -193,7 +193,8 @@ yüzü binaya dönük olarak hesaplanır (`near` / `toward` / `shift`).
 - **Başlangıç noktaları:** heavy [-62.0, 82.0, 0.0], agile [-56.0, 82.0, 0.0] (yaw 0, doğuya bakıyor); depo
   köşelerinden en az 9 m uzakta, aralarında 6 m (bilinen sorun 11).
 - **Dar geçit:** COFFEE 1863'ün yanındaki girilmez bahçe 18 × 14.5 m duvarlı bir kafe bahçesi
-  oldu; tek girişi 0.70 m genişliğinde, yani yalnız agile sığar (`garden_cafe`, `narrow_only`).
+  oldu; tek girişi 0.80 m genişliğinde (2026-12-18'e kadar 0.70 m), yani yalnız agile sığar
+  (`garden_cafe`, `narrow_only`).
   Tasarım dosyası ek dar geçitler için `bollards` (baba sırası) da destekliyor; şimdilik
   kullanılmadı.
 - `build_layout.py` her çalıştığında iki robotun her konuma ulaşıp ulaşamadığını denetler
@@ -230,7 +231,7 @@ yollarıyla birebir; geri dönüş komutu oradaki README'de.
 
 | Dosya (sahibi) | Yeni dünyada |
 |---|---|
-| `closures.yaml` (Görev 3) | `square_center`: meydan parkının ortasındaki yol kavşağı · `garden_gate`: kafe bahçesinin 0.70 m kapısı (çit kapının 0.6 m dışında) · `east_walkway`: Perkins girişinin güneyindeki yürüme yolu (asfalt açık kalır) · `albert_lawn`: Albert Long Hall önündeki çim |
+| `closures.yaml` (Görev 3) | `square_center`: meydan parkının ortasındaki yol kavşağı · `garden_gate`: kafe bahçesinin 0.80 m kapısı (çit kapının 0.6 m dışında) · `east_walkway`: Perkins girişinin güneyindeki yürüme yolu (asfalt açık kalır) · `albert_lawn`: Albert Long Hall önündeki çim |
 | `speed_zones.yaml` (Görev 3) | `campus_square`: meydan parkının ortası (50 × 45 m) · `distribution_center`: depo önü, iki duruş noktası içinde · giriş bölgeleri konum pozunun çevresinde 7 m derin × 12 m cephe boyunca: Social Hall, Güney Yemekhane, Washburn (kapalı başlar) |
 | `pedestrians.yaml` (Görev 3) | aynı altı rol: depo çıkış şeridini kesen, meydanda kuzey–güney ve çapraz yürüyen (dikkatsiz), kafe kapısının önünden geçen, Social Hall ve yemekhane girişlerinden 2 m uzaktan geçen |
 | `bays.yaml` (Görev 3) | `campus_layout.yaml`'daki depo duruş noktalarıyla aynı (layout'taki kazanır); `test_barriers.py` depo duvarını artık layout'tan okuyor |

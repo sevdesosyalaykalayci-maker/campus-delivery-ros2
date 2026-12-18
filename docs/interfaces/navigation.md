@@ -165,8 +165,9 @@ Bekleme Nav2 hedefini iptal etmez; robot sadece durur. Bu yüzden `progress_chec
 ## 7. Boyuta göre planlama (madde 3)
 
 İki robotun da footprint'i dikdörtgen poligon (gövde + 3 cm). Planlayıcı (SmacPlanner2D) ve RPP bunu kullanır:
-heavy'nin iç yarıçapı 0.405 m, yani en az 0.81 m boşluk ister ve 0.70 m bahçe kapısından **hiç plan üretmez**
-(`ComputePathToPose` hata 207). agile (iç yarıçap 0.19 m) geçer. Görev 4 bunu `narrow_only` yerine kullanabilir:
+heavy'nin (Panther) iç yarıçapı 0.435 m, yani en az 0.87 m boşluk ister ve 0.80 m bahçe kapısından **hiç plan
+üretmez** (`ComputePathToPose` hata 207). agile (Jackal, iç yarıçap 0.245 m) geçer. (2026-12-18'e kadar kutu
+robotlar: 0.405 / 0.19 m, kapı 0.70 m.) Görev 4 bunu `narrow_only` yerine kullanabilir:
 plan yok ⇒ `math.inf`. Inflation: heavy 1.10 m (geniş yollar tercih), agile 0.70 m (dar yollar ucuz).
 
 ## 8. Yürüyen öğrenciler (madde 4)
