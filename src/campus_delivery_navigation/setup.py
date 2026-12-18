@@ -38,6 +38,7 @@ setup(
             'plan_executor = campus_delivery_navigation.plan_executor:main',
             'nav_metrics = campus_delivery_navigation.nav_metrics:main',
             'scenario_runner = campus_delivery_navigation.scenario_runner:main',
+            'gate_clearer = campus_delivery_navigation.gate_clearer:main',
         ],
     },
 )
