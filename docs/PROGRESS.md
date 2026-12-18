@@ -495,7 +495,7 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
 | `max_beams` 720 | 0.30 m | 0.83 m | 0 s | %6.5 |
 | `z_hit` 0.9, `z_rand` 0.1, `sigma_hit` 0.1 (60 ışın) | 0.35 m | 1.00 m | 0 s | %4.5 |
 
-- **Canlı doğrulama** (360 ışın, kayıtlı harita + AMCL, iki robot aynı anda, yayalar açık): heavy Rektörlük'e gitti ve döndü (2/2 hedef), RMSE 0.31 m, batı yolunda en çok 0.70 m. agile kafe kapısından geçip kafeye ve kütüphaneye ulaştı (2/2); kapının 6 m çevresinde konum hatası en çok 0.32 m, yan hata ortalama 0.05 m. agile'ın kalan iki hedefi, koşunun sonunda makinenin ağ bağlantısı koptuğu için sayılmadı (Gazebo "Network is unreachable").
+- **Canlı doğrulama** (360 ışın, kayıtlı harita + AMCL, iki robot aynı anda; `bringup.launch.py` ile, yani yayasız — Görev 1'in koşularında 14 yaya vardı): heavy Rektörlük'e gitti ve döndü (2/2 hedef), RMSE 0.31 m, batı yolunda en çok 0.70 m. agile kafe kapısından geçip kafeye ve kütüphaneye ulaştı (2/2); kapının 6 m çevresinde konum hatası en çok 0.32 m, yan hata ortalama 0.05 m. agile'ın kalan iki hedefi, koşunun sonunda makinenin ağ bağlantısı koptuğu için sayılmadı (Gazebo "Network is unreachable").
 - **Değişen:** yalnız `campus_delivery_slam/config/amcl.yaml` `max_beams: 360` (gerekçesi dosyada). Testler: 60, 0 hata.
 - Karar ve gerekçe: [gorev2_kararlar.md](gorev2_kararlar.md) K13.
 
