@@ -84,6 +84,9 @@ def _setup(context):
         package='campus_delivery_slam', executable='map_merger', name='map_merger',
         output='screen',
         parameters=[{'use_sim_time': use_sim_time, 'robots': robots,
+                     # merged /map on the robots' SLAM grid (Nav2 plans on it)
+                     'resolution': float(overrides.get('all', {}).get(
+                         'resolution', base_params['resolution'])),
                      'clear_robot_footprints': False,
                      'robot_footprints': [v for r in robots
                                           for v in robot_specs.scan_filter_box(r)]}]))
