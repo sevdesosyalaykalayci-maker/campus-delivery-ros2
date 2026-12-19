@@ -717,3 +717,22 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
     `~/campus_delivery_logs/topup_run3/loc_error_*.csv`.
   - Sonuç: ekstra yükleme kararı simde doğru çalışıyor, ama kayıtlı haritada AMCL konumu kaybettiği için tam koşu
     yapılamadı. Önce Görev 2'nin AMCL düzeltmesi (`max_beams`, GNSS füzyonu) ya da test için gerçek konumla lokalizasyon.
+
+### 2026-12-19 — Görev 1'den Görev 3'e: agile kafeden her zaman düz çıkıyor (dal `gorev3-nav/kafeden-duz-cikis`)
+- **Sorun:** PR #18 ile #19 birlikte çalışınca çıktı. `plan_executor` kafeden düz çıkışı yalnız kafe planın son durağı
+  değilse ekliyordu; depo modu her yere ayrı plan gönderdiği için kafe hep son duraktı. Robot kafedeyken gelen yeni plan
+  (normal modda yeni istek) da çıkış pozu almıyordu.
+- **Değişen:** `plan_executor.add_gate_crossings`: `narrow_only` durağın ardından her zaman çıkış pozları; plan kapının
+  arkasında başlıyorsa önce çıkış. Yalnız çıkış başarısızsa plan `succeeded` (teslim yapıldı). 1 yeni birim testi.
+- **Simülasyon** (başsız, kayıtlı harita + AMCL 360 ışın, yaya yok, RTF ~0.55–0.75):
+
+  | Kafeden çıkış | Sonuç | Kapıda eksenden sapma | "collision ahead" |
+  |---|---|---|---|
+  | Eski: doğrudan `navigate_to_pose` (depo modunun yaptığı) | **0/4**, 200 s'de çıkamadı, 3'ü kapının ~0.2 m içinde takılı | — | 0 / 114 / 794 / 212 |
+  | Yeni: robot kafedeyken başka yere plan | **4/4**, 92–104 s | ≤ 0.02 m | 0 |
+  | Yeni: son durağı kafe olan plan (giriş + çıkış) | **3/3**, 175–208 s | ≤ 0.02 m | 0 |
+
+  4. giriş + çıkış denemesinde plan `succeeded` bitti, ama test betiği son konumu okuyamadı; tabloya sayılmadı.
+- **Bilinmesi gereken:** kapıdan geçiş yavaş (3 m için simde ~1 dk; muhtemelen %35 yavaş bölge + yakın engel yavaşlaması). Son durak
+  kafe ise plan teslimden ~90 s sonra `succeeded` olur; depo modunun teslim saati de o kadar geç yazılır.
+- Tam depo modu koşusu (`mobile_depot_manager` ile) bu değişiklikle henüz denenmedi.

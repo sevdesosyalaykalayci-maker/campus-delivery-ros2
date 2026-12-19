@@ -7,8 +7,10 @@ plan_executor: run Task 4's multi-stop plans with Nav2 (item 6).
            stops at the same place are merged into one waypoint)
         -> every gate crossing is driven straight: two poses on the gate's axis, before and
            behind it, facing the way through (gates.py): around a stop behind a gate
-           (``narrow_only``) in and out, and on any leg that crosses a gate this robot fits
-           through (parameters gate_approach, gate_approach_dist)
+           (``narrow_only``) in and out (also after the last stop and when the plan starts
+           in there: the next goal may come from someone who knows no gates), and on any leg
+           that crosses a gate this robot fits through (parameters gate_approach,
+           gate_approach_dist)
         -> /<robot_id>/follow_waypoints (nav2_msgs/action/FollowWaypoints, frame "map";
            waypoint_follower waits 2 s at every waypoint = load / unload)
 
@@ -91,14 +93,19 @@ def plan_to_waypoints(stop_locations: Sequence[str],
 
 def add_gate_crossings(waypoints: Sequence[Waypoint], at_stop: Dict[str, Gate],
                        on_the_way: Sequence[Gate], dist: float,
-                       start: Optional[Tuple[float, float]] = None) -> List[Waypoint]:
+                       start: Optional[Tuple[float, float]] = None,
+                       locations: Optional[Dict[str, Pose2D]] = None) -> List[Waypoint]:
     """
     Insert straight gate crossings (pairs of aux waypoints) into a waypoint list.
 
     ``at_stop``: location -> gate it lies behind; the robot enters before the stop (unless it
-    already stands on that side, within 6 m) and leaves after it (unless it is the last stop).
+    already stands on that side, within 6 m) and always leaves after it, the last stop too:
+    Task 4's depot mode sends one plan per place, so the cafe is always the last stop, and
+    drives on to the depot with navigate_to_pose, which has no gate poses.
     ``on_the_way``: other gates; a leg whose straight line crosses one of their fences gets a
     crossing.  ``start``: the robot's position (map) when the plan begins, if known.
+    ``locations``: the robot's stop poses; with them a plan that starts behind a gate (a new
+    plan replaced the one that led there) begins with the way out.
     """
     out: List[Waypoint] = []
 
@@ -106,14 +113,27 @@ def add_gate_crossings(waypoints: Sequence[Waypoint], at_stop: Dict[str, Gate],
         for pose in crossing_poses(gate, toward, dist):
             out.append(Waypoint(name, tuple(pose), [], aux=True))
 
+    def behind(gate: Gate, point, stop) -> bool:
+        return (point is not None and side(gate, point) * side(gate, stop) > 0.0
+                and math.dist(point, stop) < 6.0)
+
+    def leave(gate: Gate, stop, name):
+        outside = (2 * gate.center[0] - stop[0], 2 * gate.center[1] - stop[1])
+        cross(gate, outside, f'{name}:gate_out')
+        return out[-1].pose[:2]
+
     prev = start
-    for k, w in enumerate(waypoints):
+    for name, gate in at_stop.items():
+        stop = (locations or {}).get(name)
+        if (waypoints and waypoints[0].location != name and stop is not None
+                and behind(gate, start, stop[:2])):
+            prev = leave(gate, stop[:2], name)
+            break
+    for w in waypoints:
         here = (w.pose[0], w.pose[1])
         gate = None if w.aux else at_stop.get(w.location)
         if gate is not None:
-            already_in = (prev is not None and side(gate, prev) * side(gate, here) > 0.0
-                          and math.dist(prev, here) < 6.0)
-            if not already_in:
+            if not behind(gate, prev, here):
                 cross(gate, here, f'{w.location}:gate_in')
         elif prev is not None:
             other = crossed_gate(prev, here, on_the_way)
@@ -121,10 +141,8 @@ def add_gate_crossings(waypoints: Sequence[Waypoint], at_stop: Dict[str, Gate],
                 cross(other, here, f'{other.name}:cross')
         out.append(w)
         prev = here
-        if gate is not None and k < len(waypoints) - 1:
-            outside = (2 * gate.center[0] - here[0], 2 * gate.center[1] - here[1])
-            cross(gate, outside, f'{w.location}:gate_out')
-            prev = out[-1].pose[:2]
+        if gate is not None:
+            prev = leave(gate, here, w.location)
     return out
 
 
@@ -263,7 +281,8 @@ class PlanExecutor(Node):
         try:
             wps = add_gate_crossings(
                 plan_to_waypoints([s.location for s in plan.stops], self.locations[r]),
-                self.at_stop, self.on_the_way[r], self.gate_dist, self._position(r))
+                self.at_stop, self.on_the_way[r], self.gate_dist, self._position(r),
+                self.locations[r])
         except KeyError as e:
             self.get_logger().error(f'[{r}] plan rejected: {e}')
             return
@@ -348,7 +367,8 @@ class PlanExecutor(Node):
                                    f'{self.retry_delay:.0f} s')
         if nxt >= len(ex.waypoints):
             ex.current_wp = len(ex.waypoints)
-            ex.state = 'failed'
+            # nothing missed: only the way out of the last stop failed, the stops are done
+            ex.state = 'failed' if ex.missed else 'succeeded'
             self._report(r, ex)
             return
         ex.current_wp = nxt

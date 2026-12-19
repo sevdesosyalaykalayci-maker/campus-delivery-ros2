@@ -83,9 +83,12 @@ Yürütücü (Görev 4, H6) bunu şöyle Nav2'ye çevirir:
 2. Ardışık **aynı konumdaki** duraklar tek waypoint olur (ör. aynı yerde iki pickup).
 2b. Dar kapı geçişleri düz sürülür (2026-12-18, bilinen sorun 18): her geçiş için kapı ekseninde, kapının 1.5 m
    önünde ve 1.5 m arkasında, ikisi de geçiş yönüne bakan **iki kapı pozu** eklenir. Kapının arkasındaki durağa
-   (`narrow_only`, ör. `garden_cafe`) girerken ve (son durak değilse) çıkarken; ayrıca düz çizgisi bir kapının
+   (`narrow_only`, ör. `garden_cafe`) girerken ve çıkarken (2026-12-19'dan beri son durakta da; plan robot kapının
+   arkasındayken gelirse önce çıkış sürülür); ayrıca düz çizgisi bir kapının
    çitini kesen her bacakta, robot kapıya sığıyorsa. Kapılar `campus_layout.yaml` `walls`'tan bulunur (`gates.py`). Bu pozlar durak değildir:
    `current_stop` sıradaki gerçek durağı gösterir, `missed_stops`'a girmez, 1 yeniden denemeden sonra atlanır.
+   Son durak kapının arkasındaysa plan, robot dışarı çıkınca biter (`succeeded` simde teslimden ~90 s sonra gelir);
+   yalnız çıkış başarısız olursa plan yine `succeeded` olur.
    Kapatmak için `plan_executor` parametresi `gate_approach:=false`.
 3. `/<robot_id>/follow_waypoints` aksiyonuna `poses: PoseStamped[]` (`frame_id: map`) gönderilir.
 4. Feedback `current_waypoint` = şu anki durak indeksi; sonuçta `missed_waypoints` (Jazzy: `WaypointStatus[]`, hata kodu ile) atlanan duraklardır → Görev 4 yeniden atar.
