@@ -11,3 +11,7 @@ sadece odometri,agile,0.34,0.51
 sadece odometri,heavy,0.33,0.59
 0.2/0.5,heavy,0.2,0.68
 0.1/0.3 (secilen),heavy,0.23,0.65
+"0.5/1.0 (eski), meydan",heavy,0.50,0.52
+"0.1/0.3 (secilen), meydan",heavy,0.15,0.76
+"sadece odometri, meydan",heavy,0.47,0.46
+"0.1/0.3, meydan, 10x hizli oynatma",heavy,0.54,

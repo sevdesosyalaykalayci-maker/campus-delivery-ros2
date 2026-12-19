@@ -109,6 +109,7 @@ Başka bir görevde aynı konuya farklı yaklaşıldıysa (ör. harita, TF, spaw
 | 0.05 / 0.15 | 0.71 m | 0.22 | | |
 | 2.0 / 3.0 (zayıf ceza) | 14.5 m | 0.07 | | |
 
+- **heavy'nin meydan geçişi (ayrı kayıt):** eski 0.50 m / IoU 0.52 → seçilen 0.15 m / IoU 0.76; sadece odometri 0.47 m. Canlı koşuda heavy hâlâ ~1 m kayıyor; olası neden CPU (PROGRESS 2026-12-19, sorun 19).
 - **Alternatifler (denendi, işe yaramadı):** `use_scan_barycenter` kapalı (0.63 m), küçük arama penceresi (0.66 m), büyük tarama tamponu (3.1 m), seyrek tarama (`minimum_travel_distance` 1 m: 3.0 m). Sadece odometriyle haritalamak (0.34 m) döngü kapatmayı da kapatıyor.
 - **Sınırlar:** etki tek yönlü değil (0.05 / 0.15 yine kötü), yani bu değer bu dünya ve bu sensörler için ayarlandı. Çevrimdışı oynatma deterministik: aynı kayıt aynı sonucu veriyor (tekrar 0.68 / 0.68 m), farklı oynatma hızı da sonucu değiştirmedi. Canlı koşudaki doğrulama PROGRESS'te.
 - **Önceki karar K11'in güncellemesi:** eski şematik dünyada parametre etkisi koşudan koşuya değişkenlikten küçüktü; gerçek ölçekli dünyanın açık alanlarında öyle değil.
@@ -123,7 +124,7 @@ Başka bir görevde aynı konuya farklı yaklaşıldıysa (ör. harita, TF, spaw
 | KPI | Hedef | heavy | agile | Hedefin gerekçesi |
 |---|---|---|---|---|
 | Lokalizasyon hatası (AMCL, RMSE) | ≤ 0.3 m | eski dünya 0.21 m ✓; **yeni dünya 0.31 m** (≈ sınırda) | eski 0.65 m ✗; **yeni dünya 0.28 m ✓** | 0.80 m kapı, agile izi 0.49 m → her yanda 0.155 m pay |
-| Harita doğruluğu (IoU, τ = 0.15 m) | ≥ 0.7 | eski dünya 0.76 ✓; yeni dünya kayıtlı sürüş 0.65, **canlı 0.28 ✗** (meydanda kayma, sorun 19) | eski 0.49 ✗; yeni dünya kayıtlı sürüş **0.79 ✓** (K14), canlı 0.19 ✗ (doğu az gezildi) | |
+| Harita doğruluğu (IoU, τ = 0.15 m) | ≥ 0.7 | eski dünya 0.76 ✓; yeni dünya kayıtlı sürüş 0.65 (batı yolu) / **0.76 ✓** (meydan), **canlı 0.28 ✗** (meydanda kayma, sorun 19) | eski 0.49 ✗; yeni dünya kayıtlı sürüş **0.79 ✓** (K14), canlı 0.19 ✗ (doğu az gezildi) | |
 | SLAM konum hatası (RMSE) | ≤ 0.3 m | yeni dünya kayıtlı 0.23 m ✓, canlı 1.09 m ✗ | yeni dünya kayıtlı 0.16 m ✓, canlı 0.72 m ✗ (önce 5.3 m) | AMCL'den gevşek: haritalama tek seferlik |
 | Harita paylaşım gecikmesi | ≤ 2 s | ~1.5 s ✓ (birleşik) | | |
 | Haritalama turu | %100 nokta | eski ✓; yeni dünya 36/61 ✗ | eski ✓; yeni dünya 2/61 ✗ (2. noktaya yol bulamadı, kampüsün batısında dolaştı) | |
