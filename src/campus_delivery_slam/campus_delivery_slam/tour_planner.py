@@ -137,12 +137,14 @@ def _coarse(passable, f):
 
 def plan_tours(layout, robots=('heavy', 'agile'), res=0.1, spacing=3.0, clearance=1.5,
                coverage=0.9, split_x=None, max_points=20, order_cell=0.5,
-               half_width=None, laser_range=None):
+               half_width=None, laser_range=None, reach_margin=0.0):
     """
     Return one planned mapping tour per robot (see module docstring).
 
     ``half_width`` / ``laser_range``: {ns: m}; by default read with robot_specs (Nav2 footprint
-    in robots.yaml, LiDAR range in the URDF).
+    in robots.yaml, LiDAR range in the URDF).  ``reach_margin`` [m]: a gap counts as passable
+    only if it is wider than 2 * (half_width + reach_margin); Nav2 does not get a robot through
+    a gap just one footprint wide (agile, 2026-12-19: tour points behind ~0.5 m gaps).
     """
     if half_width is None or laser_range is None:
         from campus_delivery_slam import robot_specs
@@ -159,7 +161,7 @@ def plan_tours(layout, robots=('heavy', 'agile'), res=0.1, spacing=3.0, clearanc
     for ns in robots:
         sx, sy, _ = layout['robots'][ns]['spawn']
         start = _cell(info, sx, sy)
-        passable = d_obs > half_width[ns]
+        passable = d_obs > half_width[ns] + reach_margin
         labels, _ = ndimage.label(passable)         # 4-connected, as _bfs
         reach[ns] = (labels == labels[start]) if passable[start] else np.zeros(occ.shape, bool)
     # an outline cell belongs to the robots that can get within 1 m of it
