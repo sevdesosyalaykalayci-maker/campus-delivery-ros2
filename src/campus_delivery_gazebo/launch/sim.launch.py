@@ -4,6 +4,7 @@ Start Gazebo with the South Campus world and spawn both robots.
 ros2 launch campus_delivery_gazebo sim.launch.py            # with GUI
 ros2 launch campus_delivery_gazebo sim.launch.py gui:=false # headless server only
 ros2 launch campus_delivery_gazebo sim.launch.py use_nvidia:=true  # hybrid laptop: NVIDIA GPU
+ros2 launch campus_delivery_gazebo sim.launch.py start:=station    # robots beside the station
 
 Also starts campus_markers.py (RViz markers of the places, narrow passages, robots,
 pedestrians and plans); markers:=false leaves it out.
@@ -28,6 +29,7 @@ def _setup(context):
     desc_pkg = get_package_share_directory('campus_delivery_description')
     world = LaunchConfiguration('world').perform(context)
     gui = LaunchConfiguration('gui').perform(context).lower() == 'true'
+    start = LaunchConfiguration('start').perform(context)
     odom_tf = LaunchConfiguration('odom_tf').perform(context).lower() == 'true'
     with open(os.path.join(pkg, 'config', 'campus_layout.yaml')) as f:
         layout = yaml.safe_load(f)
@@ -49,7 +51,8 @@ def _setup(context):
                             output='screen'))
 
     for robot in ROBOTS:
-        x, y, yaw = layout['robots'][robot]['spawn']
+        spec = layout['robots'][robot]
+        x, y, yaw = spec['spawn'] if start == 'spawn' else spec['starts'][start]
         actions += [
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(os.path.join(
@@ -89,6 +92,9 @@ def generate_launch_description():
         DeclareLaunchArgument('odom_tf', default_value='true',
                               description='publish wheel-odometry TF from Gazebo '
                                           '(false when the EKF runs)'),
+        DeclareLaunchArgument('start', default_value='spawn',
+                              description='start poses: spawn (depot) or a name in '
+                                          'campus_layout.yaml robots.<robot>.starts'),
         DeclareLaunchArgument('markers', default_value='true',
                               description='RViz markers: places, narrow passages, robot '
                                           'labels, pedestrians, plans (campus_markers.py)'),

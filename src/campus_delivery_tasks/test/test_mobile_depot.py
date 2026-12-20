@@ -404,7 +404,8 @@ def test_delivery_candidates_and_random_deliveries():
     mission, layout = _campus()
     cands = delivery_candidates(layout)
     assert 'distribution_center' not in cands
-    assert 'garden_cafe' in cands and len(cands) == len(layout['locations']) - 1
+    named = [k for k, v in layout['locations'].items() if not v.get('demo')]
+    assert 'garden_cafe' in cands and len(cands) == len(named) - 1
     mission = {**mission, 'random_deliveries': {'count': 6, 'seed': 2}}
     _, ds = build_planner(mission, layout)
     assert [d.delivery_id for d in ds] == [f'R{i}' for i in range(1, 7)]

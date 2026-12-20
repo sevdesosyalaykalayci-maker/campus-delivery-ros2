@@ -116,8 +116,27 @@ locations:
             toward: [0.0, 0.0]}
   kare_blok: {building: Kreş, near: kres, toward: [0.0, 60.0]}
   garden_cafe: {building: COFFEE 1863 bahçesi, pose: [71.0, -25.2, 0.75], narrow_only: true}
+  # Demo scenario "3 tours" (2026-12-20, docs/KAMPUS_PLANI.md §6.8): a loading station on the
+  # open yard in front of 1. Erkek Yurdu and five more drop-off points close to it, so that a
+  # tour takes minutes.  Places on the map, the names are ours.  demo: true keeps them out of
+  # Görev 4's random deliveries (mobile_depot.delivery_candidates).
+  station:
+    building: Meydan istasyonu (1. Erkek Yurdu önü)
+    demo: true
+    pose: [37.5, -15.0, 2.2]
+    bays:                      # side by side, 2.6 m apart, both face the square
+      heavy: [37.5, -15.0, 2.2]
+      agile: [39.6, -13.5, 2.2]
+  square: {building: Güney Meydan ortası, pose: [10.0, -2.0, 2.0], demo: true}
+  square_north: {building: Güney Meydan kuzeyi, pose: [12.0, 28.0, 1.2], demo: true}
+  parking_lot: {building: Otopark (Social Hall doğusu), pose: [72.0, 40.0, 0.3], demo: true}
+  library_back: {building: Washburn Hall doğu tarafı, pose: [85.5, 2.0, -1.2], demo: true}
+  cafe_front: {building: COFFEE 1863 önü, pose: [60.5, -18.5, -0.8], demo: true}
 
 # spawn yaw stays 0: Görev 2's map tools (map_metrics.load_map) assume it
+# starts: other start poses, chosen with `bringup.launch.py localization:=true start:=<name>`
+# (saved map only: SLAM and the mapping tour always begin at spawn).  station: on the road end
+# ~16 m from the station, for the 3 tours demo; from the depot heavy would need ~5 min.
 robots:
-  heavy: {spawn: [-62.0, 82.0, 0.0]}
-  agile: {spawn: [-56.0, 82.0, 0.0]}
+  heavy: {spawn: [-62.0, 82.0, 0.0], starts: {station: [24.0, -24.0, 0.0]}}
+  agile: {spawn: [-56.0, 82.0, 0.0], starts: {station: [20.0, -27.0, 0.0]}}

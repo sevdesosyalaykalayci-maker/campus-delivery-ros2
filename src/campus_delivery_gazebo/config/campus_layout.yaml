@@ -570,6 +570,8 @@ benches:
 # Named places used by delivery requests. pose = [x, y, yaw]
 # narrow_only: true -> reachable only through passages narrower than heavy
 # bays: {robot: [x, y, yaw]} -> that robot stops here instead of at pose
+# demo: true -> place of the 3 tours demo, no random deliveries there
+# robots: spawn = default start pose; starts: {name: pose} -> launch start:=name
 locations:
   distribution_center:
     pose: [-60.0, 91.5, -1.571]
@@ -599,8 +601,39 @@ locations:
     pose: [71.0, -25.2, 0.75]
     building: COFFEE 1863 bahçesi
     narrow_only: true
+  station:
+    pose: [37.5, -15.0, 2.2]
+    building: Meydan istasyonu (1. Erkek Yurdu önü)
+    demo: true
+    bays:
+      heavy: [37.5, -15.0, 2.2]
+      agile: [39.6, -13.5, 2.2]
+  square:
+    pose: [10.0, -2.0, 2.0]
+    building: Güney Meydan ortası
+    demo: true
+  square_north:
+    pose: [12.0, 28.0, 1.2]
+    building: Güney Meydan kuzeyi
+    demo: true
+  parking_lot:
+    pose: [72.0, 40.0, 0.3]
+    building: Otopark (Social Hall doğusu)
+    demo: true
+  library_back:
+    pose: [85.5, 2.0, -1.2]
+    building: Washburn Hall doğu tarafı
+    demo: true
+  cafe_front:
+    pose: [60.5, -18.5, -0.8]
+    building: COFFEE 1863 önü
+    demo: true
 robots:
   heavy:
     spawn: [-62.0, 82.0, 0.0]
+    starts:
+      station: [24.0, -24.0, 0.0]
   agile:
     spawn: [-56.0, 82.0, 0.0]
+    starts:
+      station: [20.0, -27.0, 0.0]

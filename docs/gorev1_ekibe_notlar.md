@@ -5,6 +5,20 @@ görüldü, nasıl ölçüldü, Görev 1 ne yaptı, sizin için öneri. **Sizin 
 dokunulmadı;** öneriler en fazla tek koşuda denendi, karar sahibinde. Günlük:
 [PROGRESS.md](PROGRESS.md).
 
+## 2026-12-20 (akşam) — "3 tur" senaryosunun yerleri ve `start:=station` (herkes)
+
+Yeni sunum senaryosu için altı yer ve istasyonun yanında başlama seçeneği eklendi
+([KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.8). Varsayılan açılış, harita, eşyalar ve yayalar aynı.
+
+- **Görev 4:** yeni yerlerde `demo: true` var; `delivery_candidates` onları atlıyor (`mobile_depot.py`'de
+  bir satır, testinde bir satır), rastgele modlar ve tohumlar aynı. İstasyon: `station`, iki robotun
+  `bays` pozu var. Senaryonun istediği üç şey sizin tarafınızda: heavy ağır yükünü kendi teslim edip
+  her turda istasyona dönsün; agile kolileri heavy'nin durağında alsın ve heavy ondan önce
+  ayrılmasın; tur ve durak sırası sabit kalsın.
+- **Görev 2:** `localization.launch.py` artık `start` alıyor; AMCL ilk pozu ve `<ns>/map` TF'i seçilen
+  başlangıçtan geliyor. SLAM ve `make_tour` değişmedi.
+- **Görev 3:** `bringup.launch.py`'ye `start` argümanı eklendi.
+
 ## 2026-12-20 — Yurt koridoru kapısı 1.80 m, artık iki robot da geçiyor (herkes)
 
 agile senaryolarda yurt koridoru kapısında (47.5, −14.6) takılıyordu. Kapı 0.84 m'den **1.80 m**'ye

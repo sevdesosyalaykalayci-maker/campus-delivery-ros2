@@ -18,7 +18,10 @@ LAYOUT_FILE = os.path.join(PKG, 'config', 'campus_layout.yaml')
 WORLD_FILE = os.path.join(PKG, 'worlds', 'south_campus.sdf')
 # keys used by the other tasks' configs and tests (plan_executor, fleet_manager, ...)
 LOCATION_KEYS = {'distribution_center', 'kare_blok', 'library', 'albert_long_hall',
-                 'dining_hall', 'engineering', 'student_center', 'garden_cafe'}
+                 'dining_hall', 'engineering', 'student_center', 'garden_cafe',
+                 # demo scenario "3 tours" (2026-12-20)
+                 'station', 'square', 'square_north', 'parking_lot', 'library_back',
+                 'cafe_front'}
 
 
 @pytest.fixture(scope='module')
@@ -42,7 +45,8 @@ def test_layout_shape(layout):
         assert b['x_min'] < x < b['x_max'] and b['y_min'] < y < b['y_max'], name
         assert loc.get('building'), name
     assert [n for n, v in layout['locations'].items() if v.get('narrow_only')] == ['garden_cafe']
-    assert set(layout['locations']['distribution_center']['bays']) == {'heavy', 'agile'}
+    for name in ('distribution_center', 'station'):
+        assert set(layout['locations'][name]['bays']) == {'heavy', 'agile'}
 
 
 def test_obstacles_are_seen_by_both_lidars(layout):
@@ -60,6 +64,20 @@ def test_spawns_are_clear_of_the_depot(layout):
         assert min(math.hypot(x - cx, y - cy) for cx, cy in corners) > 5.0, robot
     (hx, hy, _), (ax, ay, _) = (layout['robots'][r]['spawn'] for r in ('heavy', 'agile'))
     assert math.hypot(hx - ax, hy - ay) >= 3.0
+
+
+def test_station_start_poses(layout):
+    """start:=station: both robots begin near the station, free, apart and with yaw 0."""
+    starts = {r: layout['robots'][r]['starts']['station'] for r in ('heavy', 'agile')}
+    station = layout['locations']['station']['pose']
+    assert math.dist(starts['heavy'][:2], starts['agile'][:2]) >= 3.0
+    cls = cv2.imread(build_layout.CLASSES_FILE, cv2.IMREAD_UNCHANGED)
+    g = build_layout.Grid(layout['boundary'], 0.25)
+    robots = {r: {'spawn': p} for r, p in starts.items()}
+    reach, _ = build_layout.reachable_areas({**layout, 'robots': robots}, cls, g)
+    for r, (x, y, yaw) in starts.items():
+        assert yaw == 0.0 and math.dist((x, y), station[:2]) < 25.0
+        assert reach[r] is not None, f'{r} start is not free'
 
 
 def test_every_place_is_reachable_as_intended(layout):

@@ -10,7 +10,8 @@ TF produced here (shared /tf tree), same frames Nav2 already uses:
 map --AMCL--> <ns>/odom   (<ns>/odom -> <ns>/base_footprint: EKF, odometry.launch.py)
 Topics: map_server publishes the saved map on /map (frame "map", transient local).
 Scans: /<ns>/scan -> robot_scan_filter (other robots removed) -> /<ns>/scan_filtered -> AMCL
-Initial pose: each robot's spawn pose from campus_layout.yaml (set_initial_pose).
+Initial pose: each robot's spawn pose from campus_layout.yaml (set_initial_pose), or with
+start:=<name> its robots.<ns>.starts.<name> pose (same argument as sim.launch.py).
 The static map -> <ns>/map (spawn pose) TF of slam.launch.py is kept: robot_scan_filter uses
 map -> <ns>/map -> (<ns>/odom taken equal to <ns>/map) as its start-up fallback until the
 localizer publishes map -> <ns>/odom.  Without it the filter would wait for AMCL and AMCL for
@@ -30,6 +31,7 @@ import yaml
 def _setup(context):
     use_sim_time = LaunchConfiguration('use_sim_time').perform(context).lower() == 'true'
     robots = [r for r in LaunchConfiguration('robots').perform(context).split(',') if r]
+    start = LaunchConfiguration('start').perform(context)
     map_yaml = os.path.expanduser(LaunchConfiguration('map').perform(context))
     gz_share = get_package_share_directory('campus_delivery_gazebo')
     slam_share = get_package_share_directory('campus_delivery_slam')
@@ -45,7 +47,8 @@ def _setup(context):
                      'topic_name': '/map', 'frame_id': 'map'}])]
     lifecycle_nodes = ['/map_server']
     for ns in robots:
-        x, y, yaw = layout['robots'][ns]['spawn']
+        spec = layout['robots'][ns]
+        x, y, yaw = spec['spawn'] if start == 'spawn' else spec['starts'][start]
         actions += [
             Node(package='tf2_ros', executable='static_transform_publisher',
                  name=f'{ns}_map_tf',
@@ -88,6 +91,8 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('use_sim_time', default_value='true'),
         DeclareLaunchArgument('robots', default_value='heavy,agile'),
+        DeclareLaunchArgument('start', default_value='spawn',
+                              description='start poses: spawn or a name in robots.<ns>.starts'),
         DeclareLaunchArgument('map', default_value=default_map,
                               description='saved map .yaml (save_maps.sh: <folder>/campus.yaml)'),
         OpaqueFunction(function=_setup),

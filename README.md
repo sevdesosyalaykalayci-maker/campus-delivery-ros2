@@ -26,6 +26,12 @@ source install/setup.bash
 ros2 launch campus_delivery_bringup bringup.launch.py
 ros2 launch campus_delivery_bringup bringup.launch.py use_nvidia:=true   # hibrit laptopta NVIDIA kartı
 
+# kayıtlı harita + AMCL; robotlar "3 tur" senaryosunun istasyonu yanında başlar
+ros2 launch campus_delivery_bringup bringup.launch.py localization:=true start:=station
+
+# yürüyen insanlar bringup ile gelmez, ikinci terminalde:
+ros2 launch campus_delivery_navigation pedestrians.launch.py
+
 # RViz'de "2D Goal Pose" araçlarından birincisi heavy'ye, ikincisi agile'a hedef gönderir.
 # "campus markers" grubu: durak adları, dar geçitler, kapanabilir bölgeler, robot etiketleri
 # (durum, taşınan koli, sıradaki durak), yayalar ve teslimat planları (campus_markers.py,
