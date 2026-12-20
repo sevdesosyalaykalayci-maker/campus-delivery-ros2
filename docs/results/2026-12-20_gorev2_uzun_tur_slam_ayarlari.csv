@@ -1,0 +1,15 @@
+kayit,ayar,robot,rmse_m,p95_m,max_m,sure_1m_ustu_s,son_hata_m,iou
+heavy_tam_tur_gercek_poz,k14,heavy,0.20,0.37,0.54,0s,0.21,0.734
+heavy_tam_tur_gercek_poz,k14_noloop,heavy,0.22,0.43,0.59,0s,0.32,0.661
+heavy_tam_tur_gercek_poz,k14_strictloop,heavy,0.15,0.25,0.45,0s,0.10,0.813
+heavy_tam_tur_gercek_poz,mid,heavy,0.45,0.90,1.12,2s,0.66,0.530
+heavy_tam_tur_gercek_poz,old,heavy,0.28,0.46,0.55,0s,0.35,0.551
+heavy_tam_tur_gercek_poz,old_strictloop,heavy,0.61,1.30,1.42,353s,1.02,0.464
+heavy_canli_kosu_verisi,d05_a03,heavy,0.94,1.53,1.81,381s,1.49,
+heavy_canli_kosu_verisi,fine_res,heavy,1.01,1.60,1.82,400s,1.76,
+heavy_canli_kosu_verisi,loopwide,heavy,1.12,1.99,2.65,405s,2.12,
+heavy_canli_kosu_verisi,old,heavy,1.27,2.30,2.85,473s,2.49,
+heavy_canli_kosu_verisi,strictloop,heavy,0.99,1.75,2.10,398s,1.96,
+heavy_canli_kosu_verisi,trav015,heavy,0.78,1.50,1.82,204s,0.87,
+heavy_canli_kosu_verisi,k14_hiz_r1,heavy,0.93,1.53,1.82,264s,1.41,
+heavy_canli_kosu_verisi,k14_hiz_r3,heavy,1.27,2.41,3.15,450s,2.77,

@@ -1,0 +1,17 @@
+ayar_mesafe_aci,robot,rmse_m,iou
+0.5/1.0 (eski),agile,0.68,0.27
+sadece odometri,agile,0.34,0.51
+0.5/0.3,agile,0.38,0.53
+0.1/1.0,agile,1.11,0.19
+0.2/0.5,agile,0.26,0.58
+0.1/0.3 (secilen),agile,0.16,0.79
+0.05/0.15,agile,0.71,0.22
+2.0/3.0,agile,14.5,0.07
+0.5/1.0 (eski),heavy,0.21,0.67
+sadece odometri,heavy,0.33,0.59
+0.2/0.5,heavy,0.2,0.68
+0.1/0.3 (secilen),heavy,0.23,0.65
+"0.5/1.0 (eski), meydan",heavy,0.50,0.52
+"0.1/0.3 (secilen), meydan",heavy,0.15,0.76
+"sadece odometri, meydan",heavy,0.47,0.46
+"0.1/0.3, meydan, 10x hizli oynatma",heavy,0.54,

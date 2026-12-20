@@ -11,8 +11,12 @@ ros2 run campus_delivery_slam mapping_tour --ros-args -p robots:="['agile']"
 
 Each waypoint's heading points to the next waypoint, so the robot does not turn on the spot
 at every point.  If Nav2 aborts (a goal fails), the tour is resent from the failed waypoint
-(max_retries times).  ROS parameters: tour_file ('' = package config), robots ([] = all in
-file), max_retries (3).
+(max_retries times); a waypoint that still fails is skipped and the tour goes on (one
+unreachable point must not end the whole tour).  With return_home the robot drives back to its
+spawn pose at the end: SLAM sees the start area again and closes the loop, which corrects the
+drift collected on the way (pose graph optimization).
+ROS parameters: tour_file ('' = package config), robots ([] = all in file), max_retries (3),
+return_home (true), layout ('' = campus_delivery_gazebo/config/campus_layout.yaml).
 """
 import math
 import os
@@ -40,6 +44,23 @@ def tour_poses(points, frame='map'):
     return out
 
 
+def after_failure(failed_wp, retries, max_retries):
+    """
+    Decide what to do when the tour stops at waypoint index failed_wp.
+
+    Returns (start, retries, skipped): retry the same waypoint while retries < max_retries,
+    otherwise skip it (start = failed_wp + 1) and reset the retry count for the next one.
+    """
+    if retries < max_retries:
+        return failed_wp, retries + 1, False
+    return failed_wp + 1, 0, True
+
+
+def with_home(points, home):
+    """Return the tour points, plus the home (spawn) point at the end if home is given."""
+    return list(points) + ([list(home)] if home is not None else [])
+
+
 class MappingTour(Node):
 
     def __init__(self):
@@ -47,15 +68,24 @@ class MappingTour(Node):
         tour_file = self.declare_parameter('tour_file', '').value or os.path.join(
             get_package_share_directory('campus_delivery_slam'), 'config', 'mapping_tour.yaml')
         self.max_retries = self.declare_parameter('max_retries', 3).value
+        return_home = bool(self.declare_parameter('return_home', True).value)
+        layout_file = self.declare_parameter('layout', '').value or os.path.join(
+            get_package_share_directory('campus_delivery_gazebo'), 'config', 'campus_layout.yaml')
         with open(tour_file) as f:
             tours = yaml.safe_load(f)
+        spawn = {}
+        if return_home:
+            with open(layout_file) as f:
+                spawn = {ns: r['spawn'][:2] for ns, r in yaml.safe_load(f)['robots'].items()}
         robots = list(self.declare_parameter('robots', ['']).value)
         robots = [r for r in robots if r] or list(tours)
         self.poses, self.tour_clients = {}, {}
-        self.offset, self.done_wp, self.retries = {}, {}, {}
+        self.offset, self.done_wp, self.retries, self.missed = {}, {}, {}, {}
         self.pending = set(robots)
         for ns in robots:
-            self.poses[ns] = [self._pose(*p) for p in tour_poses(tours[ns])]
+            points = with_home(tours[ns], spawn.get(ns))
+            self.poses[ns] = [self._pose(*p) for p in tour_poses(points)]
+            self.missed[ns] = 0
             self.tour_clients[ns] = ActionClient(self, FollowWaypoints, f'/{ns}/follow_waypoints')
             self.retries[ns] = 0
             self.get_logger().info(f'[{ns}] waiting for /{ns}/follow_waypoints ...')
@@ -97,27 +127,34 @@ class MappingTour(Node):
 
     def _on_result(self, ns, future):
         res = future.result()
+        n = len(self.poses[ns])
         if res.status == GoalStatus.STATUS_SUCCEEDED and not res.result.missed_waypoints:
-            self.get_logger().info(f'[{ns}] tour finished, missed waypoints: 0')
+            self.get_logger().info(f'[{ns}] tour finished, missed waypoints: {self.missed[ns]}')
             self.pending.discard(ns)
             return
         # Nav2 aborts when a goal fails (e.g. right after start-up, before the costmaps have
-        # the SLAM map): retry from the waypoint that failed, a few times, after a short wait
-        if self.retries[ns] < self.max_retries:
-            self.retries[ns] += 1
-            start = self.done_wp[ns]
+        # the SLAM map): retry from the waypoint that failed, a few times, after a short wait;
+        # then skip that waypoint and go on with the next one
+        start, self.retries[ns], skipped = after_failure(
+            self.done_wp[ns], self.retries[ns], self.max_retries)
+        if not skipped:
             self.get_logger().warn(f'[{ns}] tour ended (status {res.status}) at waypoint '
                                    f'{start + 1}, retry {self.retries[ns]}/{self.max_retries}')
-            timer = None
+        else:
+            self.missed[ns] += 1
+            self.get_logger().warn(f'[{ns}] waypoint {start}/{n} skipped after '
+                                   f'{self.max_retries} retries')
+            if start >= n:
+                self.get_logger().error(f'[{ns}] tour ended, missed waypoints: '
+                                        f'{self.missed[ns]}')
+                self.pending.discard(ns)
+                return
+        timer = None
 
-            def retry():
-                timer.cancel()
-                self._send(ns, start)
-            timer = self.create_timer(3.0, retry)
-            return
-        self.get_logger().error(f'[{ns}] tour ended (status {res.status}), '
-                                f'missed waypoints: {len(self.poses[ns]) - self.done_wp[ns]}')
-        self.pending.discard(ns)
+        def retry():
+            timer.cancel()
+            self._send(ns, start)
+        timer = self.create_timer(3.0, retry)
 
 
 def main():
