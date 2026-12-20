@@ -32,6 +32,9 @@ ros2 launch campus_delivery_bringup bringup.launch.py localization:=true start:=
 # yürüyen insanlar bringup ile gelmez, ikinci terminalde:
 ros2 launch campus_delivery_navigation pedestrians.launch.py
 
+# 3 duraklı kısa senaryo: 10 yakın noktadan rastgele 3'ü (bringup'ı start:=station fleet:=false ile açın)
+ros2 run campus_delivery_tasks three_stop_demo                          # -p seed:=4 aynı seçimi tekrarlar
+
 # RViz'de "2D Goal Pose" araçlarından birincisi heavy'ye, ikincisi agile'a hedef gönderir.
 # "campus markers" grubu: durak adları, dar geçitler, kapanabilir bölgeler, robot etiketleri
 # (durum, taşınan koli, sıradaki durak), yayalar ve teslimat planları (campus_markers.py,

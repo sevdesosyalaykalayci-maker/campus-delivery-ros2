@@ -1,0 +1,22 @@
+# Three-stop demo (campus_delivery_tasks three_stop_demo, Görev 1, 2026-12-20).
+# Each run draws 3 of these 10 places, all within ~80 m of the station (campus_layout.yaml).
+places: [dining_hall, library, student_center, albert_long_hall, garden_cafe,
+         cafe_front, square, square_north, parking_lot, library_back]
+
+# Where agile takes the light parcels while heavy stands at its drop-off: [x, y, yaw], 2.7 m
+# beside the place, on free ground, facing away from heavy.  garden_cafe has none: heavy
+# does not fit through its gate.
+meeting:
+  dining_hall: [31.86, -24.12, 1.40]
+  library: [51.23, 10.15, -2.27]
+  student_center: [40.34, 45.00, -1.57]
+  albert_long_hall: [-0.28, -47.11, 1.22]
+  cafe_front: [58.43, -20.24, -2.44]
+  square: [12.34, -3.35, -0.52]
+  square_north: [14.34, 26.65, -0.52]
+  parking_lot: [70.65, 37.66, -2.09]
+  library_back: [82.84, 1.53, -2.97]
+
+load_s: 10.0          # heavy at the station
+unload_s: 5.0         # heavy at its drop-off
+hand_over_s: 10.0     # light parcels from heavy to agile
