@@ -1,0 +1,124 @@
+# Hand-made design input of the real-scale campus world (Görev 1, H2; street furniture and
+# the corridor gate are invented, 2026-12-18).
+# tools/build_layout.py combines it with OpenStreetMap and the orienteering map into
+# config/campus_layout.yaml; then scripts/generate_world.py makes the Gazebo world.
+# Coordinates: campus frame (x east, y north, m; origin = South Square centre).
+
+ground_resolution: 0.25        # m per pixel of the ground class raster
+
+# Non-drivable ground (vegetation, forest, out-of-bounds gardens) is fenced by hedges that
+# both LiDARs see (heavy 0.68 m, agile 0.26 m above ground).
+hedge: {height: 1.0, thickness: 0.4, simplify: 0.8, min_area: 25.0, smooth: 1.0}
+min_drivable_area: 8.0         # m2; smaller drivable specks inside vegetation are dropped
+
+# OpenStreetMap ways kept open (drivable) whatever the orienteering map says, width [m].
+# `asphalt` ones are drawn as asphalt on the ground texture.
+road_widths: {service: 4.0, residential: 5.0, unclassified: 4.0, tertiary: 6.0,
+              living_street: 4.0, pedestrian: 3.0, footway: 1.6, path: 1.2}
+asphalt: [service, residential, unclassified, tertiary, living_street]
+
+steps: {width: 1.6, height: 0.8}            # OSM stairs -> obstacles (robots cannot climb)
+barriers: {kinds: [wall, fence, retaining_wall, hedge], thickness: 0.3, height: 1.2}
+trees: {min_spacing: 1.5, clear_of_roads: 0.3, clear_of_buildings: 1.0, clear_of_stops: 3.0}
+building: {min_area: 8.0, max_boxes: 4, cover: 0.93, storey: 3.5}
+boundary_height: 2.0
+
+# The switchback road below the Rektörlük – Güney Yemekhane side: the map's tight hairpins
+# (radius ~3-4 m, ~10 m apart) are replaced by the same kind of road with wider bends.
+# Outside the square-only window (data/campus_frame.yaml); kept for the wide world.
+switchback:
+  region: [[-205.0, -144.0], [-115.0, -144.0], [-115.0, -216.0], [-205.0, -216.0]]
+  width: 5.0
+  x_start: -120.0              # joins the existing road at the top leg
+  x_east: -138.0
+  x_west: -172.0
+  legs_y: [-139.0, -153.0, -167.0, -181.0, -195.0, -209.0]
+  bow: 1.2                     # gentle side curve of each leg [m]
+  exit: {x: -150.0, y: -220.0, radius: 5.0}   # last bend down to the campus edge
+
+# streets of the Bebek side outside the campus, in the woods (Arifipaşa, Kayalar Sokağı)
+exclude_highways: [218081453, 43912863, 217101412]
+
+# OSM buildings not to build (ids) and names to use for OSM buildings (id: key)
+# (off-campus houses in the woods on the Bebek side, and the İBB Aşiyan Museum)
+exclude_buildings: [1318604578, 1318604579, 1322131457, 1322132545, 746788646]
+building_keys: {162852678: guney_yemekhane, 167449883: sloane_hall,
+                583786069: hulya_bozkurt_atolyesi, 746912646: ataturk_enstitusu,
+                162852660: saglik_merkezi, 738177370: heritage_museum,
+                746788640: trafo, 746788644: kule, 167449861: sosyal_bilimler_enstitusu,
+                783829841: teknoloji_transfer_ofisi, 162852658: bilgi_islem_merkezi}
+
+# Depot: a small red building on the open paved yard north of the Kız Yurdu (no real depot
+# exists).  Spawns are ~10 m away from it, clear of its corners (PROGRESS known issue 11).
+extra_buildings:
+  distribution_center: [-60.0, 95.0, 6.0, 4.0, 3.5, 0.0]
+
+# Walled garden of COFFEE 1863 (the out-of-bounds garden of the orienteering map) with a
+# 0.80 m gate: only the agile robot fits (narrow_only location garden_cafe).  The gate was
+# 0.70 m until 2026-12-18, when agile became the wider Jackal (team decision).
+enclosures:
+  garden_cafe: {center: [75.5, -21.0], size: [18.0, 14.5], yaw: 0.75, gate_side: '-x',
+                gate_width: 0.80, thickness: 0.2, height: 1.2}
+
+# Second agile-only passage (2026-12-18, invented): a fence like the garden's across the
+# 3.5 m corridor between the long flight of stairs west of the library and 1. Erkek Yurdu,
+# square to the corridor, with a 0.84 m gate in the middle.  agile takes the corridor from
+# the dining hall side to the cafe side; heavy uses the corridor on the library side of the
+# stairs.  0.84 m is about the widest gap that keeps heavy's planner out (half the gap <
+# heavy's inscribed radius, 0.435 m) and gives agile 0.175 m each side.  (A first try with
+# bollards between the two flights of stairs was crossed at ~46 degrees, which left agile a
+# slanted slot of ~0.3 m: it got stuck.)  Each wall reaches 0.1 m into the stairs / building.
+walls:
+  dorm_corridor_gate_mx1: [48.719, -13.209, 47.849, -14.226, 0.2, 1.2]
+  dorm_corridor_gate_mx2: [47.173, -15.016, 46.313, -16.02, 0.2, 1.2]
+
+# Invented street furniture (team decision 2026-12-18: the world need not match the campus
+# one to one), placed by tools/street_furniture.py: lamp posts along the roads, benches
+# along the paths with a litter bin beside every second one, extra trees on the lawns.
+# Each object touches an obstacle (gap <= touch) or keeps `clear` m from all of them, so
+# no new narrow gaps (PROGRESS known issue 14); see the module for the other rules.
+furniture:
+  seed: 1863
+  touch: 0.3
+  clear: 1.6
+  road_margin: 0.25            # m kept free beside every road and path
+  stop_clearance: 3.0          # around delivery places, loading bays and spawns
+  pedestrian_clearance: 1.2    # around the pedestrian routes (Görev 3 pedestrians.yaml)
+  zone_clearance: 1.0          # around the closable zones (Görev 3 closures.yaml)
+  keep_clear: [[47.51, -14.62, 4.5]]         # [x, y, r]: both sides of the corridor gate
+  lamps: {kinds: [service, residential, unclassified, tertiary, living_street, pedestrian,
+                  footway], on_kinds: [footway, path],      # may stand on a footway / path
+          spacing: 20.0, min_dist: 12.0, post: 0.16, height: 4.5}
+  benches: {kinds: [pedestrian, footway, path], spacing: 16.0, min_dist: 8.0}
+  bins: {every: 2, gap: 0.12, size: 0.45, height: 0.9}
+  trees: {spacing: 7.0, min_dist: 5.0, max: 90}
+
+# Delivery places.  Keys are kept from the schematic world (other tasks use them);
+# `building` names the real building.  pose: [x, y, yaw], or near/toward/gap/shift (see
+# tools/build_layout.py place_location).
+# Since the world was cut down to the square (2026-12-17) three keys point to other
+# buildings: engineering (was Perkins Hall) -> Rektörlük, dining_hall (was Güney Yemekhane)
+# -> 1. Erkek Yurdu, kare_blok (was Natuk Birkan) -> Kreş.
+locations:
+  distribution_center:
+    building: Kargo dağıtım merkezi (Kız Yurdu kuzeyi, açık saha)
+    pose: [-60.0, 91.5, -1.5708]
+    # loading bays as in the schematic world: heavy 1 m west of the centre with ~1.3 m
+    # between its rear and the wall, agile 3 m east of heavy; both face away from the depot
+    bays:
+      heavy: [-61.0, 91.2, -1.5708]
+      agile: [-58.0, 91.5, -1.5708]
+  albert_long_hall: {building: Albert Long Hall, near: albert_long_hall, toward: [0.0, 0.0]}
+  dining_hall: {building: 1. Erkek Yurdu, near: 1_erkek_yurdu, toward: [0.0, 0.0]}
+  engineering: {building: Rektörlük, near: rektorluk_binasi, toward: [0.0, 0.0]}
+  student_center: {building: Öğrenci Faaliyetleri Binası (Social Hall), near: social_hall,
+                   toward: [40.0, 60.0]}
+  library: {building: İşletme Fakültesi (Washburn Hall), near: washburn_hall,
+            toward: [0.0, 0.0]}
+  kare_blok: {building: Kreş, near: kres, toward: [0.0, 60.0]}
+  garden_cafe: {building: COFFEE 1863 bahçesi, pose: [71.0, -25.2, 0.75], narrow_only: true}
+
+# spawn yaw stays 0: Görev 2's map tools (map_metrics.load_map) assume it
+robots:
+  heavy: {spawn: [-62.0, 82.0, 0.0]}
+  agile: {spawn: [-56.0, 82.0, 0.0]}

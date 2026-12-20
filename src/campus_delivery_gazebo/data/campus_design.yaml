@@ -60,17 +60,16 @@ enclosures:
   garden_cafe: {center: [75.5, -21.0], size: [18.0, 14.5], yaw: 0.75, gate_side: '-x',
                 gate_width: 0.80, thickness: 0.2, height: 1.2}
 
-# Second agile-only passage (2026-12-18, invented): a fence like the garden's across the
-# 3.5 m corridor between the long flight of stairs west of the library and 1. Erkek Yurdu,
-# square to the corridor, with a 0.84 m gate in the middle.  agile takes the corridor from
-# the dining hall side to the cafe side; heavy uses the corridor on the library side of the
-# stairs.  0.84 m is about the widest gap that keeps heavy's planner out (half the gap <
-# heavy's inscribed radius, 0.435 m) and gives agile 0.175 m each side.  (A first try with
-# bollards between the two flights of stairs was crossed at ~46 degrees, which left agile a
-# slanted slot of ~0.3 m: it got stuck.)  Each wall reaches 0.1 m into the stairs / building.
+# Corridor gate (2026-12-18, invented): a fence like the garden's across the 3.5 m corridor
+# between the long flight of stairs west of the library and 1. Erkek Yurdu, square to the
+# corridor, with a gate in the middle.  1.80 m since 2026-12-20: BOTH robots fit.  It was
+# 0.84 m and agile-only, but agile got stuck there in both of Görev 2's demo runs.  1.30 m
+# is not enough: agile passed 4/4, heavy (footprint 0.87 m) only 1/3 ("collision ahead" in
+# the gate).  Old world: legacy/narrow_corridor_gate/.
+# Each wall reaches 0.1 m into the stairs / building.
 walls:
-  dorm_corridor_gate_mx1: [48.719, -13.209, 47.849, -14.226, 0.2, 1.2]
-  dorm_corridor_gate_mx2: [47.173, -15.016, 46.313, -16.02, 0.2, 1.2]
+  dorm_corridor_gate_mx1: [48.719, -13.209, 48.161, -13.861, 0.2, 1.2]
+  dorm_corridor_gate_mx2: [46.861, -15.381, 46.313, -16.02, 0.2, 1.2]
 
 # Invented street furniture (team decision 2026-12-18: the world need not match the campus
 # one to one), placed by tools/street_furniture.py: lamp posts along the roads, benches

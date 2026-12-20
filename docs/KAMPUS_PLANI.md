@@ -382,7 +382,7 @@ meydan daha canlı olsun, eksik dar geçit tamamlansın. Haritada olmayan şunla
 | Bank | 40 | patikalar boyunca ~16 m arayla, yüzü patikaya dönük; beton taban, ahşap oturak ve sırtlık |
 | Çöp kutusu | 20 | her ikinci bankın ucunda |
 | Ağaç (çim) | 55 | çimlerde, en az 5 m arayla; üç tepe biçimi (yuvarlak, servi, çift tepe). Haritadan gelen 29 ağaç yerinde |
-| Çitli dar geçit | 1 kapı | kütüphanenin batısındaki uzun merdivenle 1. Erkek Yurdu arasındaki 3.5 m'lik koridoru dik kesen 1.2 m'lik çit, ortasında **0.84 m** kapı |
+| Çitli dar geçit | 1 kapı | kütüphanenin batısındaki uzun merdivenle 1. Erkek Yurdu arasındaki 3.5 m'lik koridoru dik kesen 1.2 m'lik çit, ortasında kapı: **1.80 m**, iki robot da geçiyor (2026-12-20'ye kadar 0.84 m, yalnız agile) |
 
 ![Meydan, batı yolu ve çitli dar geçit](img/dunya_sokak_esyalari.jpg)
 
@@ -403,7 +403,23 @@ testler eşyaları başka bir şey değiştirmeden görüyor. Kurallar:
 düzlemini, sırtlığı ve kolçakları heavy'nin 0.51 m'lik düzlemini; lamba, çöp kutusu ve çit
 yerden yükseliyor. Çarpışma şekilleri plan haritasındakiyle aynı kutular.
 
-**İkinci dar geçit.** Plan "yalnız agile'ın sığacağı en az 2 kısa yol" istiyordu, kafe kapısı
+**Koridor kapısı 1.80 m'ye genişletildi (2026-12-20).** Görev 2'nin iki yayalı sunum koşusunda da
+agile bu kapıda takılıp teslimi kaçırdı (konumu doğruydu, hata 0.11–0.15 m). Ekip kararıyla kapı
+iki robota da açıldı. Genişlik simde seçildi; (44.5, −12.0) ile (50.6, −17.2) arasında gidip
+gelme, kayıtlı harita + AMCL, yaya yok:
+
+| Kapı | agile | heavy |
+|---|---|---|
+| 0.84 m (eski) | 2/4 (2026-12-18) | sığmıyor |
+| 1.30 m | 4/4 | **1/3**: kapının ağzında "collision ahead" |
+| **1.80 m** | **4/4** | **4/4** |
+
+1.30 m'de heavy'ye her yanda 0.2 m kalıyor; bu, agile'ın 0.84 m'de takıldığı payla aynı.
+1.80 m'de her yanda 0.46 m var. Bedeli: yalnız agile'ın geçtiği yol artık bir tane
+(kafe bahçesi). Haritalama turu değişmedi. Eski dünya `legacy/narrow_corridor_gate/` altında;
+aşağıdaki iki paragraf ve tablo 0.84 m'lik kapıyı anlatıyor.
+
+**İkinci dar geçit (2026-12-20'ye kadar).** Plan "yalnız agile'ın sığacağı en az 2 kısa yol" istiyordu, kafe kapısı
 tek başınaydı. Uzun merdivenle 1. Erkek Yurdu arasındaki 3.5 m'lik düz koridor, kafe bahçesininki
 gibi bir çitle dik kesildi; ortasında 0.84 m kapı var. agile'ın izi 0.49 m (her yanda 0.175 m
 pay); heavy'nin planlayıcısı robotu 0.435 m yarıçaplı daire sayıyor, aralığın yarısı (0.42 m)
