@@ -1,0 +1,163 @@
+# ME 48B Final Report (draft): Cooperative Multi-Robot Cargo Delivery on Boğaziçi South Campus
+
+Draft, 20 December 2026 · Team: Hüseyin, Sude, Sevde, Selçuk
+
+## 1. Problem
+
+Two heterogeneous robots deliver cargo on a real-scale simulation of Boğaziçi University’s South Campus (about 190 m × 180 m) in ROS 2 Jazzy and Gazebo Harmonic. The system maps the campus, localizes both robots, plans who carries which parcel in which order, and drives them through pedestrians, a temporarily closed square and narrow gates.
+
+The two robots differ on purpose, so that task allocation matters:
+
+| Robot | Body | Size | Capacity | Max speed | LiDAR |
+| --- | --- | --- | --- | --- | --- |
+| heavy | Husarion Panther, skid-steer | 0.81 × 0.85 m | 50 kg | 0.8 m/s | 20 m, 720 beams |
+| agile | Clearpath Jackal, skid-steer | 0.51 × 0.43 m | 8–20 kg | 1.2 m/s | 12 m, 360 beams |
+
+heavy cannot pass the 0.80 m garden gate, so only agile can reach `garden_cafe`. Requests arrive as (id, weight, pickup, drop-off, priority) at the `distribution_center`; the fleet must deliver all of them in the shortest total time.
+
+The work is split into four tasks, one per member: (1) world and robots, (2) SLAM, localization and map merging, (3) navigation and obstacle avoidance, (4) task allocation and routing.
+
+## 2. KPIs
+
+Six of the nine KPIs are met. The open ones are live SLAM drift, one localization run in the garden café, and end-to-end delivery before the corridor gate was widened. Each target follows from a physical margin: the 0.80 m gate leaves agile (0.49 m footprint) 0.155 m on each side, so localization error must stay at or below 0.3 m.
+
+| KPI | Target | Result | Status | Task |
+| --- | --- | --- | --- | --- |
+| Localization error, AMCL RMSE, with pedestrians | ≤ 0.3 m | heavy 0.30 / 0.32 m, agile 0.29 / 0.48 m (2 runs) | partly met | 2 |
+| Map accuracy, IoU at τ = 0.15 m | ≥ 0.7 | 0.74 merged map (recorded drives); 0.28 live | met (recorded) | 2 |
+| SLAM pose error, RMSE | ≤ 0.3 m | 0.20 m full tour (recorded); 0.98 m live | met (recorded) | 2 |
+| Map sharing latency | ≤ 2 s | ~1.5 s | met | 2 |
+| Narrow gate passage, agile | 100 % | café gate 4/4 in, 4/4 out; corridor gate 4/4 | met | 3 |
+| heavy refused at 0.70–0.80 m gates | 100 % | planner never routes heavy through them | met | 3 |
+| Pedestrian contacts | 0 | 1–3 light contacts per run when a pedestrian walks into the robot | not met | 3 |
+| Deliveries completed, demo scenario (6 requests) | 6/6 | 4/6 and 5/6 (agile stuck at 0.84 m corridor gate; gate widened to 1.80 m afterwards, rerun pending) | open | all |
+| Total delivery time with en-route top-up | lower than without | 21.5 → 20.6 min mean, never worse over 10 seeds (offline) | met | 4 |
+
+Task 3 and Task 4 targets are draft values; the owners should confirm them.
+
+## 3. System and ROS node graph
+
+One launch file (`campus_delivery_bringup/bringup.launch.py`) starts about 50 processes: Gazebo, one Nav2 stack and one localization stack per robot under the namespaces `/heavy` and `/agile`, and the fleet nodes. Seven packages split the code by task:
+
+| Package | Task | Main nodes |
+| --- | --- | --- |
+| `campus_delivery_gazebo`, `campus_delivery_description` | 1 | world generator, robot models, `ros_gz_bridge`, `pedestrian_sim` |
+| `campus_delivery_slam` | 2 | `ekf_node`, `robot_scan_filter`, `slam_toolbox`, `map_merger`, `map_server` + `amcl`, `localization_error` |
+| `campus_delivery_navigation` | 3 | Nav2, `robot_obstacle_scan`, `traffic_manager`, `closure_manager`, `speed_zone_manager`, `gate_clearer`, `plan_executor`, `nav_metrics`, `scenario_runner` |
+| `campus_delivery_tasks`, `campus_delivery_interfaces` | 4 | `fleet_manager`, `mobile_depot_manager`, messages and services |
+| `campus_delivery_bringup` | all | launch files, RViz |
+
+The TF tree is `map → <ns>/odom → <ns>/base_footprint → <ns>/lidar_link`. The EKF publishes `odom → base_footprint`; AMCL publishes `map → odom` in delivery mode, and in mapping mode slam_toolbox publishes `<ns>/map → <ns>/odom`, with a fixed `map → <ns>/map` at each robot’s spawn pose.
+
+![](figures/node_graph.png)
+
+*Figure 1: ROS node graph, grouped by task (one SLAM/localization and one Nav2 stack per robot).*
+
+![](figures/tf_tree.png)
+
+*Figure 2: TF tree. AMCL owns map → odom in delivery mode; in mapping mode each robot’s SLAM owns its own map frame.*
+
+## 4. Methods
+
+### 4.1 World and robots (Task 1)
+
+The world is generated from one file, `campus_layout.yaml`: building outlines were traced from OpenStreetMap and the campus orienteering map, then written into an SDF by a generator script. It contains the South Square, eight named delivery locations, trees, benches, street furniture and two narrow gates: the 0.80 m garden gate (agile only) and the dorm corridor gate (widened from 0.84 m to 1.80 m on 2026-12-20). Students are animated Gazebo actors moved by `pedestrian_sim`; the LiDARs see them, but they have no physics. Each robot carries a 2D LiDAR, an IMU, wheel encoders and GNSS.
+
+### 4.2 SLAM, localization and map merging (Task 2)
+
+**Odometry.** `robot_localization` fuses wheel odometry and IMU yaw rate in an EKF (Moore and Stouch, 2014).
+
+**SLAM.** Each robot runs `slam_toolbox` in asynchronous mode (Karto correlative scan matcher, Ceres pose-graph solver; Macenski and Jambrecic, 2021). The scan matcher scores candidate poses around the odometry prediction and scales each score by a penalty on its distance from odometry: `response × max(1 − 0.2·d² / distance_variance_penalty, minimum_distance_penalty)`, and the same for angle. On the real-scale campus only about 9 % of agile’s 12 m LiDAR beams hit a surface on open roads, so a scan slid along the road scores almost as well as the true pose. We therefore trusted odometry more: `distance_variance_penalty` 0.5 → 0.1 and `angle_variance_penalty` 1.0 → 0.3, chosen out of 13 settings.
+
+**Map merging.** Each robot map lives in its own frame `<ns>/map`, which starts at the robot’s spawn pose, so `map → <ns>/map` is a known rigid transform. `map_merger` maps every cell of the global grid back into each robot map (inverse mapping) and combines them as occupied > free > unknown.
+
+**Localization.** For deliveries, AMCL runs on the saved plan map (Thrun et al., 2005, §8.3) with the likelihood-field sensor model (§6.4). AMCL uses 60 beams by default; on heavy’s western road only about 45 of 720 beams return within 20 m, which left 3–6 informative beams, and the filter diverged. Raising `max_beams` to 360 fixed it (RMSE 39 m → 0.30 m on the same recording).
+
+**Evaluation.** `localization_error` compares the estimated pose with Gazebo’s ground truth. To compare SLAM settings fairly, a robot is driven on ground truth while all sensor data is recorded, and `slam_toolbox` is replayed offline on the same bag with each setting.
+
+### 4.3 Navigation and obstacle avoidance (Task 3)
+
+Both Nav2 stacks are generated from one template (`nav2_template.yaml` + `robots.yaml`). SmacPlanner2D plans with each robot’s rectangular footprint, so heavy is never routed through the narrow gates; Regulated Pure Pursuit (RPP) follows the path. Costmap filters add closures (KeepoutFilter, plus a physical fence in Gazebo) and slow zones (SpeedFilter: 0.28 m/s at the distribution center, 0.42 m/s on the square, 0.70 m/s elsewhere). `robot_obstacle_scan` publishes each robot’s body to the other’s costmap, `traffic_manager` applies a yielding rule in narrow passages, and `collision_monitor` slows and stops in front of pedestrians. A custom behavior tree waits before backing up or spinning, and narrow gates are crossed straight along the gate axis.
+
+### 4.4 Task allocation and routing (Task 4)
+
+The baseline `fleet_manager` assigns requests by greedy cheapest insertion with capacity and robot eligibility (heavy cannot serve `garden_cafe`), followed by local search. The mobile-depot mode treats heavy as a moving depot on a timetable and agile as the carrier (capacity 3), minimizing the time of the last delivery. Its planner splits parcels into tours, orders each tour exactly with Held–Karp, schedules the fixed tour sequence exactly with dynamic programming, and improves the split by local search (15 parcels in under 0.02 s). Travel costs come from Nav2 path lengths, refreshed while agile is stopped. After each delivery agile checks whether a detour to the depot for extra parcels finishes all deliveries earlier.
+
+## 5. Results
+
+### 5.1 Mapping
+
+The odometry penalty cut SLAM error by a factor of 1.4 to 4.3 on every recorded drive and lifted the merged map to IoU 0.74 (target 0.7).
+
+| Recorded drive (ground-truth driven, replayed offline) | Old setting (0.5 / 1.0) | New setting (0.1 / 0.3) |
+| --- | --- | --- |
+| agile, east campus, 14 waypoints | 0.68 m, IoU 0.27 | 0.16 m, IoU 0.79 |
+| heavy, South Square crossing, 26 min | 0.50 m, IoU 0.52 | 0.15 m, IoU 0.76 |
+| heavy, full tour, 60 waypoints, 90 min | 0.28 m, IoU 0.55 | 0.20 m, IoU 0.73 |
+| Merged map (heavy full tour + agile east) | – | IoU 0.74 (west 0.72, east 0.83), mean wall distance 0.12 m |
+
+Coverage of the merged map is 38 %: the south-east was not mapped, because agile’s recording there drifted 2.3 m and was left out. Figure 3: SLAM error per setting; Figure 4: merged map over the true surfaces.
+
+![](figures/slam_settings.png)
+
+*Figure 3: SLAM position error on three recorded drives, old vs. new odometry penalty.*
+
+![](figures/merged_map.png)
+
+*Figure 4: merged SLAM map (black) over the true surfaces from the Gazebo world (red). IoU 0.74.*
+
+**Live mapping is not solved.** When heavy maps on its own, navigating on its SLAM map, the error grows to 0.98 m RMSE (IoU 0.28). The cause is not CPU load: replaying the live run’s own data offline drifts by the same amount, and six other settings did not bring it below 0.78 m. Deliveries therefore use the plan map with AMCL.
+
+### 5.2 Localization with pedestrians
+
+In the demo scenario (6 cargo requests, walking students, the square closed between 60 s and 300 s), AMCL stayed at or near the 0.3 m target in three of four robot-runs.
+
+| Run | heavy RMSE (max) | agile RMSE (max) | Deliveries |
+| --- | --- | --- | --- |
+| 1 (30 min wall clock) | 0.30 m (0.67 m) | 0.29 m (1.42 m) | 4/6 |
+| 2 (45 min wall clock, ~27 min sim) | 0.32 m (1.74 m) | 0.48 m (1.71 m) | 5/6 |
+
+In run 2, agile’s error rose step by step to 1.6 m while it waited inside the fenced garden café and recovered on leaving it; heavy peaked at 1.7 m for about 20 s on the western road. Both times agile failed the same delivery at the 0.84 m corridor gate, while its localization error was 0.11–0.15 m, so the failure was the gate, not localization. That gate is now 1.80 m wide; the scenario must be rerun. Figure 5: AMCL error over time.
+
+![](figures/amcl_error.png)
+
+*Figure 5: AMCL position error against Gazebo ground truth in the two demo runs (2 s moving average).*
+
+### 5.3 Navigation
+
+After three rounds of fixes, agile passed the café gate 4/4 inbound and 4/4 outbound with no contact, and the corridor gate 4/4. heavy reached the dining hall 2/2 with pedestrians walking in its way and no deadlock, with 1–3 light contacts per run.
+
+### 5.4 Task allocation
+
+In the offline mobile-depot simulation (15 parcels, 5 at start and one every 20 s, 10 seeds), the en-route top-up shortened the mean completion time from 21.5 to 20.6 min and was never worse; the best case went from 25.1 to 20.3 min.
+
+## 6. Discussion and conclusion
+
+**Real scale changes the problem.** On a 190 m campus a short-range LiDAR sees nothing in most directions. Scan matching becomes ambiguous along roads, and AMCL starves of beams. Both failures were found only by measuring against ground truth. Both were fixed by trusting the better sensor: odometry for SLAM over short distances, and all beams for AMCL.
+
+**Limits.**
+
+- **Live SLAM drift (~1 m) is unexplained.** The same tour driven on ground truth gives 0.20 m. The system therefore separates mapping from delivery: the delivery map is the plan map.
+- **Sparse places hurt localization.** Places with few surfaces, such as the fenced café garden and the western road, still give AMCL error spikes above 1 m. GNSS is on the robots but not yet fused.
+- **Pedestrians have no physics.** Students who walk into a robot still cause light contacts.
+- **The simulation is slow.** It runs at about 0.6× real time on a laptop, so the 6-request demo takes about 45 minutes of wall-clock time.
+
+**Conclusion.** Two different robots map a real-scale campus, share one merged map and localize within about 0.3 m among pedestrians. A planner that knows which robot fits through which gate assigns and orders the deliveries. The open items are live SLAM drift, localization in feature-poor areas and a full 6/6 demo run after the corridor gate fix.
+
+## 7. Contributions
+
+- **Hüseyin** (Task 1): real-scale South Campus world and its generator, Panther and Jackal robot models with LiDAR, IMU and GNSS, pedestrians, gates and street furniture.
+- **Sude** (Task 2): EKF odometry, SLAM tuning, known-pose map merging, AMCL localization, and the ground-truth evaluation tools for localization error and map IoU.
+- **Sevde** (Task 3): Nav2 for both robots from one template, robot awareness and yielding, closures and slow zones, pedestrian-aware recovery, straight gate crossing, plan execution and navigation metrics.
+- **Selçuk** (Task 4): request allocation baseline, mobile-depot planner (Held–Karp + dynamic programming + local search), dynamic mode with en-route top-up, and live Nav2 path costs.
+
+Member surnames still need to be added.
+
+## References
+
+1. S. Thrun, W. Burgard, D. Fox, *Probabilistic Robotics*, MIT Press, 2005 (§6.4 likelihood field, §8.3 Monte Carlo localization, ch. 11 GraphSLAM).
+2. S. Macenski, I. Jambrecic, “SLAM Toolbox: SLAM for the dynamic world,” *JOSS*, 6(61), 2021.
+3. E. Olson, “Real-time correlative scan matching,” *ICRA*, 2009.
+4. T. Moore, D. Stouch, “A generalized extended Kalman filter implementation for the Robot Operating System,” *IAS-13*, 2014.
+5. S. Macenski, F. Martín, R. White, J. Ginés Clavero, “The Marathon 2: A Navigation System,” *IROS*, 2020.
+6. M. Held, R. M. Karp, “A dynamic programming approach to sequencing problems,” *J. SIAM*, 10(1), 1962.
