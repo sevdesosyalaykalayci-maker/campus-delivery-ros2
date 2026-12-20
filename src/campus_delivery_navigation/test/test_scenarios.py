@@ -140,7 +140,26 @@ def test_gate_crossings_around_a_stop_and_on_the_way():
                                     False]
     # status / plan_execution name the real stop while driving to a gate pose
     assert [target_index(wps, i) for i in range(10)] == [0, 3, 3, 3, 6, 6, 6, 9, 9, 9]
-    # last stop: nothing to leave for; robot already inside the yard: no way in
+    # robot already inside the yard: no way in; last stop: it still leaves straight
     last = add_gate_crossings(plan_to_waypoints(['cafe'], locs), {'cafe': cafe_gate}, [],
-                              1.5, start=(9.0, 1.0))
-    assert [w.location for w in last] == ['cafe']
+                              1.5, start=(9.0, 1.0), locations=locs)
+    assert [w.location for w in last] == ['cafe', 'cafe:gate_out', 'cafe:gate_out']
+    assert [w.pose[:2] for w in last[1:]] == [(9.5, 0.0), (6.5, 0.0)]
+    # while it drives out, plan_execution still names the cafe (the last real stop)
+    assert [target_index(last, i) for i in range(4)] == [0, 0, 0, 0]
+
+
+def test_a_plan_that_starts_behind_a_gate_leaves_through_it_first():
+    """Depot mode: one plan per place, the next one starts where the last one ended."""
+    from campus_delivery_navigation.gates import Gate
+    from campus_delivery_navigation.plan_executor import add_gate_crossings
+    locs = {'cafe': (10.0, 0.0, 0.0), 'lib': (5.0, 5.0, 0.0)}
+    gates = {'cafe': Gate('garden', (8.0, 0.0), (1.0, 0.0), 0.8, ((8.0, -3.0), (8.0, 3.0)))}
+
+    def names(start):
+        wps = add_gate_crossings(plan_to_waypoints(['lib'], locs), gates, [], 1.5, start, locs)
+        return [w.location for w in wps]
+    assert names((10.0, 0.0)) == ['cafe:gate_out', 'cafe:gate_out', 'lib']
+    assert names((6.5, 0.0)) == ['lib']          # outside, where the way out ends
+    assert names((20.0, 0.0)) == ['lib']         # same side of the gate line, but far away
+    assert names(None) == ['lib']                # position unknown

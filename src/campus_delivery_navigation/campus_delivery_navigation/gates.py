@@ -13,7 +13,7 @@ axis, both facing the direction of travel:
     near pose  ``dist`` m before the gate  ->  far pose  ``dist`` m behind it
 plan_executor inserts such a pair
   - around a stop behind a gate (campus_layout.yaml ``narrow_only``): in before the stop,
-    out after it (unless it is the last stop);
+    out after it (the last stop too), and out first if a plan starts in there;
   - on any leg whose straight line crosses a gate's fence (e.g. the corridor gate, a
     shortcut that no stop belongs to), only for robots whose footprint fits the gate.
 
