@@ -124,7 +124,7 @@ Başka bir görevde aynı konuya farklı yaklaşıldıysa (ör. harita, TF, spaw
 
 | KPI | Hedef | heavy | agile | Hedefin gerekçesi |
 |---|---|---|---|---|
-| Lokalizasyon hatası (AMCL, RMSE) | ≤ 0.3 m | eski dünya 0.21 m ✓; yeni dünya 0.31 m; **yayalı sunum senaryosu 30 dk 0.30 m ✓** (sınırda) | eski 0.65 m ✗; yeni dünya 0.28 m ✓; **yayalı senaryo 0.29 m ✓** | 0.80 m kapı, agile izi 0.49 m → her yanda 0.155 m pay |
+| Lokalizasyon hatası (AMCL, RMSE) | ≤ 0.3 m | eski dünya 0.21 m ✓; yeni dünya 0.31 m; **yayalı senaryo 0.30 / 0.32 m** (sınırda) | eski 0.65 m ✗; yeni dünya 0.28 m ✓; **yayalı senaryo 0.29 m ✓ / 0.48 m ✗** (kafe bahçesi) | 0.80 m kapı, agile izi 0.49 m → her yanda 0.155 m pay |
 | Harita doğruluğu (IoU, τ = 0.15 m) | ≥ 0.7 | eski dünya 0.76 ✓; yeni dünya kayıtlı tam tur **0.73 ✓**, **canlı 0.28 ✗** (sorun 19) | eski 0.49 ✗; yeni dünya kayıtlı sürüş **0.79 ✓** (K14), canlı 0.19 ✗ | birleşik kayıtlı **0.74 ✓** | |
 | SLAM konum hatası (RMSE) | ≤ 0.3 m | yeni dünya kayıtlı tam tur 0.20 m ✓, canlı tek başına 0.98 m ✗ | yeni dünya kayıtlı 0.16 m ✓, canlı 0.72 m ✗ (önce 5.3 m) | AMCL'den gevşek: haritalama tek seferlik |
 | Harita paylaşım gecikmesi | ≤ 2 s | ~1.5 s ✓ (birleşik) | | |
