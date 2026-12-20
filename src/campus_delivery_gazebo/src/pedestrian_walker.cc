@@ -11,7 +11,9 @@
 //     <look_ahead> m in front of the pedestrian,
 //   * inattentive (looking at the phone): walks on; stops only when the next step would put
 //     its body (<radius>) inside a robot's collision box, because actors have no collision
-//     and would otherwise walk through the robot.
+//     and would otherwise walk through the robot.  A step away from the robot is always
+//     allowed: a robot that drove up to a standing pedestrian would otherwise pin it, and
+//     both would stand there for ever (3 tours rehearsal, 2026-12-20).
 // Unlike pedestrian_sim, a pedestrian kept waiting for more than <max_wait> s (default 8)
 // turns back and walks its route the other way: otherwise a waiting pedestrian and a robot
 // waiting for it block each other for ever (seen on the depot road, 2026-12-17).
@@ -191,7 +193,7 @@ public:
     if (step <= 0.0) {
       return;
     }
-    if (!MayStep(next.Pos(), ahead, ecm)) {
+    if (!MayStep(now.Pos(), next.Pos(), ahead, ecm)) {
       waited_ += dt;                // stand still (the animation pauses too) ...
       if (waited_ > max_wait_) {    // ... but not for ever: turn back
         dir_ = -dir_;
@@ -361,8 +363,18 @@ private:
     }
   }
 
+  // distance of a point from a robot's collision box on the ground (0 inside the box)
+  static double Gap(const Robot & r, const Pose3d & pose, const Vector3d & p)
+  {
+    const Vector3d local = pose.Rot().RotateVectorReverse(
+      Vector3d(p.X(), p.Y(), 0.0) - Vector3d(pose.Pos().X(), pose.Pos().Y(), 0.0));
+    const double dx = std::max({r.min_x - local.X(), 0.0, local.X() - r.max_x});
+    const double dy = std::max({r.min_y - local.Y(), 0.0, local.Y() - r.max_y});
+    return std::hypot(dx, dy);
+  }
+
   bool MayStep(
-    const Vector3d & next, const Vector2d & ahead,
+    const Vector3d & now, const Vector3d & next, const Vector2d & ahead,
     const sim::EntityComponentManager & ecm) const
   {
     for (const auto & r : robots_) {
@@ -379,12 +391,14 @@ private:
       {
         return false;
       }
-      const Vector3d local = pose.Rot().RotateVectorReverse(
-        Vector3d(next.X(), next.Y(), 0.0) - Vector3d(pose.Pos().X(), pose.Pos().Y(), 0.0));
-      const double dx = std::max({r.min_x - local.X(), 0.0, local.X() - r.max_x});
-      const double dy = std::max({r.min_y - local.Y(), 0.0, local.Y() - r.max_y});
-      if (std::hypot(dx, dy) < radius_) {
-        return false;               // would step into the robot's body
+      const double gap = Gap(r, pose, next);
+      const double gap_now = Gap(r, pose, now);
+      const Vector2d centre(pose.Pos().X(), pose.Pos().Y());
+      const bool away = gap > gap_now || (gap_now <= 0.0 &&
+        centre.Distance(Vector2d(next.X(), next.Y())) >
+        centre.Distance(Vector2d(now.X(), now.Y())));
+      if (gap < radius_ && !away) {
+        return false;               // would step into the robot's body (not away from it)
       }
     }
     return true;

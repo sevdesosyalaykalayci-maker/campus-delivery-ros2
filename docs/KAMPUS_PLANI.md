@@ -455,6 +455,65 @@ bölgeler değişmedi; `test_pedestrians.py` artık bankları da denetliyor. Eş
 ve bölgelerden uzak tutulduğu için onlar değişirse dünya yeniden üretilmeli (§7). Eşyasız dünya
 `legacy/no_furniture_world/` altında.
 
+### 6.8 "3 tur" sunum senaryosunun yerleri (2026-12-20)
+
+Ekip kararı: teslimatlar birbirine yakın olsun, kısa bir sunumda üç tur görünsün. Büyük robot
+her turda istasyondan 1 ağır (25 kg) ve 2 hafif (5 kg) koli alıp ağırını kendi götürür; küçük robot
+onu o durakta yakalar, hafif kolileri alıp dağıtır; büyük robot istasyona döner.
+
+| Tur | heavy | agile |
+|---|---|---|
+| 1 | `dining_hall` (1. Erkek Yurdu) | `square` → `square_north` |
+| 2 | `student_center` | `parking_lot` → `library_back` |
+| 3 | `library` | `cafe_front` → `garden_cafe` (yalnız agile) |
+
+Bunun için altı yer eklendi (yerler haritada var, adları bizim):
+
+| Anahtar | Yer | Poz |
+|---|---|---|
+| `station` | 1. Erkek Yurdu önü, yükleme istasyonu; `bays` ile iki robot yan yana | (37.5, −15.0) |
+| `square` | Güney Meydan ortası | (10.0, −2.0) |
+| `square_north` | Güney Meydan kuzeyi | (12.0, 28.0) |
+| `parking_lot` | Social Hall doğusundaki açık alan | (72.0, 40.0) |
+| `library_back` | Washburn Hall'un doğu tarafı | (85.5, 2.0) |
+| `cafe_front` | COFFEE 1863 önü | (60.5, −18.5) |
+
+Hepsinde `demo: true` var: Görev 4'ün rastgele teslimat modu bu yerleri kullanmaz, eski tohumlu
+koşular aynı kalır. Dünyada yalnız yer işaretleri değişti; engeller, eşyalar ve plan haritası aynı.
+
+**Robotları istasyonun yanında başlatmak.** Depodan istasyona heavy için 157 m, ~5 dakika var:
+
+```bash
+ros2 launch campus_delivery_bringup bringup.launch.py localization:=true start:=station
+```
+
+Pozlar `robots.<robot>.starts.station` altında. Varsayılan (`start:=spawn`) eskisi gibi depo. SLAM ve
+haritalama turu hep depodan başlar; `start:=station` yalnız kayıtlı haritayla çalışır, yoksa açılış
+bir hata mesajıyla durur.
+
+**Tam prova (2026-12-20, simülasyon).** Görev 4'ün kısmı henüz olmadığı için turları geçici bir betik
+yönetti (repoda yok). Kayıtlı harita + AMCL, 14 yaya, `start:=station`: **9 teslimatın 9'u yapıldı,
+17:03** (simülasyon süresi; RTF ~0.5 olduğu için 37 dakika duvar saati).
+
+| Tur | Buluşma | heavy'nin bekleme süresi | Tur sonu |
+|---|---|---|---|
+| 1 | 3:25 | 118 s | 6:19 |
+| 2 | 9:24 | 93 s | 11:57 |
+| 3 | 14:03 | 10 s (agile 29 s bekledi) | 17:03 |
+
+AMCL konum hatası: heavy RMSE 0.24 m (en çok 0.99 m), agile 0.27 m (en çok 0.93 m); kafe bahçesinde
+agile 0.19 m. Yaya teması: 5 (`nav_metrics`). Üçü `ped_6`'nın o koşudaki yolundaydı; yol bundan sonra
+taşındı (aşağıda).
+
+**Yayalar.** İlk provada heavy ile telefona bakan `ped_10` kütüphane yolunda birbirini kilitledi
+(12 dakika sonra koşu durduruldu). Sebep `pedestrian_walker.cc`'deydi: robota değen yaya 8 s sonra geri dönüyor, ama robottan
+uzaklaşan adımı da "robotun içine giriyor" sayılıp engelleniyordu. Artık uzaklaşan adım serbest.
+`ped_6` ve `ped_10` de robotların yolu boyunca değil, yolu keserek yürüyor. `ped_6`'nın son
+yoluyla yalnız 1. tur tekrarlandı: temas 0, kurtarma 0, buluşma 1:55'te; üç tur baştan koşulmadı.
+
+Loglar: [results/2026-12-20_gorev1_3tur_prova_loglari.zip](results/2026-12-20_gorev1_3tur_prova_loglari.zip)
+(`localization_error` CSV'leri, zaman çizelgesi, `nav_metrics`, özet).
+
 ## 7. Yeniden üretme
 
 ```bash

@@ -630,6 +630,18 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
 - **Bedeli:** yalnız agile'ın geçtiği yol bire indi (kafe bahçesi; ROADMAP 2.5). Eski dünya `legacy/narrow_corridor_gate/`.
 - Tam sunum senaryosu yeni kapıyla henüz koşulmadı.
 
+### 2026-12-20 (akşam) — Görev 1: "3 tur" senaryosunun yerleri, `start:=station` (dal `gorev1-dunya/senaryo-duraklari`)
+- **Neden:** eski demoda duraklar uzak, koşu çok uzun sürüyordu. Ekip üç turluk, birbirine yakın duraklı bir senaryo seçti
+  ([KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.8).
+- **Eklenen:** `station` (iki `bays`), `square`, `square_north`, `parking_lot`, `library_back`, `cafe_front` (`demo: true`);
+  `robots.<robot>.starts.station` ve `start:=station` (bringup, sim, localization). Engeller, eşyalar, plan haritası aynı.
+- **Görev 4'e dokunan yer:** `delivery_candidates` `demo` yerlerini atlıyor, böylece rastgele modlar değişmedi.
+- **Yaya düzeltmesi (bilinen sorun 17):** robota değen yaya artık geri çekilebiliyor (`pedestrian_walker.cc`); önce sonsuza kadar
+  kilitleniyordu. `ped_6` ve `ped_10` robotların yolunu artık dik kesiyor.
+- **Tam prova** (geçici betikle, 14 yaya, AMCL): 9/9 teslimat, 17:03 sim (37 dk duvar saati); AMCL RMSE heavy 0.24 m, agile
+  0.27 m; yaya teması 5, üçü `ped_6`'nın o koşudaki yolunda. Son yoluyla 1. tur tekrarlandı: temas 0. Loglar:
+  [results/2026-12-20_gorev1_3tur_prova_loglari.zip](results/2026-12-20_gorev1_3tur_prova_loglari.zip).
+
 ## Bilinen sorunlar
 
 | # | Sorun | Etki | Kimde |
@@ -651,7 +663,7 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
 | 15 | ~~SLAM modunda birleşik harita 0.05 m'de 42 M hücre: planlayıcılar uzak hedefe yol bulamıyor~~ ✅ 2026-12-19: SLAM ve birleşik harita 0.10 m (dal `gorev2-slam/slam-kayma`); canlı haritalamada iki robot da uzak hedeflere plan yaptı | — | Görev 2 |
 | 19 | Yeni dünyada SLAM canlı haritalamada ~1 m kayıyor (heavy tek başına da: RMSE 0.98 m, 2026-12-20). Gerçek pozla sürülen kayıtta aynı tur 0.20 m. CPU değil: canlı verinin çevrimdışı oynatılması da kayıyor; 6 ayar çözmedi. Teslimatta plan haritası + AMCL kullanıldığı için teslimatı etkilemiyor | orta | Görev 2 |
 | 16 | ~~heavy batı yolunda AMCL konumunu kaybediyor~~ ✅ **Çözüldü (Görev 2, 2026-12-18):** `amcl.yaml` `max_beams` 60 → 360. Neden: o yolda 720 ışından ~45'i 20 m içinde bir şeye çarpıyor, 60 ışınla AMCL'e 3–6 ölçüm kalıyordu. Aynı kayıtlı sürüşte (depo → Rektörlük → depo) 60 ışın RMSE 39 m (kayboldu), 360 ışın 0.30 m (en çok 0.81 m); canlı koşuda heavy iki hedefe de ulaştı, RMSE 0.31 m, batı yolunda en çok 0.70 m. Kurtarma parçacıkları tek başına kötüleştirdi, odometri gürültüsü (alpha) değiştirmedi; GNSS gerekmedi ([gorev2_kararlar.md](gorev2_kararlar.md) K13) | ~~yüksek~~ | Görev 2 |
-| 17 | heavy `dining_hall` durağına yaklaşırken, rotası durağın içinden geçen telefona bakan yaya `ped_6` ile ~100 s birbirini tıkadı; Nav2 kurtarma hareketlerinde 6 temas (en derin −0.08 m, 2026-12-18). Yaya rotası kaydırılabilir (Görev 1) ya da kurtarma hareketleri yayaya karşı ayarlanabilir (Görev 3). 🔧 2026-12-18: kurtarma sırası önce 5 s bekle, sonra geri, en son dön (`behavior_trees/`, K16). Sim: 2/2 vardı, kilit yok, ama yayalar robota yürüyünce 1–2 temas kalıyor | orta | Görev 3 (+ Görev 1: yaya rotası) |
+| 17 | heavy `dining_hall` durağına yaklaşırken, rotası durağın içinden geçen telefona bakan yaya `ped_6` ile ~100 s birbirini tıkadı; Nav2 kurtarma hareketlerinde 6 temas (en derin −0.08 m, 2026-12-18). Yaya rotası kaydırılabilir (Görev 1) ya da kurtarma hareketleri yayaya karşı ayarlanabilir (Görev 3). 🔧 2026-12-18: kurtarma sırası önce 5 s bekle, sonra geri, en son dön (`behavior_trees/`, K16). Sim: 2/2 vardı, kilit yok, ama yayalar robota yürüyünce 1–2 temas kalıyor. 🔧 2026-12-20 (Görev 1): kilidin sebebi yaya kodundaydı, robota değen yaya geri çekilemiyordu; düzeltildi, `ped_6` duraktan uzaklaştırıldı | orta | Görev 3 (+ Görev 1: yaya rotası) |
 | 18 | Dar kapılarda agile yarı yarıya takılıyor: kayıtlı haritada (AMCL) 0.80 m kafe kapısını da 0.84 m koridor kapısını da 4 denemede 2'şer kez geçti (2026-12-18). Takılınca kapının ağzında RPP "collision ahead"; AMCL'in yan hatası (0.15–0.2 m) kapıdaki payla (0.155–0.175 m) aynı büyüklükte. Kapıyı daha açmak heavy'yi de içeri alır ([KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.7). 🔧 2026-12-18 (Görev 3 tarafı, K15): her kapı geçişi kapı ekseninde iki pozla düz, iki kapıda %35 yavaş bölge, agile payı 1 cm, kapı yakınında global costmap temizliği. Sim (3. tur): kafe giriş 4/4, çıkış 4/4, koridor 4/4 (önce 2/4). Görev 2 tarafı: PR #20 (`max_beams` 360) ile kapı çevresinde AMCL yan hatası ort. 0.05 m (önce 0.15–0.2). 🔧 2026-12-20 (Görev 1): koridor kapısı 1.80 m'ye açıldı, iki robot da geçiyor; dar kapı olarak yalnız kafe kapısı kaldı | orta | Görev 2 (konum doğruluğu) + Görev 3 (kapıya düz yaklaşma, yavaşlama) |
 
 ## Sıradaki adımlar

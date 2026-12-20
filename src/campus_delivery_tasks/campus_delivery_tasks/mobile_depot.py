@@ -534,9 +534,11 @@ def delivery_candidates(layout: dict) -> List[str]:
     Locations a random parcel can be addressed to: every named place but the loading center.
 
     The loading center is the location with ``bays`` (distribution_center): parcels come
-    from there, nobody orders one to it.
+    from there, nobody orders one to it.  Places marked ``demo`` (the 3 tours scenario,
+    Görev 1 2026-12-20) are left out too, so the seeded missions stay the same.
     """
-    return sorted(k for k, v in layout['locations'].items() if not v.get('bays'))
+    return sorted(k for k, v in layout['locations'].items()
+                  if not v.get('bays') and not v.get('demo'))
 
 
 def load_config(cfg: dict) -> Tuple[List[DepotStop], List[Delivery], dict]:

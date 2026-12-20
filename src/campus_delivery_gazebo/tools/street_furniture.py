@@ -111,7 +111,8 @@ def keep_out_mask(f, roads, layout, cfg, pedestrians, zones, skip_kinds=()):
     for line, width, kind in roads:
         if kind not in skip_kinds:
             f.line(keep, line, width + 2.0 * cfg['road_margin'])
-    stops = [v['spawn'][:2] for v in layout['robots'].values()]
+    stops = [p[:2] for v in layout['robots'].values()
+             for p in (v['spawn'], *v.get('starts', {}).values())]
     for loc in layout['locations'].values():
         stops += [loc['pose'][:2]] + [b[:2] for b in (loc.get('bays') or {}).values()]
     for x, y in stops:

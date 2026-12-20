@@ -106,9 +106,9 @@ buildings: {name: [cx, cy, sx, sy, h, yaw]}          # yaw (6. değer) isteğe b
 walls:     {name: [x1, y1, x2, y2, kalınlık, h]}     # hedge_*: çit, steps_*: merdiven
 trees:     [[x, y], ...]
 benches:   [[x, y, yaw], ...]
-locations: {name: {pose: [x, y, yaw], building: str, narrow_only: bool,
+locations: {name: {pose: [x, y, yaw], building: str, narrow_only: bool, demo: bool,
                    bays: {robot: [x, y, yaw]}}}        # teslimat/alım noktaları (map çerçevesinde)
-robots:    {heavy: {spawn: [x, y, yaw]}, agile: {spawn: [x, y, yaw]}}
+robots:    {heavy: {spawn: [x, y, yaw], starts: {station: [x, y, yaw]}}, agile: {...}}
 ```
 
 - Bu dosya da üretilir: `tools/build_layout.py` (OSM + oryantiring haritası +
@@ -119,6 +119,9 @@ robots:    {heavy: {spawn: [x, y, yaw]}, agile: {spawn: [x, y, yaw]}}
 - `locations` isimleri `CargoRequest.pickup_location/dropoff_location` alanlarında kullanılır.
 - `narrow_only: true` → sadece dar geçide sığan robot (agile) gidebilir. Görev 4 bunu ileride
   Nav2 planından otomatik çıkaracak (plan yoksa = uygun değil).
+- `demo: true` → "3 tur" senaryosunun yeri ([KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.8); Görev 4'ün
+  rastgele teslimatları (`delivery_candidates`) kullanmaz.
+- `starts` → `bringup.launch.py localization:=true start:=<ad>` ile seçilen başka başlangıç pozları.
 - Koordinatlar `map` çerçevesinde, metre; orijin = meydan merkezi.
 
 ## 6. Parametre dosyaları

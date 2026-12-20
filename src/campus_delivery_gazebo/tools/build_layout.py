@@ -283,7 +283,7 @@ def place_location(spec, rects):
     ``pose`` is used as given; otherwise the pose is ``gap`` m in front of the side of
     building ``near`` (its whole footprint's rectangle) that faces the point ``toward``,
     moved ``shift`` m along that side, facing the building.  ``building`` (the real
-    building's name), ``narrow_only`` and ``bays`` are kept.
+    building's name), ``narrow_only``, ``demo`` and ``bays`` are kept.
     """
     out = {}
     if 'pose' in spec:
@@ -299,7 +299,7 @@ def place_location(spec, rects):
         sh = spec.get('shift', 0.0)
         out['pose'] = [r3(cx + nx * dist - ny * sh), r3(cy + ny * dist + nx * sh),
                        round(math.atan2(-ny, -nx), 4)]
-    for key in ('building', 'narrow_only', 'bays'):
+    for key in ('building', 'narrow_only', 'demo', 'bays'):
         if key in spec:
             out[key] = spec[key]
     return out
@@ -522,7 +522,8 @@ def main():
     kb = int(round(tc['clear_of_buildings'] / res))
     keep_out |= cv2.dilate(bmask, np.ones((2 * kb + 1, 2 * kb + 1), np.uint8))
     keep_out |= steps_mask
-    stops = [v['spawn'][:2] for v in design.get('robots', {}).values()]
+    stops = [p[:2] for v in design.get('robots', {}).values()
+             for p in (v['spawn'], *v.get('starts', {}).values())]
     for loc in locations.values():
         stops += [loc['pose'][:2]] + [b[:2] for b in loc.get('bays', {}).values()]
     trees = []
@@ -736,7 +737,10 @@ def write_layout(layout, design):
                           sort_keys=False, allow_unicode=True, default_flow_style=None)
     lines += ['', '# Named places used by delivery requests. pose = [x, y, yaw]',
               '# narrow_only: true -> reachable only through passages narrower than heavy',
-              '# bays: {robot: [x, y, yaw]} -> that robot stops here instead of at pose', body]
+              '# bays: {robot: [x, y, yaw]} -> that robot stops here instead of at pose',
+              '# demo: true -> place of the 3 tours demo, no random deliveries there',
+              '# robots: spawn = default start pose; starts: {name: pose} -> launch start:=name',
+              body]
     with open(LAYOUT_FILE, 'w', encoding='utf-8') as f:
         f.write('\n'.join(lines))
 
