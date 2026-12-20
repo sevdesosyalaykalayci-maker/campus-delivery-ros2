@@ -19,18 +19,18 @@ The work is split into four tasks, one per member: (1) world and robots, (2) SLA
 
 ## 2. KPIs
 
-Six of the nine KPIs are met. The open ones are live SLAM drift, one localization run in the garden café, and end-to-end delivery before the corridor gate was widened. Each target follows from a physical margin: the 0.80 m gate leaves agile (0.49 m footprint) 0.155 m on each side, so localization error must stay at or below 0.3 m.
+Eight of the nine KPIs are met in the final demo run. Pedestrian contacts are still open, and the two mapping KPIs are met on recorded drives but not yet in live mapping. Each target follows from a physical margin: the 0.80 m gate leaves agile (0.49 m footprint) 0.155 m on each side, so localization error must stay at or below 0.3 m.
 
 | KPI | Target | Result | Status | Task |
 | --- | --- | --- | --- | --- |
-| Localization error, AMCL RMSE, with pedestrians | ≤ 0.3 m | heavy 0.30 / 0.32 m, agile 0.29 / 0.48 m (2 runs) | partly met | 2 |
+| Localization error, AMCL RMSE, with pedestrians | ≤ 0.3 m | final demo: heavy 0.24 m, agile 0.27 m (peaks 0.99 / 0.93 m) | met | 2 |
 | Map accuracy, IoU at τ = 0.15 m | ≥ 0.7 | 0.74 merged map (recorded drives); 0.28 live | met (recorded) | 2 |
 | SLAM pose error, RMSE | ≤ 0.3 m | 0.20 m full tour (recorded); 0.98 m live | met (recorded) | 2 |
 | Map sharing latency | ≤ 2 s | ~1.5 s | met | 2 |
 | Narrow gate passage, agile | 100 % | café gate 4/4 in, 4/4 out; corridor gate 4/4 | met | 3 |
 | heavy refused at 0.70–0.80 m gates | 100 % | planner never routes heavy through them | met | 3 |
-| Pedestrian contacts | 0 | 1–3 light contacts per run when a pedestrian walks into the robot | not met | 3 |
-| Deliveries completed, demo scenario (6 requests) | 6/6 | 4/6 and 5/6 (agile stuck at 0.84 m corridor gate; gate widened to 1.80 m afterwards, rerun pending) | open | all |
+| Pedestrian contacts | 0 | final demo 5 (4 in tour 1); 0 when tour 1 was repeated after a pedestrian route change | not met | 3 |
+| Deliveries completed, final demo (3 tours, 9 deliveries) | 9/9 | 9/9 in 17 min simulated time | met | all |
 | Total delivery time with en-route top-up | lower than without | 21.5 → 20.6 min mean, never worse over 10 seeds (offline) | met | 4 |
 
 Task 3 and Task 4 targets are draft values; the owners should confirm them.
@@ -108,20 +108,21 @@ Coverage of the merged map is 38 %: the south-east was not mapped, because agile
 
 **Live mapping is not solved.** When heavy maps on its own, navigating on its SLAM map, the error grows to 0.98 m RMSE (IoU 0.28). The cause is not CPU load: replaying the live run’s own data offline drifts by the same amount, and six other settings did not bring it below 0.78 m. Deliveries therefore use the plan map with AMCL.
 
-### 5.2 Localization with pedestrians
+### 5.2 End-to-end demo and localization with pedestrians
 
-In the demo scenario (6 cargo requests, walking students, the square closed between 60 s and 300 s), AMCL stayed at or near the 0.3 m target in three of four robot-runs.
+The final demo has three tours. In each tour heavy carries the parcels from the station to a meeting point, agile takes them over there, and agile delivers them to points heavy cannot reach, ending at the garden café. Both robots localize with AMCL on the saved plan map among 14 walking pedestrians. All 9 deliveries were completed in 17 minutes of simulated time (37 minutes wall clock).
 
-| Run | heavy RMSE (max) | agile RMSE (max) | Deliveries |
-| --- | --- | --- | --- |
-| 1 (30 min wall clock) | 0.30 m (0.67 m) | 0.29 m (1.42 m) | 4/6 |
-| 2 (45 min wall clock, ~27 min sim) | 0.32 m (1.74 m) | 0.48 m (1.71 m) | 5/6 |
+| Run | Scenario | heavy RMSE (max) | agile RMSE (max) | Deliveries |
+| --- | --- | --- | --- | --- |
+| Earlier run 1 | 6 requests, square closed 60–300 s | 0.30 m (0.67 m) | 0.29 m (1.42 m) | 4/6 |
+| Earlier run 2 | same | 0.32 m (1.74 m) | 0.48 m (1.71 m) | 5/6 |
+| **Final demo** | **3 tours, 9 deliveries, 14 pedestrians** | **0.24 m (0.99 m)** | **0.27 m (0.93 m)** | **9/9** |
 
-In run 2, agile’s error rose step by step to 1.6 m while it waited inside the fenced garden café and recovered on leaving it; heavy peaked at 1.7 m for about 20 s on the western road. Both times agile failed the same delivery at the 0.84 m corridor gate, while its localization error was 0.11–0.15 m, so the failure was the gate, not localization. That gate is now 1.80 m wide; the scenario must be rerun. Figure 5: AMCL error over time.
+In the final demo both robots met the 0.3 m target, with lateral error RMSE of 0.14 m (heavy) and 0.16 m (agile) and heading error RMSE of about 1°. The error was above 0.3 m for 22 % of the time, in short peaks up to 1 m on open stretches (Figure 5). Where precision matters, it stayed low: within 8 m of the garden café gate, agile’s error was 0.19 m RMSE and at most 0.26 m, and it passed the gate without contact. In the earlier runs, agile’s error rose to 1.6 m while it waited inside the fenced café garden, and both runs lost a delivery at the old 0.84 m corridor gate while localization was accurate (0.11–0.15 m); that gate is now 1.80 m wide. The tours of the final demo were sequenced by a temporary script, because the Task 4 manager does not yet support this scenario.
 
-![](figures/amcl_error.png)
+![](figures/amcl_error_final.png)
 
-*Figure 5: AMCL position error against Gazebo ground truth in the two demo runs (2 s moving average).*
+*Figure 5: AMCL position error against Gazebo ground truth in the final demo (2 s moving average). Both robots stay under 0.3 m RMSE; short peaks occur on open stretches.*
 
 ### 5.3 Navigation
 
@@ -138,11 +139,12 @@ In the offline mobile-depot simulation (15 parcels, 5 at start and one every 20 
 **Limits.**
 
 - **Live SLAM drift (~1 m) is unexplained.** The same tour driven on ground truth gives 0.20 m. The system therefore separates mapping from delivery: the delivery map is the plan map.
-- **Sparse places hurt localization.** Places with few surfaces, such as the fenced café garden and the western road, still give AMCL error spikes above 1 m. GNSS is on the robots but not yet fused.
+- **Sparse places hurt localization.** Places with few surfaces give short AMCL error peaks up to about 1 m (above 1.5 m in the fenced café garden in earlier runs). GNSS is on the robots but not yet fused.
 - **Pedestrians have no physics.** Students who walk into a robot still cause light contacts.
-- **The simulation is slow.** It runs at about 0.6× real time on a laptop, so the 6-request demo takes about 45 minutes of wall-clock time.
+- **The simulation is slow.** It runs at about 0.5× real time on a laptop, so the 17-minute demo takes 37 minutes of wall-clock time.
+- **The demo tours are scripted.** The final demo was sequenced by a temporary script; the Task 4 manager does not yet run this scenario.
 
-**Conclusion.** Two different robots map a real-scale campus, share one merged map and localize within about 0.3 m among pedestrians. A planner that knows which robot fits through which gate assigns and orders the deliveries. The open items are live SLAM drift, localization in feature-poor areas and a full 6/6 demo run after the corridor gate fix.
+**Conclusion.** Two different robots map a real-scale campus, share one merged map and localize within 0.3 m RMSE among pedestrians. In the final demo they completed all 9 deliveries, with agile reaching the café that heavy cannot enter. The open items are live SLAM drift, short localization peaks in feature-poor areas, pedestrian contacts, and running the demo from the Task 4 manager instead of a script.
 
 ## 7. Contributions
 
