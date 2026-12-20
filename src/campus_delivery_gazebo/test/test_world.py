@@ -107,23 +107,22 @@ def clear_gap(a, b):
     return math.dist(ca, cb) - (a[4] + math.dist(a[:2], a[2:4]))
 
 
-def test_corridor_gate_lets_only_agile_through(layout):
+def test_corridor_gate_lets_both_robots_through(layout):
     """
-    Second agile-only passage: agile fits, heavy's planner does not.
+    Corridor gate: wide enough for both robots (2026-12-20; 0.84 m and agile-only before).
 
-    agile's footprint has 0.17 m each side; half the gap is less than heavy's inscribed
-    radius, so heavy's planner cannot pass.  The fence is square to the corridor (the
-    stairs), so the robots cross the gate head on.
+    Each robot needs 0.4 m or more each side: with 0.2 m agile (0.84 m gate) and heavy
+    (1.30 m gate) got stuck in sim.  The fence is square to the corridor (the stairs), so
+    the robots cross the gate head on.
     """
     with open(build_layout.ROBOTS_FILE) as f:
         robots = yaml.safe_load(f)
     width = {n: 2 * max(abs(p[1]) for p in yaml.safe_load(v['footprint']))
              for n, v in robots.items()}
-    half = build_layout.robot_half_widths()
     w1, w2 = (layout['walls'][f'dorm_corridor_gate_mx{i}'] for i in (1, 2))
     gap = math.dist(w1[2:4], w2[0:2]) - w1[4]          # walls are extended by thickness / 2
-    assert gap == pytest.approx(0.84, abs=0.005)
-    assert width['agile'] + 0.34 < gap and gap / 2 < half['heavy']
+    assert gap == pytest.approx(1.80, abs=0.005)
+    assert max(width.values()) + 0.8 < gap
     fence = math.atan2(w2[3] - w1[1], w2[2] - w1[0])
     stairs = math.atan2(-17.847 + 6.175, 55.215 - 41.577)   # the long flight (OSM 162852684)
     assert abs(math.cos(fence - stairs)) < 0.02             # square to the corridor

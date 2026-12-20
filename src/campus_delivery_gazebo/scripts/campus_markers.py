@@ -5,8 +5,9 @@ RViz markers of the campus for demos and videos (Görev 1): what the maps do not
 Publishes, all in the "map" frame:
 
 - /campus/markers (MarkerArray, latched, once): delivery places with their key and
-  building, the loading bays (arrows in the robot's colour), the narrow passages that only
-  agile fits through (garden gate, bollard rows) and the closable zones (closures.yaml).
+  building, the loading bays (arrows in the robot's colour), the gates (garden gate,
+  corridor gate, bollard rows; "only agile" if heavy does not fit) and the closable zones
+  (closures.yaml).
 - /campus/live_markers (MarkerArray, 4 Hz): a label above each robot (model, state from
   /fleet/robot_status, parcels on board and next stop from /<ns>/plan_execution) and the
   walking people (/pedestrians/poses).
@@ -40,6 +41,7 @@ except ImportError:                     # the interfaces are not built: no plans
 
 ROBOTS = {'heavy': ('Husarion Panther', (1.0, 0.55, 0.1)),
           'agile': ('Clearpath Jackal', (0.2, 0.55, 1.0))}
+HEAVY_WIDTH = 0.87             # heavy's Nav2 footprint (robots.yaml): narrower gates are agile's
 STATES = ['IDLE', 'PLANNING', 'NAVIGATING', 'LOADING', 'UNLOADING', 'BLOCKED']
 ASCII = str.maketrans('çğıöşüÇĞİÖŞÜâÂîÎ', 'cgiosuCGIOSUaAiI')
 WHITE, YELLOW, ORANGE = (1.0, 1.0, 1.0), (1.0, 0.85, 0.1), (1.0, 0.45, 0.0)
@@ -152,8 +154,9 @@ class CampusMarkers(Node):
             line.points = [pt(*a, 0.1), pt(*b, 0.1)]
             line.scale.x = 0.25
             mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
-            arr.markers += [line, text('narrow_names', k, mx, my, 1.6,
-                                       f'narrow passage {gap:.2f} m\n(only agile)', 1.0, YELLOW)]
+            label = f'narrow passage {gap:.2f} m\n(only agile)' if gap < HEAVY_WIDTH \
+                else f'gate {gap:.2f} m'
+            arr.markers += [line, text('narrow_names', k, mx, my, 1.6, label, 1.0, YELLOW)]
         for k, (zid, z) in enumerate(self.zones.items()):
             poly = z['polygon']
             line = marker('closable_zones', k, Marker.LINE_STRIP, rgb=ORANGE, a=0.9)

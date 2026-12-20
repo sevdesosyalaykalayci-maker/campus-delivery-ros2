@@ -5,6 +5,20 @@ görüldü, nasıl ölçüldü, Görev 1 ne yaptı, sizin için öneri. **Sizin 
 dokunulmadı;** öneriler en fazla tek koşuda denendi, karar sahibinde. Günlük:
 [PROGRESS.md](PROGRESS.md).
 
+## 2026-12-20 — Yurt koridoru kapısı 1.80 m, artık iki robot da geçiyor (herkes)
+
+agile senaryolarda yurt koridoru kapısında (47.5, −14.6) takılıyordu. Kapı 0.84 m'den **1.80 m**'ye
+açıldı ([KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.7). Simde agile 4/4, heavy 4/4 geçti. Konumlar, yayalar
+ve bölgeler aynı; dünya ve plan haritası yenilendi, `git pull` + `colcon build` yeterli.
+
+- **Görev 2:** `maps/campus.pgm` yenilendi (yalnız kapının iki direği değişti). Haritalama turuna
+  dokunulmadı. Takılma artık senaryoyu kesmemeli; tam senaryo bu kapıyla henüz koşulmadı.
+- **Görev 3:** heavy artık koridordan da plan yapıyor (önceden merdivenin etrafından 51 m
+  dolaşıyordu). `test_gates.py` ve `speed_zones.yaml` açıklaması buna göre değişti. %35'lik
+  `dorm_corridor_gate` yavaş bölgesi duruyor; kapı genişlediği için hızı artırabilir ya da
+  bölgeyi kapatabilirsiniz (8 m için agile ~50 s, heavy ~110 s sürüyor).
+- **Görev 4:** iki robotun da yemekhane–kafe arası Nav2 mesafesi kısaldı.
+
 ## 2026-12-18 (akşam) — Sunum eklentileri: sokak eşyaları, ikinci dar geçit, sepetler, RViz (herkes)
 
 **Dünya** ([KAMPUS_PLANI.md](KAMPUS_PLANI.md) §6.7): ekip kararıyla haritada olmayan eşyalar

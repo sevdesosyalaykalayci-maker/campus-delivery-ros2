@@ -62,7 +62,7 @@ def test_nearest_gate_respects_max_distance():
     assert nearest_gate((0.0, 0.0), [], 6.0) is None
 
 
-def test_world_gates_are_agile_only():
+def test_garden_gate_is_agile_only_and_both_fit_the_corridor_gate():
     layout = _layout()
     gates = gates_from_walls(layout['walls'])
     assert {g.name for g in gates} >= {'garden_cafe', 'dorm_corridor_gate'}
@@ -72,9 +72,11 @@ def test_world_gates_are_agile_only():
     def footprint_width(ns):          # narrowest side of the Nav2 footprint
         fp = yaml.safe_load(robots[ns]['footprint'])
         return 2 * min(min(abs(x), abs(y)) for x, y in fp)
-    for g in gates:
-        # the planner keeps heavy out (its body alone, 0.81 m, would fit the 0.84 m gate)
-        assert footprint_width('agile') + 0.2 < g.gap < footprint_width('heavy')
+    gap = {g.name: g.gap for g in gates}
+    # the planner keeps heavy out of the 0.80 m garden gate
+    assert footprint_width('agile') + 0.2 < gap['garden_cafe'] < footprint_width('heavy')
+    # corridor gate: widened for both robots on 2026-12-20 (Görev 1), 0.4 m or more each side
+    assert gap['dorm_corridor_gate'] > footprint_width('heavy') + 0.8
 
 
 def test_every_narrow_only_stop_gets_a_gate_with_free_crossing_poses():

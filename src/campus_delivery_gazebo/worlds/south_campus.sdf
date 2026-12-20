@@ -454,19 +454,19 @@
     </model>
     <model name="dorm_corridor_gate_mx1">
       <static>true</static>
-      <pose>48.284 -13.718 0.600 0 0 -2.2785</pose>
+      <pose>48.440 -13.535 0.600 0 0 -2.2787</pose>
       <link name="link">
-        <collision name="c"><geometry><box><size>1.538 0.200 1.200</size></box></geometry></collision>
-        <visual name="v"><geometry><box><size>1.538 0.200 1.200</size></box></geometry>
+        <collision name="c"><geometry><box><size>1.058 0.200 1.200</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>1.058 0.200 1.200</size></box></geometry>
           <material><ambient>0.6 0.6 0.55 1</ambient><diffuse>0.6 0.6 0.55 1</diffuse></material></visual>
       </link>
     </model>
     <model name="dorm_corridor_gate_mx2">
       <static>true</static>
-      <pose>46.743 -15.518 0.600 0 0 -2.2791</pose>
+      <pose>46.587 -15.700 0.600 0 0 -2.2797</pose>
       <link name="link">
-        <collision name="c"><geometry><box><size>1.522 0.200 1.200</size></box></geometry></collision>
-        <visual name="v"><geometry><box><size>1.522 0.200 1.200</size></box></geometry>
+        <collision name="c"><geometry><box><size>1.042 0.200 1.200</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>1.042 0.200 1.200</size></box></geometry>
           <material><ambient>0.6 0.6 0.55 1</ambient><diffuse>0.6 0.6 0.55 1</diffuse></material></visual>
       </link>
     </model>
