@@ -41,7 +41,7 @@ agile:
   footprint: "[[0.265, 0.225], [0.265, -0.225], [-0.265, -0.225], [-0.265, 0.225]]"
   inflation_radius: 0.70
   cost_scaling_factor: 3.0
-  max_vel_x: 0.6
+  max_vel_x: 1.0          # was 0.6 until 2026-12-21; the drive allows 1.2 (agile.urdf.xacro)
   max_vel_theta: 1.8
   max_accel_x: 1.0
   max_accel_theta: 2.5
