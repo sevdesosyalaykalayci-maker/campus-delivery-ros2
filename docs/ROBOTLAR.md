@@ -8,7 +8,8 @@ simülasyon hazırlığı ölçütleri) yapıldı:
   yük, −20 °C, IP54/IP66. Kar ve çamurda tekerlekliler içinde en güçlüsü; bedeli 0.85 m genişlik.
 - **agile → Clearpath Jackal gövdesi:** 4 tekerlekli kaykay dönüşü, 20 kg yük, −20 °C, 2 m/s.
   Eski agile'ın sarhoş tekeri (3 cm yerden yükseklik) çim ve taş kaldırımda takılırdı.
-- **Sensörler:** 2D LiDAR + IMU (önceki gibi) ve yeni **GNSS**.
+- **Sensörler:** 2D LiDAR + IMU (önceki gibi). 2026-12-18'de eklenen GNSS 2026-12-21'de
+  kaldırıldı (§3).
 
 ![heavy (Panther gövdesi) ve agile (Jackal gövdesi) Gazebo'da](img/robotlar_panther_jackal.jpg)
 
@@ -50,17 +51,24 @@ sensörler bizim makrolarımızla (`urdf/common.xacro`) kaldı:
   BSD-3-Clause; ikisi de projenin Apache-2.0 lisansıyla uyumlu. Robotlarımız bu firmaların ürünü
   değil, onların onayı da yok; yalnız açık tanımlarının geometrisi kullanıldı.
 
-## 3. GNSS
+## 3. GNSS (kaldırıldı, 2026-12-21)
 
-- Her robotta Gazebo `navsat` sensörü: heavy'de arkada, agile'da Jackal'ın anten yerinde.
-  Konum `/<ns>/gps/fix` (`sensor_msgs/NavSatFix`, çerçeve `<ns>/gps_link`, 10 Hz).
-- Dünyanın küresel konumu (`<spherical_coordinates>`), kampüs çerçevesinin orijini: Güney
-  Meydan'ın merkezi (41.0835749 K, 29.0525287 D, `data/campus_frame.yaml`), x doğu, y kuzey.
-  Yükseklik bilinmiyor, 0 alındı. Ölçüm: heavy başlangıçta (−62, 82) iken 41.084312 K,
-  29.051787 D verdi; meydana göre 82 m kuzey, 62 m batı, beklenenle aynı.
-- Gürültü: yatayda 0.5 m (sıradan GNSS; RTK için `gnss` makrosunda `stddev` ~0.02). Gazebo yatay
-  gürültüyü enlem/boylama derece olarak uyguladığı için makro metreyi dereceye çeviriyor.
-- Konum tahminine bağlamak (navsat_transform + EKF) Görev 2'nin işi; dünya ve robot tarafı hazır.
+2026-12-18'de iki robota Gazebo `navsat` sensörü (`/<ns>/gps/fix`, `sensor_msgs/NavSatFix`,
+çerçeve `<ns>/gps_link`, 10 Hz, yatayda 0.5 m gürültü) ve dünyaya küresel konum
+(`<spherical_coordinates>`, Güney Meydan'ın merkezi 41.0835749 K, 29.0525287 D) eklenmişti.
+Hiçbir düğüm bu konumu kullanmadı: Görev 2 lokalizasyonu GNSS'siz, AMCL `max_beams` 360 ile
+çözdü (`gorev2_kararlar.md` K13). 2026-12-21'de ekip kararıyla robotlardan ve dünyadan çıkarıldı:
+
+- `urdf/common.xacro`: `gnss` makrosu silindi; `heavy.urdf.xacro`, `agile.urdf.xacro`: anten
+  (`gps_link`) ve yorumlar.
+- `config/bridge_heavy.yaml`, `bridge_agile.yaml`: `/<ns>/gps/fix` köprüsü.
+- `scripts/generate_world.py`: NavSat sistemi ve `<spherical_coordinates>`; `south_campus.sdf`
+  yeniden üretildi (başka fark yok).
+- Kampüs planının enlem/boylam araçları (`data/campus_frame.yaml`, `tools/campus_geo.py`) kaldı:
+  onlar haritayı OpenStreetMap'ten çizmek için, robot sensörü değil.
+
+Eski hâller `legacy/gnss_robots/` altında; geri dönüş komutu oradaki README'de. GNSS'siz test
+sonuçları: [PROGRESS.md](PROGRESS.md) 2026-12-21.
 
 ## 4. Odometri ölçümü ve kalibrasyon
 
@@ -120,7 +128,8 @@ Harita dünyayla uyuşuyor; sorun, yerin 2D LiDAR için gerçekten boş olması:
 20 m içinde yalnız bir merdiven, bir çit köşesi ve bir bina köşesi. AMCL 720 ışının yalnız 60'ını
 kullandığı (`max_beams: 60`) için orada elinde 3–6 işe yarar ölçüm kalıyor. Öneriler Görev 2'ye
 ([gorev1_ekibe_notlar.md](gorev1_ekibe_notlar.md)): heavy için çok daha fazla ışın ve GNSS'i
-konum tahminine katmak; açık alanda GNSS tam bu durum için var.
+konum tahminine katmak. Görev 2 ışın sayısını seçti (360); GNSS kullanılmadı ve 2026-12-21'de
+kaldırıldı (§3).
 
 ## 6. Ekip dosyalarına etkisi
 
@@ -130,7 +139,7 @@ konum tahminine katmak; açık alanda GNSS tam bu durum için var.
   dokunulmadı.
 - **Görev 2:** plan haritası ve haritalama turu 0.80 m kapı için yeniden üretildi; `robot_specs`
   yeni ölçüleri `robots.yaml`'dan kendiliğinden alıyor, testindeki beklenen değerler güncellendi;
-  `tour_planner.py` açıklamasında ölçüler. GNSS'in lokalizasyona bağlanması Görev 2'nin kararı.
+  `tour_planner.py` açıklamasında ölçüler. GNSS 2026-12-21'de kaldırıldı (§3).
 - **Görev 4:** değişiklik yok (konum adları ve konumlar aynı).
 
 ## 7. Kargo sepetleri (sunum ve video için, 2026-12-18)
@@ -139,8 +148,7 @@ konum tahminine katmak; açık alanda GNSS tam bu durum için var.
 
 İki robotun üstünde, içinde temsilî kolilerin durduğu birer sepet var (heavy: 0.48 × 0.46 m,
 0.26 m yüksek, turuncu kenar, 5 koli; agile: 0.24 × 0.23 m, 0.15 m yüksek, mavi kenar, 3 koli).
-Sepet heavy'de LiDAR direği ile GNSS anteni arasında, agile'da LiDAR'ın arkasında ve GNSS
-anteninin yanında. Makro: `urdf/common.xacro` `cargo_basket` ve `parcel`.
+Sepet heavy'de LiDAR direğinin arkasında, agile'da LiDAR'ın arkasında. Makro: `urdf/common.xacro` `cargo_basket` ve `parcel`.
 
 **SLAM'i ve navigasyonu etkilemiyor:**
 

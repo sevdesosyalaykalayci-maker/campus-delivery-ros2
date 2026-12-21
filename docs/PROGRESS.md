@@ -642,6 +642,32 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
   0.27 m; yaya teması 5, üçü `ped_6`'nın o koşudaki yolunda. Son yoluyla 1. tur tekrarlandı: temas 0. Loglar:
   [results/2026-12-20_gorev1_3tur_prova_loglari.zip](results/2026-12-20_gorev1_3tur_prova_loglari.zip).
 
+### 2026-12-21 — Görev 1: GNSS robotlardan ve dünyadan çıkarıldı, 3 duraklı demo GNSS'siz test edildi (dal `gorev1-dunya/gnss-kaldir`)
+- **Neden:** ekip kararı (son test, rapor verisi). GNSS 2026-12-18'den beri robotlardaydı ama hiçbir düğüm `/<ns>/gps/fix`'i
+  kullanmıyordu; lokalizasyon GNSS'siz AMCL (Görev 2, K13).
+- **Çıkarılan:** `common.xacro` `gnss` makrosu, heavy/agile antenleri (`gps_link`), `bridge_*.yaml` `/<ns>/gps/fix` köprüsü,
+  `generate_world.py` NavSat sistemi ve `<spherical_coordinates>`; `south_campus.sdf` yeniden üretildi (başka fark yok).
+  Eski hâller `legacy/gnss_robots/`. Ayrıntı: [ROBOTLAR.md](ROBOTLAR.md) §3.
+- **Kontrol:** derleme temiz, paket testleri 175/175 (4 atlandı). Simde `gps`/`navsat` adlı ROS ve Gazebo topic'i 0,
+  robot tanımlarında `gps_link` 0 (üç koşuda da).
+- **Test:** `three_stop_demo` (3 duraklı demo), seed 11, 4, 294 (gece video çekimleriyle aynı durumlar); başsız,
+  `localization:=true start:=station`, 14 yaya, `ground_truth.launch.py error:=true`. RTF ~0.45.
+
+  | Seed | Duraklar (heavy; agile) | Teslimat | Demo süresi (sim) | AMCL RMSE heavy / agile (en çok) | Hareket hâlinde RMSE heavy / agile | Temas heavy / agile | Ramak kala heavy / agile |
+  |---|---|---|---|---|---|---|---|
+  | 11 | square; square_north, student_center | 3/3 | 6:13 | 0.28 (0.35) / 0.26 (0.52) m | 0.16 / 0.25 m | 1 / 0 | 1 / 0 |
+  | 4 | library; cafe_front, garden_cafe | 3/3 | 6:52 | 0.20 (0.60) / 0.28 (0.78) m | 0.24 / 0.29 m | 0 / 0 | 0 / 2 |
+  | 294 | dining_hall; square, albert_long_hall | 3/3 | 4:50 | 0.07 (0.24) / 0.28 (1.03) m | 0.11 / 0.29 m | 0 / 0 | 0 / 0 |
+
+  Üç koşuda 9/9 teslimat. Seed 11'de heavy'nin meydana giderken 1 teması var (en yakın mesafe −0.16 m), aynı seed'in
+  GNSS'li gece çekimlerinde temaslar agile'daydı (1 ve 2). heavy'nin seed 11 RMSE'si duruşta: teslimden sonra meydanda
+  beklerken AMCL 0.31 m yanda kaldı (hareket hâlinde 0.16 m). GNSS'li gece çekimleri (aynı seed'ler, 4 ekran açık, RTF
+  ~0.2): demo süreleri 5:51/6:04, 6:06/5:48, 4:44/4:50; GNSS'siz koşular seed 11 ve 294'te 0–22 s, seed 4'te 46–64 s
+  daha uzun. GNSS zaten kullanılmadığı için fark beklenmiyordu; koşudan koşuya yayalar ve kurtarmalar değişiyor
+  (her seed tek GNSS'siz koşu, istatistiksel karşılaştırma değil).
+  Sonuçlar: [results/2026-12-21_gorev1_gnss_yok_sonuclar.csv](results/2026-12-21_gorev1_gnss_yok_sonuclar.csv),
+  loglar (demo, nav_metrics, loc_error): [results/2026-12-21_gorev1_gnss_yok_loglari.zip](results/2026-12-21_gorev1_gnss_yok_loglari.zip).
+
 ## Bilinen sorunlar
 
 | # | Sorun | Etki | Kimde |

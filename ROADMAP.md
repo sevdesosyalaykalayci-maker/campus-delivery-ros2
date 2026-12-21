@@ -52,7 +52,7 @@ Durum işaretleri: ✅ bitti · 🟡 devam ediyor · ⬜ başlanmadı
 |---|----|-------|
 | 1.1 | **Heavy** robot: Husarion Panther gövdesi ve arazi tekerlekleri, 0.81×0.85 m, 4 tekerlek (skid-steer), 55 kg, kapasite 50 kg, max 0.8 m/s | ✅ Panther gövdeli ([ROBOTLAR.md](docs/ROBOTLAR.md), 2026-12-18; ilk sürüm 1.0×0.75 m kutu) |
 | 1.2 | **Agile** robot: Clearpath Jackal gövdesi, 0.51×0.43 m, 4 tekerlek (skid-steer), 18 kg, kapasite 8–20 kg, max 1.2 m/s | ✅ Jackal gövdeli ([ROBOTLAR.md](docs/ROBOTLAR.md), 2026-12-18; ilk sürüm sarhoş tekerli 0.42×0.32 m) |
-| 1.3 | Sensörler: 2D LiDAR (`gpu_lidar`), IMU, tekerlek enkoderleri (joint_state + diff-drive odometrisi), GNSS (`navsat`, `/<ns>/gps/fix`) | ✅ (GNSS 2026-12-18; lokalizasyona bağlanması Görev 2) |
+| 1.3 | Sensörler: 2D LiDAR (`gpu_lidar`), IMU, tekerlek enkoderleri (joint_state + diff-drive odometrisi) | ✅ (2026-12-18'de eklenen GNSS kullanılmadı, 2026-12-21'de kaldırıldı: [ROBOTLAR.md](docs/ROBOTLAR.md) §3) |
 | 1.4 | `ros_gz_bridge` ile `/<ns>/scan`, `/<ns>/imu`, `/<ns>/odom`, `/<ns>/tf`, `/<ns>/cmd_vel`, `/clock` | ✅ |
 | 1.4b | Sunum için robotların üstünde koli taşıyan kargo sepetleri (yalnız görsel, LiDAR'lar görmüyor) ve RViz işaretleri (durak adları, dar geçitler, robot etiketleri, yayalar, planlar) | ✅ 2026-12-18 ([ROBOTLAR.md](docs/ROBOTLAR.md) §7, `campus_markers.py`) |
 | 1.5 | Teleop ile iki robotu ayrı ayrı sürüp RViz'de lazer + TF kontrolü | ⬜ |

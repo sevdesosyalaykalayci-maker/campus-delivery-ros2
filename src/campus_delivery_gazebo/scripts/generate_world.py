@@ -5,8 +5,7 @@ Generate worlds/south_campus.sdf from config/campus_layout.yaml.
 Usage (from the package directory):
     python3 scripts/generate_world.py [layout.yaml] [out.sdf]
 
-The world's <spherical_coordinates> (for the robots' GNSS) come from the campus frame origin
-in data/campus_frame.yaml.  Buildings may carry a yaw as 6th value.  Walls named hedge_* (edges
+Buildings may carry a yaw as 6th value.  Walls named hedge_* (edges
 of non-drivable ground), steps_* (stairs), lamp_* (lamp posts), bin_* (litter bins) and
 bollard_* are grouped into one model per kind, the benches too.  If
 worlds/textures/south_campus_ground.jpg exists (tools/ground_texture.py), it is stretched over
@@ -219,14 +218,7 @@ def marker(name, x, y, rgba):
     </model>"""
 
 
-def campus_origin():
-    """{'lat', 'lon'} of the campus frame origin (data/campus_frame.yaml), None without it."""
-    frame = PKG / 'data' / 'campus_frame.yaml'
-    return yaml.safe_load(frame.read_text())['origin'] if frame.is_file() else None
-
-
-def generate(layout, textured=False, origin=None):
-    origin = origin or campus_origin()
+def generate(layout, textured=False):
     parts = []
     b = layout['boundary']
     w, h = b['x_max'] - b['x_min'], b['y_max'] - b['y_min']
@@ -285,8 +277,6 @@ def generate(layout, textured=False, origin=None):
       <render_engine>ogre2</render_engine>
     </plugin>
     <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
-    <plugin filename="gz-sim-navsat-system" name="gz::sim::systems::NavSat"/>
-{spherical(origin)}
     <scene>
       <ambient>0.6 0.6 0.6 1</ambient>
       <background>0.7 0.85 1.0 1</background>
@@ -304,24 +294,6 @@ def generate(layout, textured=False, origin=None):
 {''.join(parts)}
   </world>
 </sdf>
-"""
-
-
-def spherical(origin):
-    """World origin on the globe (campus frame: x east, y north) for the navsat sensors."""
-    if not origin:
-        return ''
-    return f"""
-    <!-- world origin = campus frame origin (data/campus_frame.yaml), x east, y north;
-         elevation unknown, 0 -->
-    <spherical_coordinates>
-      <surface_model>EARTH_WGS84</surface_model>
-      <world_frame_orientation>ENU</world_frame_orientation>
-      <latitude_deg>{origin['lat']}</latitude_deg>
-      <longitude_deg>{origin['lon']}</longitude_deg>
-      <elevation>0</elevation>
-      <heading_deg>0</heading_deg>
-    </spherical_coordinates>
 """
 
 

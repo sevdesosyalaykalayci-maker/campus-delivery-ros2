@@ -6,7 +6,7 @@
      see meshes/jackal/LICENSE and meshes/SOURCES.md): body, outdoor wheel and default fender
      meshes and the numbers of j100.urdf.xacro and drivetrain/wheels/outdoor.urdf.xacro
      (wheelbase, track, wheel offsets, wheel radius/width/mass, chassis box, mass and inertia).
-     Changed for this project: our own drive, LiDAR, IMU and GNSS (common.xacro) instead of
+     Changed for this project: our own drive, LiDAR and IMU (common.xacro) instead of
      ros2_control and the Clearpath sensors, blue fenders, a LiDAR on the front mount, a
      cargo basket (visual only). -->
 <robot name="agile" xmlns:xacro="http://www.ros.org/wiki/xacro">
@@ -73,11 +73,9 @@
        scan plane 0.29 m above the ground, i.e. at shin height of a pedestrian -->
   <xacro:lidar ns="${ns}" parent="base_link" x="0.12" y="0" z="${ch + 0.045}" range_max="12.0" samples="360" rate="10"/>
   <xacro:imu ns="${ns}" parent="base_link" x="0" y="0" z="0"/>
-  <!-- GNSS antenna where Jackal's navsat link is -->
-  <xacro:gnss ns="${ns}" parent="base_link" x="-0.180" y="0.126" z="${ch}"/>
 
-  <!-- cargo basket with parcels on the top plate, behind the LiDAR and beside the GNSS
-       antenna (visual only, invisible to the LiDARs: common.xacro cargo_basket) -->
+  <!-- cargo basket with parcels on the top plate, behind the LiDAR
+       (visual only, invisible to the LiDARs: common.xacro cargo_basket) -->
   <xacro:cargo_basket parent="base_link" x="-0.07" y="-0.045" z="${ch}" l="0.24" w="0.23" h="0.15"
                       rim_rgba="0.1 0.4 0.9 1">
     <parcels>

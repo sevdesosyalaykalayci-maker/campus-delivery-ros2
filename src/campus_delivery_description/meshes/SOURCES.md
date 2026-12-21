@@ -18,7 +18,7 @@ Husarion or Clearpath Robotics.
   0.2575 m + offset 0.091 m, wheel radius 0.1825 m, width 0.14 m, mass 3.0 kg, body mass
   43 kg and inertia. The body collision box is the bounding box of `base_collision.stl`.
 - Changed: frame layout, body collision (box instead of mesh), drive (Gazebo DiffDrive instead of
-  ros2_control), sensors (our 2D LiDAR, IMU, GNSS), added cargo box and sensor masts.
+  ros2_control), sensors (our 2D LiDAR, IMU), added cargo box and sensor masts.
 
 ## jackal/ (agile)
 
@@ -33,5 +33,5 @@ Husarion or Clearpath Robotics.
   `urdf/j100/drivetrain/wheels/outdoor.urdf.xacro`): wheelbase 0.262 m, track 0.37559 m, wheel
   vertical offset 0.0345 m, wheel radius 0.098 m, width 0.040 m, mass 0.477 kg, chassis box
   0.420 × 0.310 × 0.184 m, chassis mass 16.523 kg and inertia.
-- Changed: drive (Gazebo DiffDrive instead of ros2_control), sensors (our 2D LiDAR, IMU, GNSS),
+- Changed: drive (Gazebo DiffDrive instead of ros2_control), sensors (our 2D LiDAR, IMU),
   fender colour.
