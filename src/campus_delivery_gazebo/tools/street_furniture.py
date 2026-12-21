@@ -14,7 +14,7 @@ that the world stays as easy to drive as before:
 - only on drivable ground;
 - every object either touches an obstacle (gap <= `touch`) and leaves `clear` m to every
   other obstacle, or leaves `clear` m to all of them: it never makes a gap that a robot
-  could drive into and get stuck in (PROGRESS known issue 14).
+  could drive into and get stuck in.
 
 The result is deterministic: candidates are taken in a fixed order, the lawn trees from a
 seeded random lattice.

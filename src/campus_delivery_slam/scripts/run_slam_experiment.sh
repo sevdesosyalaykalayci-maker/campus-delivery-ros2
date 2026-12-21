@@ -8,7 +8,7 @@
 #   TOUR_TIMEOUT=5400 bash run_slam_experiment.sh <name>     # tour time limit [s], default 3600
 #   SEQUENTIAL=1 bash run_slam_experiment.sh <name>           # robots drive one after another
 #     (heavy, then agile, or SEQ_ROBOTS="heavy"; TOUR_TIMEOUT per robot).  Two robots mapping at once overload a laptop:
-#     SLAM skips scans and drifts (PROGRESS 2026-12-19, known issue 19).
+#     SLAM skips scans and drifts.
 #     (the real-scale campus tour takes ~1 h on a laptop; 1200 s cut heavy's tour at 45/60)
 #
 # Results in ~/campus_delivery_logs/experiments/<name>/ (CSVs, maps/, quality.txt, run logs).

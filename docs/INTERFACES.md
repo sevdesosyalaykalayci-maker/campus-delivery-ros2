@@ -2,7 +2,6 @@
 
 Bu belge 4 kişinin paralel çalışabilmesi için **sabit** sözleşmedir. Buradaki bir isim/tip
 değişecekse önce bu dosyada PR açılır, ekip onaylar, sonra kod değişir.
-Genel plan: [ROADMAP.md](../ROADMAP.md) · Görev dağılımı: [TEAM_PLAN.md](TEAM_PLAN.md)
 Görev ayrıntıları: [Navigasyon (Görev 3)](interfaces/navigation.md)
 
 ## 1. Robotlar ve namespace'ler

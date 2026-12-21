@@ -1,8 +1,8 @@
 """
 mapping_tour: drive every robot through a fixed waypoint tour with Nav2 (repeatable mapping).
 
-Teleop mapping is not repeatable and robots hit buildings (wheel slip -> SLAM map offset,
-see PROGRESS 2026-12-07).  This node sends each robot's tour from ``mapping_tour.yaml`` to
+Teleop mapping is not repeatable and robots hit buildings (wheel slip -> SLAM map offset).
+This node sends each robot's tour from ``mapping_tour.yaml`` to
 its Nav2 ``/<ns>/follow_waypoints`` action, all robots at the same time, and reports
 progress; Nav2 plans around obstacles on the live SLAM map.
 

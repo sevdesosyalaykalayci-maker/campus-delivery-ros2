@@ -49,7 +49,7 @@ building_keys: {162852678: guney_yemekhane, 167449883: sloane_hall,
                 783829841: teknoloji_transfer_ofisi, 162852658: bilgi_islem_merkezi}
 
 # Depot: a small red building on the open paved yard north of the Kız Yurdu (no real depot
-# exists).  Spawns are ~10 m away from it, clear of its corners (PROGRESS known issue 11).
+# exists).  Spawns are ~10 m away from it, clear of its corners.
 extra_buildings:
   distribution_center: [-60.0, 95.0, 6.0, 4.0, 3.5, 0.0]
 
@@ -75,7 +75,7 @@ walls:
 # one to one), placed by tools/street_furniture.py: lamp posts along the roads, benches
 # along the paths with a litter bin beside every second one, extra trees on the lawns.
 # Each object touches an obstacle (gap <= touch) or keeps `clear` m from all of them, so
-# no new narrow gaps (PROGRESS known issue 14); see the module for the other rules.
+# no new narrow gaps; see the module for the other rules.
 furniture:
   seed: 1863
   touch: 0.3

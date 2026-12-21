@@ -1,7 +1,6 @@
 # Güney Kampüs ölçekli planı ve dünyası (Görev 1, H1 + H2)
 
-Simülasyon dünyasının gerçek Güney Kampüs'e oturtulması ([ROADMAP](../ROADMAP.md) 2.2,
-[TEAM_PLAN](TEAM_PLAN.md) H1: "ölçekli plan + bina köşe koordinatları tablosu", H2: gerçek ölçekli
+Simülasyon dünyasının gerçek Güney Kampüs'e oturtulması (H1: "ölçekli plan + bina köşe koordinatları tablosu", H2: gerçek ölçekli
 dünya). §1–5 planı (H1), §6 bu plandan üretilen Gazebo dünyasını (H2) anlatır.
 
 ![Güney Kampüs simülasyon alanı](img/kampus_plani.jpg)
@@ -249,8 +248,7 @@ Kayıtlı harita neden 0.10 m: AMCL haritanın her hücresi için bir mesafe tab
 İlk uçtan uca deneme (kayıtlı harita + AMCL, demo senaryosu, 2026-12-12): agile 6/6 durak
 (kafe bahçesi dahil), heavy 5/6, 0 çarpışma. Taşınan bölgeler, yayalar ve duruş noktaları
 senaryoda çalıştı. heavy'nin yemekhane yolu planlayıcının arama sınırına takıldı; agile Kare
-Blok yakınında çit ile merdiven arasındaki dar boşlukta zorlandı. Ayrıntılar ve öneriler:
-[PROGRESS.md](PROGRESS.md) 2026-12-12 ve bilinen sorunlar 12–15.
+Blok yakınında çit ile merdiven arasındaki dar boşlukta zorlandı.
 
 ### 6.6 Küçük dünya: yalnız Güney Meydan çevresi ve yürüyen insanlar (2026-12-17)
 
@@ -336,8 +334,7 @@ ilk dört koşu x −80 penceresinde; 3. koşudan sonra robotların gerçek konu
 
 Robotlar yayalara çarpmadı (4. koşuda en yakın: heavy'nin merkezine 0.68 m). Çarpışmalar
 yayalardan uzakta, ~1 m konum hatasıyla oldu. Asıl engel yerelleştirme: heavy depodan
-Rektörlük'e giden batı yolunda, göbekli kavşak çevresinde her koşuda konumunu kaybediyor
-(PROGRESS bilinen sorun 16); agile'ın 0.70 m kafe kapısından geçmesi için konum hatası 0.16 m'nin
+Rektörlük'e giden batı yolunda, göbekli kavşak çevresinde her koşuda konumunu kaybediyor; agile'ın 0.70 m kafe kapısından geçmesi için konum hatası 0.16 m'nin
 altında olmalı (bilinen sorun 9 ile aynı tür). 12 Aralık'taki geniş dünya denemesinde agile 6/6,
 heavy 5/6 idi; o denemede yayalar silindirdi ve heavy'nin rotası bu bölgeden geçmiyordu.
 CSV (4. koşu): [results/2026-12-17_gorev1_kucuk_dunya_yayalar_nav_metrics.csv](results/2026-12-17_gorev1_kucuk_dunya_yayalar_nav_metrics.csv).
@@ -363,13 +360,11 @@ heavy kendini 100 m uzakta sandı ve depodan çıkamadı (sayılmadı); ikincisi
 yaptı ama heavy'nin konum kaybı onunla açıklanmıyor. Gerçek konum kaydına göre heavy o yolda hızlı
 (~0.7 m/s) giderken AMCL tahmini gerçek yolun yalnız %83–97'si kadar ilerliyor: yol boyunca uzanan
 çitler yana kaymayı düzeltiyor ama ileri-geri konumu sabitlemiyor, tahmin tekerlek odometrisine
-kalıyor ve geride düşüyor. heavy skid-steer, odometrisi yolu kısa ölçüyor olabilir (PROGRESS
-bilinen sorun 4). Kurtarma parçacıkları tek koşuda kısmen yardım etti; koşudan koşuya değişkenlik
+kalıyor ve geride düşüyor. heavy skid-steer, odometrisi yolu kısa ölçüyor olabilir. Kurtarma parçacıkları tek koşuda kısmen yardım etti; koşudan koşuya değişkenlik
 büyük (varsayılan ayarla heavy 1/6 ile 4/6 arası), kesin değil. Kalan iki iş: AMCL ayarı (Görev 2)
 ve heavy'nin odometrisi (Görev 1, robot aşaması). CSV'ler:
 [results/2026-12-17_gorev1_bati_genisletme_kosu5_nav_metrics.csv](results/2026-12-17_gorev1_bati_genisletme_kosu5_nav_metrics.csv),
 [results/2026-12-17_gorev1_amcl_deneme_kosu6_nav_metrics.csv](results/2026-12-17_gorev1_amcl_deneme_kosu6_nav_metrics.csv).
-Ekibe not: [gorev1_ekibe_notlar.md](gorev1_ekibe_notlar.md).
 
 ### 6.7 Uydurma sokak eşyaları ve ikinci dar geçit (2026-12-18)
 

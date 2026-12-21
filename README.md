@@ -1,82 +1,85 @@
-# Campus Delivery — Boğaziçi Güney Kampüs çok robotlu kargo teslimatı
+# Campus Delivery: Cooperative Multi-Robot Cargo Delivery on the Boğaziçi University South Campus
 
 ROS 2 Jazzy · Gazebo Harmonic · Nav2 · SLAM Toolbox
 
-- **Sıfırdan kurulum (Ubuntu → ROS 2 → GitHub → NVIDIA): [docs/SETUP.md](docs/SETUP.md)**
-- Yol haritası: [ROADMAP.md](ROADMAP.md)
-- Ekip planı (4 kişi, 8 hafta): [docs/TEAM_PLAN.md](docs/TEAM_PLAN.md)
-- Arayüz sözleşmesi (topic, TF, servis): [docs/INTERFACES.md](docs/INTERFACES.md)
-- **İlerleme günlüğü, bilinen sorunlar, görev sahipleri: [docs/PROGRESS.md](docs/PROGRESS.md)**
+Two robots with different sizes and capacities, **heavy** (Husarion Panther body) and **agile**
+(Clearpath Jackal body), deliver cargo in a simulated model of the South Campus. The system maps the
+campus, localizes both robots, assigns cargo requests, plans multi-stop routes and avoids walking
+pedestrians.
 
-## Kurulum
+- Demo video: [docs/final/2026-12-21_demo_seed11_4view.mp4](docs/final/2026-12-21_demo_seed11_4view.mp4)
+- Technical documents (in Turkish):
+  - [docs/SETUP.md](docs/SETUP.md): installation from scratch (Ubuntu, ROS 2, NVIDIA driver)
+  - [docs/INTERFACES.md](docs/INTERFACES.md): topics, TF frames, services and actions
+  - [docs/interfaces/navigation.md](docs/interfaces/navigation.md): navigation interface in detail
+  - [docs/KAMPUS_PLANI.md](docs/KAMPUS_PLANI.md): scaled campus plan and world generation
+  - [docs/ROBOTLAR.md](docs/ROBOTLAR.md): robot models and odometry calibration
+- Raw experiment results: [docs/results/](docs/results/)
+
+## Installation
+
+Requires Ubuntu 24.04 with ROS 2 Jazzy.
 
 ```bash
-# ayrıntılı adımlar: docs/SETUP.md
-./setup/install_deps.sh          # bir kez (sudo ister)
-cd ~/campus-delivery-ros2        # repoyu klonladığın klasör
+git clone https://github.com/sevdesosyalaykalayci-maker/campus-delivery-ros2.git ~/campus-delivery-ros2
+cd ~/campus-delivery-ros2
+./setup/install_deps.sh          # once (asks for sudo)
 source /opt/ros/jazzy/setup.bash
 colcon build --symlink-install
-source install/setup.bash
+source install/setup.bash        # in every new terminal
 ```
 
-## Çalıştırma
+## Running
 
 ```bash
-# her şey: Gazebo + 2 robot + SLAM + harita birleştirme + Nav2 x2 + fleet_manager + RViz
+# everything: Gazebo + 2 robots + SLAM + map merging + Nav2 x2 + fleet_manager + RViz
 ros2 launch campus_delivery_bringup bringup.launch.py
-ros2 launch campus_delivery_bringup bringup.launch.py use_nvidia:=true   # hibrit laptopta NVIDIA kartı
+ros2 launch campus_delivery_bringup bringup.launch.py use_nvidia:=true   # NVIDIA GPU on a hybrid laptop
 
-# kayıtlı harita + AMCL; robotlar "3 tur" senaryosunun istasyonu yanında başlar
+# saved map + AMCL; the robots start next to the station of the "3 tours" scenario
 ros2 launch campus_delivery_bringup bringup.launch.py localization:=true start:=station
 
-# yürüyen insanlar bringup ile gelmez, ikinci terminalde:
+# walking pedestrians are not part of bringup; start them in a second terminal:
 ros2 launch campus_delivery_navigation pedestrians.launch.py
 
-# 3 duraklı kısa senaryo: 10 yakın noktadan rastgele 3'ü (bringup'ı start:=station fleet:=false ile açın)
-ros2 run campus_delivery_tasks three_stop_demo                          # -p seed:=4 aynı seçimi tekrarlar
+# short three-stop scenario: 3 random stops out of 10 nearby points
+# (start bringup with start:=station fleet:=false)
+ros2 run campus_delivery_tasks three_stop_demo                          # -p seed:=4 repeats the same choice
 
-# RViz'de "2D Goal Pose" araçlarından birincisi heavy'ye, ikincisi agile'a hedef gönderir.
-# "campus markers" grubu: durak adları, dar geçitler, kapanabilir bölgeler, robot etiketleri
-# (durum, taşınan koli, sıradaki durak), yayalar ve teslimat planları (campus_markers.py,
-# sim.launch.py açar).
+# moving-depot mission used for the final run: heavy carries the parcels to a meeting stop, agile
+# loads there and delivers (start bringup with localization:=true start:=station)
+ros2 launch campus_delivery_tasks mobile_depot.launch.py \
+  mission_file:=$(ros2 pkg prefix campus_delivery_tasks)/share/campus_delivery_tasks/config/mobile_depot_1tur.yaml
 
-# örnek kargo istekleri -> atama + rota planı
+# sample cargo requests -> task assignment + route plan
 ros2 run campus_delivery_tasks demo_requests
 
-# teleop (ör. agile)
+# teleoperation (e.g. agile)
 ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -r cmd_vel:=/agile/cmd_vel
 ```
 
-## Paketler
+In RViz, the first "2D Goal Pose" tool sends a goal to heavy and the second one to agile. The
+"campus markers" group shows stop names, narrow passages, closable zones, robot labels (state, parcels
+on board, next stop), pedestrians and delivery plans (`campus_markers.py`, started by
+`sim.launch.py`).
 
-| Paket | İçerik |
-|-------|--------|
+## Packages
+
+| Package | Contents |
+|---------|----------|
 | `campus_delivery_interfaces` | CargoRequest, RobotStatus, PlanStop, DeliveryPlan, SubmitCargoRequests |
-| `campus_delivery_description` | heavy & agile xacro modelleri (LiDAR, IMU, enkoder) |
-| `campus_delivery_gazebo` | `campus_layout.yaml` → dünya üretici, köprüler, `sim.launch.py` |
-| `campus_delivery_slam` | EKF odometri, robot başına slam_toolbox, `robot_scan_filter`, bilinen pozlu `map_merger` (`/map`) |
-| `campus_delivery_navigation` | tek şablondan robot başına Nav2 (RPP + SmacPlanner2D) |
-| `campus_delivery_tasks` | görev atama + çok duraklı rota (`planning.py`), `fleet_manager` |
-| `campus_delivery_bringup` | tümünü açan launch + RViz ayarı |
+| `campus_delivery_description` | xacro models of heavy and agile (LiDAR, IMU, wheel encoders) |
+| `campus_delivery_gazebo` | world generator (from `campus_layout.yaml`), bridges, `sim.launch.py` |
+| `campus_delivery_slam` | EKF odometry, one slam_toolbox per robot, `robot_scan_filter`, known-pose `map_merger` (`/map`) |
+| `campus_delivery_navigation` | one Nav2 stack per robot from a single template (RPP + SmacPlanner2D) |
+| `campus_delivery_tasks` | task assignment + multi-stop routing (`planning.py`), `fleet_manager` |
+| `campus_delivery_bringup` | launch file that starts everything + RViz configuration |
 
-## Test
+Other folders: `legacy/` keeps earlier versions of the world and the robots (not built), and
+`tools/video_kit/` has the scripts used to record the demo video.
+
+## Tests
 
 ```bash
 colcon test && colcon test-result --verbose
 ```
-
-## Ekip çalışma düzeni
-
-- **Herkes kendi görevini kendi Claude oturumunda yürütür.** Oturumun başında bağlam olarak
-  [docs/INTERFACES.md](docs/INTERFACES.md), [docs/TEAM_PLAN.md](docs/TEAM_PLAN.md) ve
-  [ROADMAP.md](ROADMAP.md) verilir; böylece herkesin Claude'u aynı topic, frame ve namespace
-  isimlerini kullanır.
-- **Arayüz isimleri değişmez.** Değişmesi gerekiyorsa önce ekibe sorulur; `INTERFACES.md` ve
-  ilgili kod **aynı PR'da** değişir.
-- **Dallar:** her görev kendi dalında çalışır:
-  `gorev1-dunya/<konu>`, `gorev2-slam/<konu>`, `gorev3-nav/<konu>`, `gorev4-gorev-atama/<konu>`.
-- **main'e sadece PR ile** ve en az bir ekip arkadaşının onayıyla birleştirilir. `main` her zaman
-  derlenir (`colcon build && colcon test` geçmeli).
-- **Her anlamlı adımdan sonra [docs/PROGRESS.md](docs/PROGRESS.md) güncellenir ve commit/push edilir.**
-  Yeni bir Claude oturumu önce README, PROGRESS, INTERFACES, TEAM_PLAN ve ROADMAP'i okur.
-- **Haftalık demo:** kilometre taşları (KT0–KT5) [docs/TEAM_PLAN.md](docs/TEAM_PLAN.md) içinde.

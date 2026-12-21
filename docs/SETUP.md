@@ -135,12 +135,6 @@ git config --global user.name  "Ad Soyad"
 git config --global user.email "github-hesabındaki-eposta@ornek.com"
 ```
 
-Sonra kendi görevinin dalını aç (dal adları [TEAM_PLAN.md](TEAM_PLAN.md) ve README'de):
-
-```bash
-git switch -c gorev3-nav/ilk-ayarlar     # örnek
-```
-
 ## 5. Derleme ve çalıştırma
 
 ```bash

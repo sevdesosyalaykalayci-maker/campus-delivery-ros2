@@ -57,7 +57,7 @@ sensörler bizim makrolarımızla (`urdf/common.xacro`) kaldı:
 çerçeve `<ns>/gps_link`, 10 Hz, yatayda 0.5 m gürültü) ve dünyaya küresel konum
 (`<spherical_coordinates>`, Güney Meydan'ın merkezi 41.0835749 K, 29.0525287 D) eklenmişti.
 Hiçbir düğüm bu konumu kullanmadı: Görev 2 lokalizasyonu GNSS'siz, AMCL `max_beams` 360 ile
-çözdü (`gorev2_kararlar.md` K13). 2026-12-21'de ekip kararıyla robotlardan ve dünyadan çıkarıldı:
+çözdü. 2026-12-21'de ekip kararıyla robotlardan ve dünyadan çıkarıldı:
 
 - `urdf/common.xacro`: `gnss` makrosu silindi; `heavy.urdf.xacro`, `agile.urdf.xacro`: anten
   (`gps_link`) ve yorumlar.
@@ -68,12 +68,12 @@ Hiçbir düğüm bu konumu kullanmadı: Görev 2 lokalizasyonu GNSS'siz, AMCL `m
   onlar haritayı OpenStreetMap'ten çizmek için, robot sensörü değil.
 
 Eski hâller `legacy/gnss_robots/` altında; geri dönüş komutu oradaki README'de. GNSS'siz test
-sonuçları: [PROGRESS.md](PROGRESS.md) 2026-12-21.
+sonuçları: [results/2026-12-21_gorev1_gnss_yok_sonuclar.csv](results/2026-12-21_gorev1_gnss_yok_sonuclar.csv).
 
 ## 4. Odometri ölçümü ve kalibrasyon
 
 Önceki koşularda heavy'nin batı yolunda konum kaybetmesi için bir olasılık "tekerlek odometrisi
-yolu kısa ölçüyor" idi ([gorev1_ekibe_notlar.md](gorev1_ekibe_notlar.md)). Ölçüldü: düz bir test
+yolu kısa ölçüyor" idi. Ölçüldü: düz bir test
 zemininde robota sabit komut verilip `/<ns>/odom` (tekerlek odometrisi) ile Gazebo'daki gerçek
 konum karşılaştırıldı (20 m düz, yerinde 360° dönüş, 180° yay).
 
@@ -106,7 +106,7 @@ Kayıtlı harita + AMCL, demo senaryosu, 14 yaya, headless, bu dizüstü (2026-1
 - heavy yemekhane (`dining_hall`) durağına yaklaşırken, rotası durağın içinden geçen telefona bakan
   yaya `ped_6` ile ~100 s birbirini tıkadı; Nav2'nin kurtarma hareketleri sırasında 6 temas
   sayıldı (en derin −0.08 m). Önceki koşularda heavy bu durağa hiç ulaşmamıştı, yani bu durum
-  ilk kez görüldü; Panther'e özgü olduğu söylenemez (PROGRESS bilinen sorun 17).
+  ilk kez görüldü; Panther'e özgü olduğu söylenemez.
 - CSV: [results/2026-12-18_gorev1_panther_jackal_nav_metrics.csv](results/2026-12-18_gorev1_panther_jackal_nav_metrics.csv).
 
 **Batı yolunda konum kaybının nedeni.** Odometri artık doğru ölçüyor (§4), yine de kayıp sürdü.
@@ -126,8 +126,7 @@ heavy yolun dört noktasına konup gerçek LiDAR taraması, aynı pozdan plan ha
 
 Harita dünyayla uyuşuyor; sorun, yerin 2D LiDAR için gerçekten boş olması: geniş asfalt kavşak,
 20 m içinde yalnız bir merdiven, bir çit köşesi ve bir bina köşesi. AMCL 720 ışının yalnız 60'ını
-kullandığı (`max_beams: 60`) için orada elinde 3–6 işe yarar ölçüm kalıyor. Öneriler Görev 2'ye
-([gorev1_ekibe_notlar.md](gorev1_ekibe_notlar.md)): heavy için çok daha fazla ışın ve GNSS'i
+kullandığı (`max_beams: 60`) için orada elinde 3–6 işe yarar ölçüm kalıyor. Öneriler Görev 2'ye: heavy için çok daha fazla ışın ve GNSS'i
 konum tahminine katmak. Görev 2 ışın sayısını seçti (360); GNSS kullanılmadı ve 2026-12-21'de
 kaldırıldı (§3).
 

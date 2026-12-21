@@ -56,8 +56,8 @@ slam_toolbox:
     # on the real-scale campus agile's 12 m LiDAR hits something with only ~9 % of its beams on
     # the open roads, the match is weak along the road and pulled the pose away from good
     # odometry (agile SLAM RMSE 0.68 m vs 0.34 m odometry only).  With 0.1 / 0.3: 0.16 m, map
-    # IoU 0.27 -> 0.79; heavy unchanged (0.21 -> 0.23 m).  Same recorded drives (PROGRESS
-    # 2026-12-19, decision K14).  The angle term matters most; 0.05 / 0.15 is too strong again.
+    # IoU 0.27 -> 0.79; heavy unchanged (0.21 -> 0.23 m).  Same recorded drives
+    # (2026-12-19).  The angle term matters most; 0.05 / 0.15 is too strong again.
     distance_variance_penalty: 0.1
     angle_variance_penalty: 0.3
     fine_search_angle_offset: 0.00349
