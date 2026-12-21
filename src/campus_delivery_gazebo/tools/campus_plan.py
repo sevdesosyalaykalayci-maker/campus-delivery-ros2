@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Scaled plan of the simulated South Campus area (Görev 1, H1).
+Scaled plan of the simulated South Campus area (Task 1).
 
     python3 tools/campus_plan.py
 
@@ -36,9 +36,10 @@ FONT_BOLD = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 CREDIT = ('Zemin: Boğaziçi Üniversitesi oryantiring haritası (haritacı Büşra Nur Kulakoğlu, '
           'Aralık 2017; güncelleme Mehmet Akif Öğrenir, Mart 2026).  '
           'Kırmızı bina çizgileri: © OpenStreetMap katkıcıları (ODbL).')
-ROAD_NAMES = {'service': 'servis / araç yolu', 'residential': 'mahalle yolu',
-              'unclassified': 'sınıfsız yol', 'footway': 'yaya yolu', 'pedestrian': 'yaya alanı',
-              'path': 'patika', 'steps': 'merdiven', 'tertiary': 'ara yol'}
+ROAD_NAMES = {'service': 'service road', 'residential': 'residential road',
+              'unclassified': 'unclassified road', 'footway': 'footpath',
+              'pedestrian': 'pedestrian area', 'path': 'path', 'steps': 'stairs',
+              'tertiary': 'tertiary road'}
 
 
 def short_name(name, limit=24):
@@ -188,24 +189,25 @@ def main():
         w.writerows(rows)
     print(len(rows), 'buildings ->', CSV)
 
-    lines = ['| Bina | Merkez (x, y) m | Boyut m | Yön ° | Köşe | Dikdörtgene uyum '
-             '| Oryantiring farkı m |', '|---|---|---|---|---|---|---|']
+    lines = ['| Building | Centre (x, y) m | Size m | Angle ° | Corners | Rectangle fit '
+             '| Orienteering offset m |', '|---|---|---|---|---|---|---|']
     for r in rows:
         name = short_name(r['ad'], 40) if r['ad'] else f'OSM {r["osm_id"]}'
         if not r['tamamen_icinde']:
-            name += ' (kenarda)'
+            name += ' (at the edge)'
         lines.append(f'| {name} | ({r["merkez_x"]}, {r["merkez_y"]}) | {r["uzunluk"]} × '
                      f'{r["genislik"]} | {r["yon_derece"]} | {r["kose_sayisi"]} | '
-                     f'{r["dikdortgen_doluluk"]} | {r["oryantiring_farki_m"]} |')
-    lines += ['', '| Yol türü (OSM) | Pencere içindeki uzunluk |', '|---|---|']
+                     f'{r["dikdortgen_doluluk"]} | '
+                     f'{str(r["oryantiring_farki_m"]).replace("haritada yok", "not on the map")} |')
+    lines += ['', '| Road type (OSM) | Length inside the window |', '|---|---|']
     lines += [f'| {ROAD_NAMES.get(k, k)} (`{k}`) | {v:.0f} m |'
               for k, v in road_summary(feats, win)]
     fit, err = georef['fit'], georef['fit']['centroid_error_m']
-    lines += ['', f'Ölçek {georef["map_scale"]}, harita yukarısı gerçek kuzeyden '
-              f'{georef["map_up_from_true_north_deg"]:+.1f}° dönük; bina maskelerinin '
-              f'örtüşmesi (IoU) {fit["iou"]}; birebir eşleşen {fit["buildings_matched"]} '
-              f'binada merkez farkı medyan {err["median"]} m, %90 {err["p90"]} m, '
-              f'en çok {err["max"]} m.']
+    lines += ['', f'Scale {georef["map_scale"]}, map-up rotated '
+              f'{georef["map_up_from_true_north_deg"]:+.1f}° from true north; overlap of the '
+              f'building masks (IoU) {fit["iou"]}; for the {fit["buildings_matched"]} buildings '
+              f'matched one to one, centre offset median {err["median"]} m, '
+              f'90% {err["p90"]} m, max {err["max"]} m.']
     with open(DOC, encoding='utf-8') as f:
         doc = f.read()
     start, end = '<!-- uretilen:basla -->', '<!-- uretilen:bitir -->'

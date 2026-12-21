@@ -1,164 +1,165 @@
-# Robotlar: Panther gövdeli heavy, Jackal gövdeli agile (Görev 1)
+# Robots: heavy with a Panther body, agile with a Jackal body (Task 1)
 
-2026-12-18'de iki robotun kutu gövdeleri, açık kaynak robot tanımlarından alınan gerçek gövdelerle
-değişti. Seçim, Görev 1'in dış mekân robot kataloğundan (hava, zemin, yük, kampüs ölçüleri ve
-simülasyon hazırlığı ölçütleri) yapıldı:
+On 2026-12-18 the box bodies of both robots were replaced with real bodies taken from open-source robot
+descriptions. The choice was made from Task 1's catalogue of outdoor robots (criteria: weather, ground,
+payload, campus dimensions and simulation readiness):
 
-- **heavy → Husarion Panther gövdesi:** 37 cm arazi lastiği, 14 cm yerden yükseklik, 80–120 kg
-  yük, −20 °C, IP54/IP66. Kar ve çamurda tekerlekliler içinde en güçlüsü; bedeli 0.85 m genişlik.
-- **agile → Clearpath Jackal gövdesi:** 4 tekerlekli kaykay dönüşü, 20 kg yük, −20 °C, 2 m/s.
-  Eski agile'ın sarhoş tekeri (3 cm yerden yükseklik) çim ve taş kaldırımda takılırdı.
-- **Sensörler:** 2D LiDAR + IMU (önceki gibi). 2026-12-18'de eklenen GNSS 2026-12-21'de
-  kaldırıldı (§3).
+- **heavy → Husarion Panther body:** 37 cm off-road tyres, 14 cm ground clearance, 80–120 kg
+  payload, −20 °C, IP54/IP66. The strongest wheeled option in snow and mud; the price is a width of 0.85 m.
+- **agile → Clearpath Jackal body:** 4-wheel skid steering, 20 kg payload, −20 °C, 2 m/s.
+  The caster of the old agile (3 cm ground clearance) would get stuck on grass and cobblestones.
+- **Sensors:** 2D LiDAR + IMU (as before). The GNSS added on 2026-12-18 was removed on
+  2026-12-21 (§3).
 
-![heavy (Panther gövdesi) ve agile (Jackal gövdesi) Gazebo'da](img/robotlar_panther_jackal.jpg)
+![heavy (Panther body) and agile (Jackal body) in Gazebo](img/robotlar_panther_jackal.jpg)
 
-Robotların adı ve ROS arayüzü değişmedi (`heavy`, `agile`, `/<ns>/cmd_vel`, `/<ns>/odom`,
-`/<ns>/scan`, `/<ns>/imu`, çerçeveler `<ns>/...`): Nav2, trafik kuralı, yayalar ve görev atama
-aynen çalışıyor.
+The robot names and the ROS interface did not change (`heavy`, `agile`, `/<ns>/cmd_vel`, `/<ns>/odom`,
+`/<ns>/scan`, `/<ns>/imu`, frames `<ns>/...`): Nav2, the traffic rule, the pedestrians and task assignment
+work as before.
 
-## 1. Ölçüler
+## 1. Dimensions
 
-| | heavy (eski kutu) | heavy (Panther) | agile (eski kutu) | agile (Jackal) |
+| | heavy (old box) | heavy (Panther) | agile (old box) | agile (Jackal) |
 |---|---|---|---|---|
-| Gövde, tekerlekler dahil (boy × en) | 1.00 × 0.75 m | 0.81 × 0.85 m | 0.42 × 0.32 m | 0.51 × 0.43 m |
-| Nav2 izi (+3 cm her yanda) | 1.06 × 0.81 m | 0.87 × 0.91 m | 0.48 × 0.38 m | 0.57 × 0.49 m |
-| Tekerlek | 4 × Ø 30 cm | 4 × Ø 36.5 cm arazi lastiği | 2 × Ø 12 cm + sarhoş teker | 4 × Ø 19.6 cm |
-| Yerden yükseklik | 10 cm | 14 cm | 3 cm | 6.4 cm |
-| Kütle (yüksüz) | 63 kg | 55 kg | 8 kg | 18.4 kg |
-| LiDAR yüksekliği, menzil | 0.68 m, 20 m | 0.51 m, 20 m | 0.26 m, 12 m | 0.29 m, 12 m |
-| Kafe bahçesi kapısı | 0.70 m'den geçemez | 0.80 m'den geçemez | 0.70 m, her yanda 0.16 m pay | 0.80 m, her yanda 0.155 m pay |
+| Body including wheels (length × width) | 1.00 × 0.75 m | 0.81 × 0.85 m | 0.42 × 0.32 m | 0.51 × 0.43 m |
+| Nav2 footprint (+3 cm per side; agile Jackal +1 cm) | 1.06 × 0.81 m | 0.87 × 0.91 m | 0.48 × 0.38 m | 0.53 × 0.45 m |
+| Wheels | 4 × Ø 30 cm | 4 × Ø 36.5 cm off-road tyres | 2 × Ø 12 cm + caster | 4 × Ø 19.6 cm |
+| Ground clearance | 10 cm | 14 cm | 3 cm | 6.4 cm |
+| Mass (unloaded) | 63 kg | 55 kg | 8 kg | 18.4 kg |
+| LiDAR height, range | 0.68 m, 20 m | 0.51 m, 20 m | 0.26 m, 12 m | 0.29 m, 12 m |
+| Cafe garden gate | cannot pass 0.70 m | cannot pass 0.80 m | 0.70 m, 0.16 m margin per side | 0.80 m, 0.175 m margin per side |
 
-Panther enine boyundan geniş (tekerlekler gövdenin dışında). Kapı, agile genişlediği için
-0.80 m'ye açıldı (ekip kararı); heavy yine sığmıyor. Her durağa iki robot da ulaşıyor (kafe
-bahçesine yalnız agile), `build_layout.py` bunu her üretimde `robots.yaml`'daki izlerle denetliyor.
+The Panther is wider than it is long (the wheels are outside the body). The gate was opened to 0.80 m because
+agile became wider (team decision); heavy still does not fit. Both robots reach every stop (the cafe garden
+only agile); `build_layout.py` checks this on every run with the footprints in `robots.yaml`.
 
-## 2. Nasıl modellendi
+## 2. How they were modelled
 
-Üreticilerin tanımından **yalnız gövde, tekerlek geometrisi ve meshler** alındı; sürüş ve
-sensörler bizim makrolarımızla (`urdf/common.xacro`) kaldı:
+Only the **body, the wheel geometry and the meshes** were taken from the manufacturers' descriptions; drive and
+sensors stay with our own macros (`urdf/common.xacro`):
 
-- `urdf/heavy.urdf.xacro`: Panther'in `base.dae` gövdesi ve WH01 arazi tekerlekleri; aks aralığı,
-  tekerlek yerleri, tekerlek yarıçapı ve kütleleri Panther'in tanımından. Gövde çarpışması,
-  Panther'in çarpışma meshini saran kutu (hızlı ve yayaların okuyabildiği şekil). Üstte kargo
-  sepeti (yalnız görsel, §7) ve önde LiDAR direği.
-- `urdf/agile.urdf.xacro`: Jackal'ın gövde, arazi tekerleği ve çamurluk meshleri; ölçüler ve
-  kütle Jackal'ın tanımından. Çamurluklar agile'ın rengiyle mavi.
-- Sürüş: Gazebo DiffDrive (4 tekerlek, kaykay dönüşü); üreticilerin ros2_control sürüşü alınmadı,
-  çünkü hız zinciri (`traffic_manager`, `collision_monitor`) `cmd_vel` → DiffDrive'a bağlı.
-- Meshler `meshes/panther/` ve `meshes/jackal/` altında, her birinin yanında kendi lisansı;
-  kaynak depo, commit ve neyin değiştiği `meshes/SOURCES.md`'de. Husarion Apache-2.0, Clearpath
-  BSD-3-Clause; ikisi de projenin Apache-2.0 lisansıyla uyumlu. Robotlarımız bu firmaların ürünü
-  değil, onların onayı da yok; yalnız açık tanımlarının geometrisi kullanıldı.
+- `urdf/heavy.urdf.xacro`: the Panther's `base.dae` body and WH01 off-road wheels; wheelbase,
+  wheel positions, wheel radius and masses from the Panther description. The body collision is the
+  bounding box of the Panther's collision mesh (fast, and a shape the pedestrians can read). On top there is a
+  cargo basket (visual only, §7) and at the front a LiDAR mast.
+- `urdf/agile.urdf.xacro`: the Jackal's body, off-road wheel and fender meshes; dimensions and
+  mass from the Jackal description. The fenders are blue, agile's colour.
+- Drive: Gazebo DiffDrive (4 wheels, skid steering); the manufacturers' ros2_control drive was not used,
+  because the velocity chain (`traffic_manager`, `collision_monitor`) relies on `cmd_vel` → DiffDrive.
+- The meshes are in `meshes/panther/` and `meshes/jackal/`, each next to its own license;
+  source repository, commit and changes are listed in `meshes/SOURCES.md`. Husarion is Apache-2.0, Clearpath
+  BSD-3-Clause; both are compatible with the project's Apache-2.0 license. Our robots are not products of these
+  companies and are not endorsed by them; only the geometry of their open descriptions is used.
 
-## 3. GNSS (kaldırıldı, 2026-12-21)
+## 3. GNSS (removed, 2026-12-21)
 
-2026-12-18'de iki robota Gazebo `navsat` sensörü (`/<ns>/gps/fix`, `sensor_msgs/NavSatFix`,
-çerçeve `<ns>/gps_link`, 10 Hz, yatayda 0.5 m gürültü) ve dünyaya küresel konum
-(`<spherical_coordinates>`, Güney Meydan'ın merkezi 41.0835749 K, 29.0525287 D) eklenmişti.
-Hiçbir düğüm bu konumu kullanmadı: Görev 2 lokalizasyonu GNSS'siz, AMCL `max_beams` 360 ile
-çözdü. 2026-12-21'de ekip kararıyla robotlardan ve dünyadan çıkarıldı:
+On 2026-12-18 a Gazebo `navsat` sensor (`/<ns>/gps/fix`, `sensor_msgs/NavSatFix`,
+frame `<ns>/gps_link`, 10 Hz, 0.5 m horizontal noise) was added to both robots, and a global position
+(`<spherical_coordinates>`, centre of the South Square, 41.0835749 N, 29.0525287 E) to the world.
+No node used this position: Task 2 solved localization without GNSS, with AMCL `max_beams` 360.
+On 2026-12-21 the team decided to remove it from the robots and the world:
 
-- `urdf/common.xacro`: `gnss` makrosu silindi; `heavy.urdf.xacro`, `agile.urdf.xacro`: anten
-  (`gps_link`) ve yorumlar.
-- `config/bridge_heavy.yaml`, `bridge_agile.yaml`: `/<ns>/gps/fix` köprüsü.
-- `scripts/generate_world.py`: NavSat sistemi ve `<spherical_coordinates>`; `south_campus.sdf`
-  yeniden üretildi (başka fark yok).
-- Kampüs planının enlem/boylam araçları (`data/campus_frame.yaml`, `tools/campus_geo.py`) kaldı:
-  onlar haritayı OpenStreetMap'ten çizmek için, robot sensörü değil.
+- `urdf/common.xacro`: the `gnss` macro was deleted; `heavy.urdf.xacro`, `agile.urdf.xacro`: the antenna
+  (`gps_link`) and comments.
+- `config/bridge_heavy.yaml`, `bridge_agile.yaml`: the `/<ns>/gps/fix` bridge.
+- `scripts/generate_world.py`: the NavSat system and `<spherical_coordinates>`; `south_campus.sdf`
+  was regenerated (no other difference).
+- The latitude/longitude tools of the campus plan (`data/campus_frame.yaml`, `tools/campus_geo.py`) stay:
+  they draw the map from OpenStreetMap and are not a robot sensor.
 
-GNSS'siz test
-sonuçları: [results/2026-12-21_gorev1_gnss_yok_sonuclar.csv](results/2026-12-21_gorev1_gnss_yok_sonuclar.csv).
+Test results without GNSS:
+[results/2026-12-21_gorev1_gnss_yok_sonuclar.csv](results/2026-12-21_gorev1_gnss_yok_sonuclar.csv).
 
-## 4. Odometri ölçümü ve kalibrasyon
+## 4. Odometry measurement and calibration
 
-Önceki koşularda heavy'nin batı yolunda konum kaybetmesi için bir olasılık "tekerlek odometrisi
-yolu kısa ölçüyor" idi. Ölçüldü: düz bir test
-zemininde robota sabit komut verilip `/<ns>/odom` (tekerlek odometrisi) ile Gazebo'daki gerçek
-konum karşılaştırıldı (20 m düz, yerinde 360° dönüş, 180° yay).
+One possible reason for heavy losing its position on the west road in earlier runs was that the wheel odometry
+measures the path too short. This was measured: on a flat test ground the robot got constant commands, and
+`/<ns>/odom` (wheel odometry) was compared with the true position in Gazebo (20 m straight, 360° turn in place,
+180° arc).
 
-| | düz: gerçek / odometri | yerinde dönüş: gerçek / odometri | yay: gerçek / odometri |
+| | straight: true / odometry | turn in place: true / odometry | arc: true / odometry |
 |---|---|---|---|
-| heavy, kalibrasyondan önce (etkin aks 0.84 m) | 1.000 | 0.839 | 0.832 |
-| heavy, sonra (etkin aks 1.00 m) | **1.000** | **0.994** | **0.995** |
-| agile, kalibrasyondan önce (etkin aks 0.48 m) | 1.000 | 0.902 | 0.924 |
-| agile, sonra (etkin aks 0.53 m) | **1.000** | **1.001** | **1.002** |
+| heavy, before calibration (effective track 0.84 m) | 1.000 | 0.839 | 0.832 |
+| heavy, after (effective track 1.00 m) | **1.000** | **0.994** | **0.995** |
+| agile, before calibration (effective track 0.48 m) | 1.000 | 0.902 | 0.924 |
+| agile, after (effective track 0.53 m) | **1.000** | **1.001** | **1.002** |
 
-- Düz giderken odometri gerçek yolla birebir aynı: **yolu kısa ölçme yok** (en azından düz zeminde
-  ve bu robotlarda).
-- Kaykay dönüşünde tekerlekler yana kaydığı için robot, geometrik aks aralığına (heavy 0.697 m,
-  agile 0.376 m) göre beklenenden yavaş dönüyor. DiffDrive'a verilen etkin aks aralığı ölçümle
-  ayarlandı; artık komut, odometri ve gerçek dönüş aynı.
+- When driving straight, the odometry matches the true path exactly: **the path is not measured too short** (at
+  least on flat ground and with these robots).
+- In skid steering the wheels slip sideways, so the robot turns more slowly than its geometric track
+  (heavy 0.697 m, agile 0.376 m) suggests. The effective track given to DiffDrive was set from the
+  measurement; command, odometry and true turn now agree.
 
-## 5. Uçtan uca deneme
+## 5. End-to-end run
 
-Kayıtlı harita + AMCL, demo senaryosu, 14 yaya, headless, bu dizüstü (2026-12-18):
+Saved map + AMCL, demo scenario, 14 pedestrians, headless, on a laptop (2026-12-18):
 
-| Robot | Durak | Hedef (başarılı / toplam) | Yol | Temas | Ramak kala |
+| Robot | Stops | Goals (succeeded / total) | Distance | Contacts | Near misses |
 |---|---|---|---|---|---|
-| agile (Jackal) | **6/6** | 4 / 4 | 314 m | 1 (yaya, 0.03 m) | 3 |
-| heavy (Panther) | **5/6** | 4 / 11 | 561 m | 6 (yaya, yemekhane durağında) | 6 |
+| agile (Jackal) | **6/6** | 4 / 4 | 314 m | 1 (pedestrian, 0.03 m) | 3 |
+| heavy (Panther) | **5/6** | 4 / 11 | 561 m | 6 (pedestrian, at the dining hall stop) | 6 |
 
-- agile kafe bahçesine 0.80 m kapıdan kurtarma davranışı olmadan girdi.
-- heavy Rektörlük (`engineering`) dışındaki bütün durakları yaptı. Rektörlük'e giden batı yolunda,
-  göbekli kavşak çevresinde yine konumunu kaybetti (hata 1 m'den 6.8 m'ye, sonra 19–58 m); AMCL
-  ~70 s sonra Rektörlük önünde kendiliğinden toparlandı ve heavy kalan durakları yaptı.
-- heavy yemekhane (`dining_hall`) durağına yaklaşırken, rotası durağın içinden geçen telefona bakan
-  yaya `ped_6` ile ~100 s birbirini tıkadı; Nav2'nin kurtarma hareketleri sırasında 6 temas
-  sayıldı (en derin −0.08 m). Önceki koşularda heavy bu durağa hiç ulaşmamıştı, yani bu durum
-  ilk kez görüldü; Panther'e özgü olduğu söylenemez.
+- agile entered the cafe garden through the 0.80 m gate without any recovery behaviour.
+- heavy completed every stop except the Rectorate (`engineering`). On the west road to the Rectorate, around the
+  roundabout, it lost its position again (error from 1 m to 6.8 m, then 19–58 m); about 70 s later AMCL
+  recovered by itself in front of the Rectorate and heavy completed the remaining stops.
+- While approaching the `dining_hall` stop, heavy and `ped_6`, a pedestrian looking at a phone whose route
+  crosses the stop, blocked each other for about 100 s; 6 contacts were counted during Nav2's recovery
+  motions (deepest −0.08 m). In earlier runs heavy never reached this stop, so this was seen for the first
+  time; it cannot be called specific to the Panther.
 - CSV: [results/2026-12-18_gorev1_panther_jackal_nav_metrics.csv](results/2026-12-18_gorev1_panther_jackal_nav_metrics.csv).
 
-**Batı yolunda konum kaybının nedeni.** Odometri artık doğru ölçüyor (§4), yine de kayıp sürdü.
-heavy yolun dört noktasına konup gerçek LiDAR taraması, aynı pozdan plan haritasına atılan
-ışınlarla karşılaştırıldı:
+**Why the position is lost on the west road.** The odometry is now correct (§4), but the loss continued.
+heavy was placed at four points of the road, and its real LiDAR scan was compared with rays cast into the
+plan map from the same pose:
 
-| Yer | 720 ışından 20 m içinde bir şeye çarpan | haritayla uyuşan |
+| Place | Rays (of 720) that hit something within 20 m | Matching the map |
 |---|---|---|
-| batı yolu (−54.5, 22) | 152 | 145 |
-| batı yolu (−57, 15.5) | **45** | 41 |
-| batı yolu (−59.5, 9.5) | **70** | 68 |
-| batı yolu (−60.2, 3) | **71** | 67 |
-| depo yolu (−43, 70) | 458 | 429 |
-| meydan (0, 0) | 146 | 143 |
+| west road (−54.5, 22) | 152 | 145 |
+| west road (−57, 15.5) | **45** | 41 |
+| west road (−59.5, 9.5) | **70** | 68 |
+| west road (−60.2, 3) | **71** | 67 |
+| depot road (−43, 70) | 458 | 429 |
+| square (0, 0) | 146 | 143 |
 
-![Batı yolunda (−57, 15.5) heavy'nin taraması: 720 ışından yalnız 45'i bir şeye çarpıyor (yeşil: haritayla uyuşan)](img/bati_yolu_lidar_taramasi.png)
+![heavy's scan on the west road (−57, 15.5): only 45 of 720 rays hit something (green: matching the map)](img/bati_yolu_lidar_taramasi.png)
 
-Harita dünyayla uyuşuyor; sorun, yerin 2D LiDAR için gerçekten boş olması: geniş asfalt kavşak,
-20 m içinde yalnız bir merdiven, bir çit köşesi ve bir bina köşesi. AMCL 720 ışının yalnız 60'ını
-kullandığı (`max_beams: 60`) için orada elinde 3–6 işe yarar ölçüm kalıyor. Öneriler Görev 2'ye: heavy için çok daha fazla ışın ve GNSS'i
-konum tahminine katmak. Görev 2 ışın sayısını seçti (360); GNSS kullanılmadı ve 2026-12-21'de
-kaldırıldı (§3).
+The map agrees with the world; the problem is that the place really is empty for a 2D LiDAR: a wide asphalt
+junction with only one staircase, one hedge corner and one building corner within 20 m. AMCL used only 60 of
+the 720 rays (`max_beams: 60`), which left 3–6 useful measurements there. The suggestions to Task 2 were many
+more rays for heavy and fusing GNSS into the position estimate. Task 2 chose the number of rays (360); GNSS was
+not used and was removed on 2026-12-21 (§3).
 
-## 6. Ekip dosyalarına etkisi
+## 6. Effect on the files of the other tasks
 
-- **Görev 3:** `robots.yaml` (gövde, iz, `robot_radius`), `test_template.py` (kapı 0.80 m; Panther
-  enine boyundan geniş olduğu için "boy ≥ en" varsayımı kaldırıldı), `closures.yaml` ve
-  `interfaces/navigation.md` §7'de kapı ve iz ölçüleri. Şişirme, hız ve diğer Nav2 ayarlarına
-  dokunulmadı.
-- **Görev 2:** plan haritası ve haritalama turu 0.80 m kapı için yeniden üretildi; `robot_specs`
-  yeni ölçüleri `robots.yaml`'dan kendiliğinden alıyor, testindeki beklenen değerler güncellendi;
-  `tour_planner.py` açıklamasında ölçüler. GNSS 2026-12-21'de kaldırıldı (§3).
-- **Görev 4:** değişiklik yok (konum adları ve konumlar aynı).
+- **Task 3:** `robots.yaml` (body, footprint, `robot_radius`), `test_template.py` (gate 0.80 m; the
+  "length ≥ width" assumption was removed because the Panther is wider than long), `closures.yaml` and the gate
+  and footprint dimensions in `interfaces/navigation.md` §7. Inflation, speeds and other Nav2 settings were not
+  touched in this step.
+- **Task 2:** the plan map and the mapping tour were regenerated for the 0.80 m gate; `robot_specs`
+  reads the new dimensions from `robots.yaml` by itself, and the expected values in its test were updated;
+  dimensions in the description of `tour_planner.py`. GNSS was removed on 2026-12-21 (§3).
+- **Task 4:** no change (location names and positions are the same).
 
-## 7. Kargo sepetleri (sunum ve video için, 2026-12-18)
+## 7. Cargo baskets (for the presentation and video, 2026-12-18)
 
-![heavy ve agile, üstlerinde koli taşıyan sepetlerle](img/robotlar_sepetli.jpg)
+![heavy and agile with baskets carrying parcels](img/robotlar_sepetli.jpg)
 
-İki robotun üstünde, içinde temsilî kolilerin durduğu birer sepet var (heavy: 0.48 × 0.46 m,
-0.26 m yüksek, turuncu kenar, 5 koli; agile: 0.24 × 0.23 m, 0.15 m yüksek, mavi kenar, 3 koli).
-Sepet heavy'de LiDAR direğinin arkasında, agile'da LiDAR'ın arkasında. Makro: `urdf/common.xacro` `cargo_basket` ve `parcel`.
+Each robot has a basket with representative parcels on top (heavy: 0.48 × 0.46 m,
+0.26 m high, orange rim, 5 parcels; agile: 0.24 × 0.23 m, 0.15 m high, blue rim, 3 parcels).
+On heavy the basket is behind the LiDAR mast, on agile behind the LiDAR. Macros: `cargo_basket` and `parcel` in
+`urdf/common.xacro`.
 
-**SLAM'i ve navigasyonu etkilemiyor:**
+**It does not affect SLAM or navigation:**
 
-- Sepet ve koliler yalnız görsel: çarpışma şekli ve kütlesi yok (Gazebo bunları gövdeye
-  katıyor; Gazebo modelindeki kütle sepetle sepetsiz aynı: heavy 55.25 kg, agile 18.68 kg,
-  sensörler dahil).
-- Sepetler LiDAR düzleminden yüksek (heavy'de 0.61 m, LiDAR 0.51 m; agile'da 0.45 m, LiDAR
-  0.29 m). Gazebo'nun LiDAR'ı görselleri gördüğü için sepetin görsellerine bir görünürlük bayrağı
-  (`cargo_flag`, 16) konuldu ve iki robotun LiDAR'ı bu bayrağı dışarıda bırakıyor
-  (`<visibility_mask>`). Yani hiçbir LiDAR, kendi sepetini de öbür robotunkini de görmüyor;
-  taramalar, SLAM, AMCL ve Nav2 sepetsiz hâlle aynı.
-- Ölçüldü (2026-12-18, Gazebo): sepet görünseydi arka ışınlar 0.1–0.6 m'de bir şeye çarpardı;
-  arka 60°'lik dilimde en yakın ölçüm heavy'de 16.5 m, agile'da 5.7 m (açık alan).
-- Gazebo arayüzü, foto kameraları ve RViz (robot_description) sepeti gösteriyor.
+- Basket and parcels are visual only: no collision shape and no mass (Gazebo merges them into the body;
+  the mass in the Gazebo model is the same with and without the basket: heavy 55.25 kg, agile 18.68 kg,
+  including sensors).
+- The baskets are higher than the LiDAR plane (0.61 m on heavy, LiDAR at 0.51 m; 0.45 m on agile, LiDAR at
+  0.29 m). Gazebo's LiDAR sees visuals, so the basket visuals carry a visibility flag
+  (`cargo_flag`, 16) that the LiDARs of both robots exclude
+  (`<visibility_mask>`). No LiDAR sees its own basket or the other robot's;
+  scans, SLAM, AMCL and Nav2 are the same as without baskets.
+- Measured (2026-12-18, Gazebo): if the basket were visible, the rear rays would hit something at 0.1–0.6 m;
+  the closest reading in the rear 60° sector is 16.5 m on heavy and 5.7 m on agile (open area).
+- The Gazebo GUI, the photo cameras and RViz (robot_description) show the basket.

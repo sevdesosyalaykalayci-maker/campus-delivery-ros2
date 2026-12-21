@@ -8,7 +8,7 @@ campus, localizes both robots, assigns cargo requests, plans multi-stop routes a
 pedestrians.
 
 - Demo video: [docs/final/2026-12-21_demo_seed11_4view.mp4](docs/final/2026-12-21_demo_seed11_4view.mp4)
-- Technical documents (in Turkish):
+- Technical documents:
   - [docs/SETUP.md](docs/SETUP.md): installation from scratch (Ubuntu, ROS 2, NVIDIA driver)
   - [docs/INTERFACES.md](docs/INTERFACES.md): topics, TF frames, services and actions
   - [docs/interfaces/navigation.md](docs/interfaces/navigation.md): navigation interface in detail
