@@ -5,6 +5,17 @@ görüldü, nasıl ölçüldü, Görev 1 ne yaptı, sizin için öneri. **Sizin 
 dokunulmadı;** öneriler en fazla tek koşuda denendi, karar sahibinde. Günlük:
 [PROGRESS.md](PROGRESS.md).
 
+## 2026-12-21 — GNSS kaldırıldı (herkes; rapor için Görev 2)
+
+Ekip kararıyla GNSS robotlardan ve dünyadan çıkarıldı ([ROBOTLAR.md](ROBOTLAR.md) §3, eski hâller
+`legacy/gnss_robots/`). Robotlarda artık 2D LiDAR, IMU ve tekerlek odometrisi var; `/<ns>/gps/fix`
+ve `<ns>/gps_link` yok. Hiçbir düğüm kullanmadığı için sizin dosyalarınıza dokunulmadı.
+
+- **Rapor:** taslakta "GNSS is on the robots but not yet fused" cümlesi ve sensör listesi
+  güncellenmeli (rapor dalı `final-teslim/rapor-sunum`, Görev 1 değiştirmedi).
+- **Test:** 3 duraklı demo GNSS'siz, seed 11 / 4 / 294: 9/9 teslimat; tablo
+  [PROGRESS.md](PROGRESS.md) 2026-12-21.
+
 ## 2026-12-20 (akşam) — "3 tur" senaryosunun yerleri ve `start:=station` (herkes)
 
 Yeni sunum senaryosu için altı yer ve istasyonun yanında başlama seçeneği eklendi

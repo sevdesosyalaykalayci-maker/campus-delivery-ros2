@@ -48,7 +48,6 @@ Kurallar
 | `/tf`, `/tf_static` | tf2_msgs/TFMessage | bridge, RSP, slam, statik | herkes | §2 |
 | `/<ns>/scan` | sensor_msgs/LaserScan | bridge (gpu_lidar) | robot_scan_filter, costmap'ler | QoS: sensor data |
 | `/<ns>/imu` | sensor_msgs/Imu | bridge | (EKF) | 100 Hz |
-| `/<ns>/gps/fix` | sensor_msgs/NavSatFix | bridge (Gazebo navsat, Görev 1) | (Görev 2: navsat_transform) | çerçeve `<ns>/gps_link`, 10 Hz, yatayda 0.5 m gürültü; dünyanın orijini meydanın merkezi ([ROBOTLAR.md](ROBOTLAR.md) §3) |
 | `/<ns>/odom` | nav_msgs/Odometry | bridge (DiffDrive) | EKF | ham tekerlek odometrisi, 30 Hz |
 | `/<ns>/odometry/filtered` | nav_msgs/Odometry | EKF | Nav2 (`odom_topic`) | tekerlek hızı + IMU gyro |
 | `/<ns>/scan_filtered` | sensor_msgs/LaserScan | robot_scan_filter | slam_toolbox | diğer robotlar silinmiş tarama |
