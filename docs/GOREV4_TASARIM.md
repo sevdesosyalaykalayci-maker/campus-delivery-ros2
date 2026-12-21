@@ -180,6 +180,24 @@ Simde karşılaştığımız her sorun bir tasarım kararına dönüştü:
 - **Tek taşıyıcı:** iki agile için atama katmanı (müzayede / OR-Tools) gerekir.
 - **Karşılaştırma:** TEAM_PLAN'daki OR-Tools ve müzayede baseline'larıyla aynı senaryolarda tablo.
 
+## 9a. Sabit turlar: "3 tur" sunum senaryosu (2026-12-20)
+
+Görev 1'in eklediği sunum senaryosu (KAMPUS_PLANI §6.8) planlama istemiyor, Görev 4'ten üç şey istiyor.
+Görev dosyasında `fixed_tours` bölümü varsa `mobile_depot_manager` planlayıcıyı ve saat çizelgesini
+kullanmadan şunu yapıyor (`fixed_tours.py`, `config/mobile_depot_3tur.yaml`):
+
+1. **heavy ağır yükünü kendi teslim eder, her turda istasyona döner:** istasyonda yüklenir
+   (`station_load_time_s`), kendi durağının yanına park eder, ağır koliyi verir (`unload_time_s`),
+   sonra istasyona döner. Son turdan sonra da döner (`depot_return`).
+2. **agile kolileri heavy'nin durağında alır, heavy ondan önce ayrılmaz:** agile o turun durağının diğer
+   yanındaki yükleme pozuna gider, heavy park edince yüklenir (`load_time_s`). heavy, agile yüklemeyi
+   bitirene kadar durakta bekler; saat yok, olaya bağlı.
+3. **Tur ve durak sırası sabit:** turlar ve agile'ın durakları dosyadaki sırayla; agile bir turun
+   duraklarını tek plan olarak plan_executor'a verir. Yeniden planlama, top-up, yol maliyeti hesabı yok.
+
+Bitişte log'a ve `/fleet/depot_mission`'a tur başına buluşma, bekleme ve tur sonu zamanları yazılır
+(KAMPUS_PLANI §6.8'deki tabloyla aynı biçim).
+
 ## 10. Çalıştırma
 
 ```bash
@@ -191,6 +209,11 @@ ros2 launch campus_delivery_bringup bringup.launch.py fleet:=false [use_nvidia:=
 ros2 launch campus_delivery_tasks mobile_depot.launch.py                       # sabit görev
 ros2 launch campus_delivery_tasks mobile_depot.launch.py \
   mission_file:=$(ros2 pkg prefix campus_delivery_tasks)/share/campus_delivery_tasks/config/mobile_depot_dynamic.yaml
+
+# "3 tur" sunum senaryosu (sabit turlar, KAMPUS_PLANI §6.8)
+ros2 launch campus_delivery_bringup bringup.launch.py localization:=true start:=station [use_nvidia:=true]
+ros2 launch campus_delivery_tasks mobile_depot.launch.py \
+  mission_file:=$(ros2 pkg prefix campus_delivery_tasks)/share/campus_delivery_tasks/config/mobile_depot_3tur.yaml
 
 # Durumu izle
 ros2 topic echo /fleet/depot_mission

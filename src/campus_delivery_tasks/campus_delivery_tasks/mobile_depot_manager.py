@@ -33,6 +33,13 @@ mobile_depot_manager: deliveries with a moving depot (heavy) and a carrier (agil
   plan that plan_executor does not acknowledge on ``/<robot>/plan_execution`` within
   ``resend_after_s`` is published again.
 
+**Fixed tours** (mission ``fixed_tours``, the "3 tours" scenario, KAMPUS_PLANI §6.8): no
+planning and no schedule times.  Every tour the depot loads at the station, drives to its own
+stop, hands over its heavy parcel (``unload_time_s``) and holds there until the carrier has
+loaded; then it drives back to the station.  The carrier goes to the loading pose beside the
+depot's stop, waits for the depot, loads (``load_time_s``) and drops its parcels in the
+given order (one plan through plan_executor).  See :mod:`campus_delivery_tasks.fixed_tours`.
+
 Outputs ``/fleet/depot_mission`` (std_msgs/String, JSON, transient local): plan + progress.
 Mission time 0 = the first moment sim time is running and plan_executor is connected.
 """
@@ -54,6 +61,7 @@ from rclpy.qos import DurabilityPolicy, QoSProfile
 from std_msgs.msg import String
 import yaml
 
+from .fixed_tours import describe_fixed, load_fixed_tours, timeline_table
 from .mobile_depot import (build_planner, check_top_up, clear_of_buildings, delivery_candidates,
                            DepotPlan, describe, ParcelGenerator, replan_from, side_pose)
 from .path_costs import LivePathCosts
@@ -104,10 +112,25 @@ class MobileDepotManager(Node):
         if matrix_file:
             with open(matrix_file) as f:
                 self.matrix = yaml.safe_load(f)
+        self.fixed = load_fixed_tours(self.mission, self.layout)
+        if self.fixed is not None:
+            # fixed tours: nothing to plan, so no path costs either
+            self.live_costs = False
+            car = self.mission.get('carrier') or {}
+            self.fx_load = float(car.get('load_time_s', 10.0))
+            self.fx_unload = float(car.get('unload_time_s', 10.0))
+            self.fx_dphase, self.fx_dphase_t, self.fx_dtour = 'init', 0.0, 0
+            self.fx_loaded = set()          # tours whose parcels the carrier has taken
+            self.fx_events = [{} for _ in self.fixed.tours]
+            self.fx_depot_ok = True         # last depot leg reached its goal
         if self.live_costs and self.matrix is None:
             self.matrix = {}
-        self.planner, self.deliveries = build_planner(self.mission, self.layout, self.matrix)
-        self.schedule = self.planner.schedule
+        if self.fixed is None:
+            self.planner, self.deliveries = build_planner(self.mission, self.layout,
+                                                          self.matrix)
+            self.schedule = self.planner.schedule
+        else:
+            self.planner, self.deliveries, self.schedule = None, [], []
         self.poses_layout = {k: tuple(v['pose']) for k, v in self.layout['locations'].items()}
         self.costs = None
         if self.live_costs:
@@ -132,7 +155,7 @@ class MobileDepotManager(Node):
         self.pending = []              # parcels not delivered yet (on the depot or on board)
         self.onboard = []              # on the carrier, in hand-over order
         self.next_spawn = math.inf
-        self.here = self.planner.cfg.start_location
+        self.here = self.planner.cfg.start_location if self.planner else ''
 
         self.plan_pub = self.create_publisher(DeliveryPlan, '/fleet/plans', 10)
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
@@ -160,6 +183,10 @@ class MobileDepotManager(Node):
         self.warned_no_status = False
         self.wait_ticks = 0
         self.create_timer(0.5, self._tick)
+        if self.fixed is not None:
+            self.get_logger().info(f'fixed tours: depot={self.depot}, carrier={self.carrier}, '
+                                   + describe_fixed(self.fixed))
+            return
         self.get_logger().info(
             f'mobile depot: depot={self.depot}, carrier={self.carrier}, '
             f'{len(self.schedule)} depot stops, {len(self.deliveries)} deliveries, '
@@ -205,6 +232,9 @@ class MobileDepotManager(Node):
         return me is not None and math.hypot(pose[0] - me[0], pose[1] - me[1]) <= self.radius
 
     def _publish_state(self):
+        if self.fixed is not None:
+            self._fx_publish_state()
+            return
         tours = []
         for t in (self.plan.tours if self.plan else []):
             tours.append({'depot_stop': t.depot_stop, 'depot_location': t.depot_location,
@@ -246,6 +276,9 @@ class MobileDepotManager(Node):
         if data.get('state') not in TERMINAL:
             return
         del self.sent[robot]
+        if self.fixed is not None:
+            self._fx_plan_done(data)
+            return
         if self.phase == 'delivering' and self.onboard:
             missed = set(data.get('missed_stops', []))
             n = len(sent.stops)
@@ -551,6 +584,9 @@ class MobileDepotManager(Node):
                                        f'{self.costs.failed} failed')
             self.costs_wait_since = None
             self.t0 = now
+            if self.fixed is not None:
+                self._fx_start()
+                return
             self.planner.cfg.start_time_s = 0.0
             if self.dynamic:
                 self.pending = self.gen.make(self.dyn_initial)
@@ -572,6 +608,10 @@ class MobileDepotManager(Node):
             self._start_tour()
             return
         t = self._elapsed()
+        if self.fixed is not None:
+            self._resend_unacked(t)
+            self._fx_tick(t)
+            return
         if self.costs is not None:
             # the carrier's planner_server is free only while the carrier stands still
             still = self.phase in ('waiting', 'loading', 'deciding', 'idle', 'done')
@@ -613,6 +653,161 @@ class MobileDepotManager(Node):
                 self._deliver_next()
         elif self.phase == 'returning' and self.carrier not in self.sent:
             self._finish()
+
+    # -------------------------------------------------------------- fixed tours
+    def _fx_station_pose(self, robot):
+        entry = self.layout['locations'][self.fixed.station]
+        return tuple(float(v) for v in ((entry.get('bays') or {}).get(robot) or entry['pose']))
+
+    def _fx_set_depot(self, phase):
+        self.fx_dphase, self.fx_dphase_t = phase, self._elapsed()
+        n = len(self.fixed.tours)
+        tour = f'tour {self.fx_dtour + 1}' if self.fx_dtour < n else 'after the last tour'
+        self.get_logger().info(f'[{self.depot}] {tour}: {phase}')
+        self._publish_state()
+
+    def _fx_start(self):
+        self.get_logger().info('fixed tours start (mission time 0)')
+        self._fx_depot_to_station()
+        self._fx_start_tour()
+
+    def _fx_depot_to_station(self):
+        self._fx_set_depot('to_station')
+
+        def done(ok):
+            if self.fx_dphase != 'to_station':
+                return
+            if not ok:
+                self.get_logger().warn(f'[{self.depot}] station not reached; going on from here')
+            if self.fx_dtour >= len(self.fixed.tours):
+                self._fx_set_depot('done')
+                self._fx_check_finished()
+                return
+            self._fx_set_depot('station_loading')
+        self._navigate(self.depot, self._fx_station_pose(self.depot),
+                       f'station {self.fixed.station}', done, max_attempts=6, delay=10.0)
+
+    def _fx_depot_to_stop(self):
+        tour = self.fixed.tours[self.fx_dtour]
+        self._fx_set_depot('to_stop')
+
+        def done(ok, i=self.fx_dtour):
+            if self.fx_dphase != 'to_stop' or self.fx_dtour != i:
+                return
+            self.fx_depot_ok = ok
+            if not ok:
+                self.get_logger().warn(f'[{self.depot}] stop {tour.location} NOT reached; '
+                                       'handing over from here')
+            self.fx_events[i]['depot_parked'] = self._elapsed()
+            self._fx_set_depot('unloading')
+        self._navigate(self.depot, self._depot_pose(tour), f'own stop {tour.location}', done,
+                       max_attempts=6, delay=10.0)
+
+    def _fx_depot_tick(self, t):
+        ph, since = self.fx_dphase, t - self.fx_dphase_t
+        if ph == 'station_loading' and since >= self.fixed.station_load_time_s:
+            self._fx_depot_to_stop()
+        elif ph == 'unloading' and since >= self.fx_unload:
+            tour = self.fixed.tours[self.fx_dtour]
+            pid = tour.depot_parcel.delivery_id
+            (self.delivered if self.fx_depot_ok else self.missed).append(pid)
+            self.get_logger().info(f'[{self.depot}] {pid} handed over at {tour.location} '
+                                   f'({t:.0f} s); holding until {self.carrier} has loaded')
+            self._fx_set_depot('holding')
+        elif ph == 'holding' and self.fx_dtour in self.fx_loaded:
+            self.fx_dtour += 1
+            if self.fx_dtour < len(self.fixed.tours) or self.fixed.depot_return:
+                self._fx_depot_to_station()
+            else:
+                self._fx_set_depot('done')
+                self._fx_check_finished()
+
+    def _fx_start_tour(self):
+        n = len(self.fixed.tours)
+        if self.tour_i >= n:
+            if self.fixed.carrier_return:
+                self._set_phase('returning')
+                self._send(self.carrier, [(self.fixed.station, PlanStop.TRANSFER, 'return')])
+            else:
+                self._set_phase('done')
+                self._fx_check_finished()
+            return
+        tour = self.fixed.tours[self.tour_i]
+        self._set_phase('to_depot')
+
+        def done(ok, i=self.tour_i):
+            if self.phase != 'to_depot' or self.tour_i != i:
+                return
+            if not ok:
+                self.get_logger().warn('could not reach the loading pose; waiting where we are')
+            self.fx_events[i]['carrier_arrived'] = self._elapsed()
+            self._set_phase('waiting')
+        self._navigate(self.carrier, self._loading_pose(tour),
+                       f'loading pose beside {tour.location}', done)
+
+    def _fx_carrier_tick(self, t):
+        if self.phase == 'waiting':
+            tour = self.fixed.tours[self.tour_i]
+            if (self.fx_dtour == self.tour_i and self.fx_dphase in ('unloading', 'holding')
+                    and self._depot_here(tour)):
+                self._set_phase('loading')
+        elif self.phase == 'loading' and t - self.phase_t >= self.fx_load:
+            tour = self.fixed.tours[self.tour_i]
+            self.fx_loaded.add(self.tour_i)
+            self.fx_events[self.tour_i]['loaded'] = t
+            self.onboard = list(tour.carrier)
+            if not self.onboard:
+                self.fx_events[self.tour_i]['carrier_done'] = t
+                self.tour_i += 1
+                self._fx_start_tour()
+                return
+            self._send(self.carrier, [(d.location, PlanStop.DROPOFF, d.delivery_id)
+                                      for d in self.onboard])
+            self._set_phase('delivering')
+
+    def _fx_plan_done(self, data):
+        if self.phase == 'returning':
+            self._set_phase('done')
+            self._fx_check_finished()
+            return
+        if self.phase != 'delivering':
+            return
+        missed = set(data.get('missed_stops', []))
+        for k, d in enumerate(self.onboard):
+            (self.missed if k in missed else self.delivered).append(d.delivery_id)
+        self.here = self.onboard[-1].location
+        self.onboard = []
+        self.fx_events[self.tour_i]['carrier_done'] = self._elapsed()
+        self.tour_i += 1
+        self._fx_start_tour()
+
+    def _fx_check_finished(self):
+        if self.phase != 'done' or self.fx_dphase != 'done':
+            return
+        self.get_logger().info(
+            f'fixed tours done at {self._elapsed():.0f} s: delivered {self.delivered}, '
+            f'missed {self.missed}\n' + timeline_table(self.fx_events))
+        self._publish_state()
+
+    def _fx_tick(self, t):
+        self._fx_depot_tick(t)
+        self._fx_carrier_tick(t)
+
+    def _fx_publish_state(self):
+        tours = [{'depot': {'id': tr.depot_parcel.delivery_id, 'location': tr.location,
+                            'kg': tr.depot_kg},
+                  'carrier': [{'id': d.delivery_id, 'location': d.location, 'kg': kg}
+                              for d, kg in zip(tr.carrier, tr.carrier_kg or
+                                               [0.0] * len(tr.carrier))],
+                  'events_s': {k: round(v, 1) for k, v in ev.items()}}
+                 for tr, ev in zip(self.fixed.tours, self.fx_events)]
+        data = {'mode': 'fixed_tours',
+                'elapsed_s': round(self._elapsed(), 1) if self.t0 is not None else None,
+                'phase': self.phase, 'tour': self.tour_i,
+                'depot_phase': self.fx_dphase, 'depot_tour': self.fx_dtour,
+                'tours': tours, 'delivered': self.delivered, 'missed': self.missed,
+                'on_board': [d.delivery_id for d in self.onboard]}
+        self.state_pub.publish(String(data=json.dumps(data)))
 
 
 def main():
