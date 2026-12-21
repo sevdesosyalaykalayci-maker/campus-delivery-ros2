@@ -195,10 +195,13 @@ def main():
         name = short_name(r['ad'], 40) if r['ad'] else f'OSM {r["osm_id"]}'
         if not r['tamamen_icinde']:
             name += ' (at the edge)'
+        map_offset = r['oryantiring_farki_m']
+        if map_offset == 'haritada yok':
+            map_offset = 'not on the map'
         lines.append(f'| {name} | ({r["merkez_x"]}, {r["merkez_y"]}) | {r["uzunluk"]} × '
                      f'{r["genislik"]} | {r["yon_derece"]} | {r["kose_sayisi"]} | '
                      f'{r["dikdortgen_doluluk"]} | '
-                     f'{str(r["oryantiring_farki_m"]).replace("haritada yok", "not on the map")} |')
+                     f'{map_offset} |')
     lines += ['', '| Road type (OSM) | Length inside the window |', '|---|---|']
     lines += [f'| {ROAD_NAMES.get(k, k)} (`{k}`) | {v:.0f} m |'
               for k, v in road_summary(feats, win)]
