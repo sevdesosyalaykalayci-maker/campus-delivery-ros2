@@ -642,6 +642,18 @@ CSV (deney 2): [heavy](results/2026-12-07_gorev2_deney2_loc_error_heavy.csv), [a
   0.27 m; yaya teması 5, üçü `ped_6`'nın o koşudaki yolunda. Son yoluyla 1. tur tekrarlandı: temas 0. Loglar:
   [results/2026-12-20_gorev1_3tur_prova_loglari.zip](results/2026-12-20_gorev1_3tur_prova_loglari.zip).
 
+### 2026-12-21 (akşam) — Final koşu: Görev 4 yöneticisiyle tek tur (dal `final/gorev4-tek-tur`)
+- **Ne:** Görev 4'ün 3 tur modu (`gorev4-gorev-atama/uc-tur-senaryosu`) main'e birleştirildi (tek çakışma `setup.py` config
+  listesi). Rapor için 3 turun 3. turu `mobile_depot_manager` ile koşuldu: `config/mobile_depot_1tur.yaml`
+  (heavy → library, agile → cafe_front + garden_cafe). Rapordaki 9/9 tam prova geçici betikle yapılmıştı; bu koşu betiksiz.
+- **Koşu:** 14 yaya, plan haritası + AMCL, GNSS'siz robotlar, 4 pencere açık (RViz + 3 Gazebo istemcisi).
+  **3/3 teslimat**, 504 s sim; buluşma 2:15, heavy 10 s, agile 42 s bekledi; çarpışma 0, agile kapıda 2 ramak kala (0.09 / 0.12 m).
+- **Lokalizasyon** (görev penceresi): RMSE heavy 0.17 m (en çok 0.73), agile 0.23 m (en çok 0.92); yana hata 0.08 / 0.14 m;
+  en büyük tepeler buluşmada (iki robot yan yana). agile `garden_cafe`'nin 10 m çevresinde 0.13 m (en çok 0.35).
+- **Testler:** `campus_delivery_tasks` 46 geçti, 1 atlandı.
+- Loglar: [results/2026-12-21_gorev4_tek_tur_loglari.zip](results/2026-12-21_gorev4_tek_tur_loglari.zip),
+  şekil: [results/2026-12-21_gorev4_tek_tur_amcl_hatasi.png](results/2026-12-21_gorev4_tek_tur_amcl_hatasi.png).
+
 ### 2026-12-21 — Görev 1: GNSS robotlardan ve dünyadan çıkarıldı, 3 duraklı demo GNSS'siz test edildi (dal `gorev1-dunya/gnss-kaldir`)
 - **Neden:** ekip kararı (son test, rapor verisi). GNSS 2026-12-18'den beri robotlardaydı ama hiçbir düğüm `/<ns>/gps/fix`'i
   kullanmıyordu; lokalizasyon GNSS'siz AMCL (Görev 2, K13).

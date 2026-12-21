@@ -1,0 +1,31 @@
+# One-tour run (tour 3 of the "3 tours" scenario) for the final report.
+# "3 tours" presentation scenario (docs/KAMPUS_PLANI.md §6.8, team decision 2026-12-20).
+#
+# Every tour heavy loads 1 heavy (25 kg) + 2 light (5 kg) parcels at the station, delivers the
+# heavy one itself and waits at that stop; agile meets it there, takes the two light parcels
+# and delivers them in the order below; heavy leaves only after agile has loaded and drives
+# back to the station.  Tour and stop order are fixed (no planning).
+#
+# Start the sim beside the station, then this mission:
+#   ros2 launch campus_delivery_bringup bringup.launch.py localization:=true start:=station
+#   ros2 launch campus_delivery_tasks mobile_depot.launch.py \
+#     mission_file:=$(ros2 pkg prefix campus_delivery_tasks)/share/campus_delivery_tasks/config/mobile_depot_1tur.yaml
+#
+# heavy parks beside its stop (depot_offset_m, default 2.5 m left, kept clear of facades) and
+# agile loads on the other side (loading_offset_m, default 2.5 m right); per tour
+# `depot_pose: [x, y, yaw]` / `loading_pose: [x, y, yaw]` under `depot` override them.
+
+fixed_tours:
+  station: station
+  station_load_time_s: 10       # heavy takes the next tour's parcels at the station
+  depot_return: true            # heavy back to the station after tour 3
+  carrier_return: true          # agile too
+  tours:
+    - depot: {id: H3, location: library, kg: 25}
+      carrier:
+        - {id: L3a, location: cafe_front, kg: 5}
+        - {id: L3b, location: garden_cafe, kg: 5}     # behind the 0.80 m gate: agile only
+
+carrier:
+  load_time_s: 10.0             # agile takes the light parcels from heavy
+  unload_time_s: 10.0           # heavy hands over its own heavy parcel (same value)
