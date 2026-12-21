@@ -162,7 +162,7 @@ gerçek engelleri silmez. `robot_awareness:=false` ile kapatılır.
    6 m'den uzaksa yürümeye devam eder.
 
 **Yükleme noktaları (`config/bays.yaml`):** dağıtım merkezinde heavy (−61.0, 91.2), agile (−58.0, 91.5), yan yana, 3 m
-arayla (gerçek ölçekli dünya; şematik dünyadaki (−11.0, −10.2) / (−8.0, −10.5) `legacy/schematic_world/`'da). `campus_layout.yaml`'da `bays` varsa o geçerli (Görev 1). Sadece `plan_executor`'dan geçen duraklar için.
+arayla (gerçek ölçekli dünya). `campus_layout.yaml`'da `bays` varsa o geçerli (Görev 1). Sadece `plan_executor`'dan geçen duraklar için.
 Görev 4'ün depo modu kendi pozlarını doğrudan `navigate_to_pose` ile kullanır: depo (heavy) durağın 2.5 m soluna,
 binadan ≥2.5 m (dağıtım merkezinde ≈(−12.5, −9.5)), taşıyıcı (agile) 2.5 m sağına (≈(−7.5, −10.5)). İki düzen aynı
 fikirde (heavy solda, agile sağda); agile'ın `plan_executor` ile dağıtım merkezine dönüşü (−8.0, −10.5)'e gider, yükleme

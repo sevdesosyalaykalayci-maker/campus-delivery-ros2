@@ -11,8 +11,7 @@ origin: {lat: 41.0835749, lon: 29.0525287}
 # 2026-12-17 and became -100 the same day: the west road by the roundabout had too little
 # for heavy's 20 m LiDAR (AMCL got lost); the east side of Anderson Hall and the stairs and
 # hedges along that road are now inside.  Until 2026-12-17 (team decision) the world was
-# x -240..90, y -215..100 with Perkins, Anderson, Güney Yemekhane and the switchback road;
-# legacy/wide_world/README.md says how to get it back.
+# x -240..90, y -215..100 with Perkins, Anderson, Güney Yemekhane and the switchback road.
 window: {x_min: -100.0, x_max: 90.0, y_min: -80.0, y_max: 100.0}
 
 # Area downloaded from OpenStreetMap: [south, west, north, east] in degrees

@@ -15,7 +15,6 @@
 # ped_6 and ped_10 (phones) cross the robots' way since 2026-12-20; before, they walked along
 # it, through the dining_hall stop and down the library road, and met the robots head on
 # (known issue 17, 3 tours rehearsal).
-# Older versions: legacy/schematic_world/, legacy/wide_world/.
 radius: 0.25
 height: 1.7
 pedestrians:

@@ -15,7 +15,7 @@ simülasyon hazırlığı ölçütleri) yapıldı:
 
 Robotların adı ve ROS arayüzü değişmedi (`heavy`, `agile`, `/<ns>/cmd_vel`, `/<ns>/odom`,
 `/<ns>/scan`, `/<ns>/imu`, çerçeveler `<ns>/...`): Nav2, trafik kuralı, yayalar ve görev atama
-aynen çalışıyor. Kutu robotlar `legacy/box_robots/` altında, geri dönüş komutu oradaki README'de.
+aynen çalışıyor.
 
 ## 1. Ölçüler
 
@@ -67,7 +67,7 @@ Hiçbir düğüm bu konumu kullanmadı: Görev 2 lokalizasyonu GNSS'siz, AMCL `m
 - Kampüs planının enlem/boylam araçları (`data/campus_frame.yaml`, `tools/campus_geo.py`) kaldı:
   onlar haritayı OpenStreetMap'ten çizmek için, robot sensörü değil.
 
-Eski hâller `legacy/gnss_robots/` altında; geri dönüş komutu oradaki README'de. GNSS'siz test
+GNSS'siz test
 sonuçları: [results/2026-12-21_gorev1_gnss_yok_sonuclar.csv](results/2026-12-21_gorev1_gnss_yok_sonuclar.csv).
 
 ## 4. Odometri ölçümü ve kalibrasyon
@@ -162,4 +162,3 @@ Sepet heavy'de LiDAR direğinin arkasında, agile'da LiDAR'ın arkasında. Makro
 - Ölçüldü (2026-12-18, Gazebo): sepet görünseydi arka ışınlar 0.1–0.6 m'de bir şeye çarpardı;
   arka 60°'lik dilimde en yakın ölçüm heavy'de 16.5 m, agile'da 5.7 m (açık alan).
 - Gazebo arayüzü, foto kameraları ve RViz (robot_description) sepeti gösteriyor.
-- Sepetsiz robot dosyaları: `legacy/no_basket_robots/`.

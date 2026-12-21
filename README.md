@@ -75,7 +75,6 @@ on board, next stop), pedestrians and delivery plans (`campus_markers.py`, start
 | `campus_delivery_tasks` | task assignment + multi-stop routing (`planning.py`), `fleet_manager` |
 | `campus_delivery_bringup` | launch file that starts everything + RViz configuration |
 
-Other folders: `legacy/` keeps earlier versions of the world and the robots (not built), and
 `tools/video_kit/` has the scripts used to record the demo video.
 
 ## Tests

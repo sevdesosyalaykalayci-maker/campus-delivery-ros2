@@ -13,7 +13,6 @@
 # Real-scale South Campus world (Görev 1, H2 - docs/KAMPUS_PLANI.md §6): same ids, new places;
 # the entrance zones are 7 m deep x 12 m along the facade, around the location's pose.
 # Square-only world (2026-12-17, §6.6): dining_hall_entrance moved with the dining_hall stop.
-# Older versions: legacy/schematic_world/, legacy/wide_world/.
 resolution: 0.10
 zones:
   campus_square:            # the middle of the South Square park, where its paths cross

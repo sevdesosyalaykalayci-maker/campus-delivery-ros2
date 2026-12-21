@@ -14,7 +14,6 @@
 #
 # Real-scale South Campus world (Görev 1, H2 - docs/KAMPUS_PLANI.md §6): same ids, new places.
 # Square-only world (2026-12-17, §6.6): east_walkway moved with the engineering stop.
-# Older versions: legacy/schematic_world/, legacy/wide_world/.
 resolution: 0.10          # mask resolution (m); extent = campus_layout.yaml boundary
 zones:
   square_center:          # junction of the paths in the middle of the South Square park

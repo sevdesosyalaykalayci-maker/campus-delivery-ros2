@@ -207,8 +207,7 @@ yüzü binaya dönük olarak hesaplanır (`near` / `toward` / `shift`).
   çevresindeki hücrelerde hesaplayacak şekilde güncellendi (42 M hücrelik ızgarada 0.6 s).
   Görev 4'ün `mobile_depot.clear_of_buildings` fonksiyonu yaw'ı yok sayıyor (binaları eksene
   hizalı varsayıyor); çalışıyor ama döndürülmüş binalarda depo kaçırma payı kaba kalır.
-- Eski şema dünyanın koordinatlarını taşıyan ekip dosyaları yeni dünyaya taşındı (§6.5);
-  eski hâlleri `legacy/schematic_world/` altında duruyor.
+- Eski şema dünyanın koordinatlarını taşıyan ekip dosyaları yeni dünyaya taşındı (§6.5).
 - Alan ~15 kat büyüdü: 0.05 m çözünürlükte tüm sınır 6640 × 6340 ≈ 42 M hücre. Denemede
   (başsız Gazebo + iki robotun SLAM'i + `map_merger`, 2026-12-11) birleşik `/map` 6640 × 6340
   hücre (saniyede bir ~42 MB) çıktı ve gerçek zaman oranı ~0.95'ten 0.5–0.75'e düştü. `map_merger`
@@ -223,8 +222,7 @@ yüzü binaya dönük olarak hesaplanır (`near` / `toward` / `shift`).
 ### 6.5 Taşınan ekip dosyaları
 
 Kimlikler (bölge, yaya ve konum adları) ve senaryolar değişmedi; yalnız koordinatlar yeni
-dünyadaki karşılıklarına taşındı. Eski hâller `legacy/schematic_world/` altında, depodaki
-yollarıyla birebir; geri dönüş komutu oradaki README'de.
+dünyadaki karşılıklarına taşındı.
 
 ![Yeni dünyada kapatılabilir yollar, yavaş bölgeler, yaya yolları ve depo duruş noktaları](img/dunya_ekip_bolgeleri.jpg)
 
@@ -237,7 +235,7 @@ yollarıyla birebir; geri dönüş komutu oradaki README'de.
 | `mapping_tour.yaml` (Görev 2) | `make_tour` ile üretildi (aşağıda) |
 | `maps/campus.pgm/.yaml` (Görev 2) | plan haritası: kusursuz bir SLAM'in çıkaracağı harita, 0.10 m (`map_quality --export-plan --plan-resolution 0.1`); SLAM koşusu değil, yeni dünya haritalanınca kayıtlı haritayla değiştirilmeli |
 
-Denetim (`legacy` dışı her şey için): yaya yollarının engellere en yakın mesafesi 2.0 m, kafe
+Denetim: yaya yollarının engellere en yakın mesafesi 2.0 m, kafe
 kapısına 3.9 m; her kapatılabilir yol tek tek kapatıldığında iki robot da bütün konumlarına
 ulaşıyor (`garden_gate` kapalıyken çevik robot kafeye ulaşamıyor; beklenen).
 
@@ -261,7 +259,6 @@ kaldı. Pencere kenarına taşan binalar, duvarlar ve merdivenler kenarda kırp�
 (`build_layout.py`: `clip_to_window`, `clip_line_to_window`); önceden binalar merkezine göre ya
 tamamen alınıyor ya atılıyor, ucu dışarıda kalan duvar ve merdivenler atılıyordu. Pencere ilk
 hâlinde x −80'den başlıyordu; aynı gün batıya 20 m açıldı (aşağıda, "Batıya genişletme").
-Geniş dünyanın dosyaları `legacy/wide_world/` altında, geri dönüş komutu oradaki README'de.
 
 ![Küçük dünya: teslimat noktaları, kapatılabilir yollar, yavaş bölgeler ve 14 yayanın yolları](img/dunya_meydan_yayalar.jpg)
 
@@ -411,8 +408,7 @@ gelme, kayıtlı harita + AMCL, yaya yok:
 
 1.30 m'de heavy'ye her yanda 0.2 m kalıyor; bu, agile'ın 0.84 m'de takıldığı payla aynı.
 1.80 m'de her yanda 0.46 m var. Bedeli: yalnız agile'ın geçtiği yol artık bir tane
-(kafe bahçesi). Haritalama turu değişmedi. Eski dünya `legacy/narrow_corridor_gate/` altında;
-aşağıdaki iki paragraf ve tablo 0.84 m'lik kapıyı anlatıyor.
+(kafe bahçesi). Haritalama turu değişmedi. Aşağıdaki iki paragraf ve tablo 0.84 m'lik kapıyı anlatıyor.
 
 **İkinci dar geçit (2026-12-20'ye kadar).** Plan "yalnız agile'ın sığacağı en az 2 kısa yol" istiyordu, kafe kapısı
 tek başınaydı. Uzun merdivenle 1. Erkek Yurdu arasındaki 3.5 m'lik düz koridor, kafe bahçesininki
@@ -447,8 +443,7 @@ daha çok ışın) ve Görev 3'te (kapıya düz yaklaşma, kapıda yavaşlama).
 **Ekip dosyaları.** Görev 2'nin plan haritası ve haritalama turu yeniden üretildi (heavy
 yüzeylerin %84.4'ünü, agile %75.9'unu 60'ar noktada görüyor). Yaya rotaları ve kapanabilir
 bölgeler değişmedi; `test_pedestrians.py` artık bankları da denetliyor. Eşyalar yaya rotalarından
-ve bölgelerden uzak tutulduğu için onlar değişirse dünya yeniden üretilmeli (§7). Eşyasız dünya
-`legacy/no_furniture_world/` altında.
+ve bölgelerden uzak tutulduğu için onlar değişirse dünya yeniden üretilmeli (§7).
 
 ### 6.8 "3 tur" sunum senaryosunun yerleri (2026-12-20)
 

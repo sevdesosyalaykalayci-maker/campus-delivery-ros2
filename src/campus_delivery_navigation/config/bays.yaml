@@ -12,7 +12,6 @@
 #   stays a valid fallback.
 #   heavy: 1.27 m between its rear and the wall (as in the schematic world).
 #   agile: 3 m east of heavy, 2.4 m free between the two bodies.
-# The schematic-world version and its notes are kept in legacy/schematic_world/.
 bays:
   distribution_center:
     heavy: [-61.0, 91.2, -1.5708]
